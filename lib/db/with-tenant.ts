@@ -1,4 +1,4 @@
-import { pool, type PoolClient } from './pool';
+import { getPool, type PoolClient } from './pool';
 
 export class MissingTenantError extends Error {
   constructor(message = 'withTenant() was called without a tenant id') {
@@ -30,7 +30,7 @@ export async function withTenant<T>(
     throw new MissingTenantError();
   }
 
-  const client = await pool.connect();
+  const client = await getPool().connect();
   try {
     await client.query('BEGIN');
     await client.query('SELECT set_config($1, $2, true)', [TENANT_SETTING, tenantId]);
@@ -55,7 +55,7 @@ export async function withTenant<T>(
  * this to read tenant-scoped tables; RLS will return nothing anyway.
  */
 export async function withoutTenant<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
-  const client = await pool.connect();
+  const client = await getPool().connect();
   try {
     return await fn(client);
   } finally {

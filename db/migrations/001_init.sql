@@ -41,6 +41,9 @@ CREATE TABLE IF NOT EXISTS tenants (
   updated_at      timestamptz NOT NULL DEFAULT now()
 );
 
+-- Without USAGE on the schema the app role cannot see the tables at all,
+-- which looks like "RLS returned nothing" rather than a permissions bug.
+GRANT USAGE ON SCHEMA public TO pragya_app;
 GRANT SELECT ON tenants TO pragya_app;
 
 -- ---------------------------------------------------------------------

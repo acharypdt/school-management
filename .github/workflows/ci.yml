@@ -1,0 +1,138 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+# A new push to the same branch cancels the previous run.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Never used to reach a real database — only so that modules which read env
+  # at import time do not fail while typechecking or building.
+  AUTH_SECRET: ci-only-secret-value-that-is-at-least-32-chars
+  NEXT_TELEMETRY_DISABLED: '1'
+
+jobs:
+  static:
+    name: Typecheck and lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - run: npm ci
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Lint
+        run: npm run lint
+
+  test:
+    name: Tests on Postgres ${{ matrix.postgres }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        postgres: ['16', '17']
+
+    # The isolation tests need a real Postgres: they assert that row-level
+    # security actually blocks a cross-tenant read. A mock would prove nothing.
+    # A service container means these run on every push without any secret.
+    services:
+      postgres:
+        image: postgres:${{ matrix.postgres }}
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: pragya_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      # Migrations run as the owner; the app connects as the RLS-bound role.
+      MIGRATION_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pragya_test
+      DATABASE_URL: postgresql://pragya_app:ci_password@localhost:5432/pragya_test
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - run: npm ci
+
+      - name: Apply migrations
+        run: npm run db:migrate
+
+      - name: Give the application role its CI password
+        run: |
+          psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 \
+            -c "ALTER ROLE pragya_app PASSWORD 'ci_password';"
+
+      - name: Seed demo schools
+        run: npm run db:seed
+
+      - name: Assert RLS is enabled AND forced on every tenant table
+        run: |
+          COUNT=$(psql "$MIGRATION_DATABASE_URL" -tAc "
+            SELECT count(*)
+            FROM pg_class c
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'public'
+              AND c.relname IN ('enq_leads', 'users', 'tenant_modules')
+              AND c.relrowsecurity
+              AND c.relforcerowsecurity;")
+          echo "tenant tables with RLS enabled and forced: $COUNT of 3"
+          if [ "$COUNT" != "3" ]; then
+            echo "::error::Row-level security is not forced on every tenant table."
+            exit 1
+          fi
+
+      - name: Run tests
+        run: npm test
+
+      - name: Check the app role cannot bypass RLS
+        run: |
+          RESULT=$(psql "$MIGRATION_DATABASE_URL" -tAc \
+            "SELECT rolbypassrls FROM pg_roles WHERE rolname = 'pragya_app';")
+          if [ "$RESULT" != "f" ]; then
+            echo "::error::pragya_app has BYPASSRLS — every isolation policy is void."
+            exit 1
+          fi
+          echo "pragya_app cannot bypass RLS."
+
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build
+        run: npm run build
