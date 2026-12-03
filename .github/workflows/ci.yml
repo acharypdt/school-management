@@ -20,8 +20,13 @@ jobs:
           node-version: 22
           cache: pnpm
 
+      # workerd has no Android ARM64 prebuilt binary, so local installs skip its
+      # build script. Linux CI runners can build it and need wrangler's runtime.
+      - name: Enable workerd build script
+        run: sed -i 's/workerd: false/workerd: true/' pnpm-workspace.yaml
+
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile --allow-build workerd
+        run: pnpm install --frozen-lockfile
 
       - name: Typecheck
         run: pnpm typecheck
