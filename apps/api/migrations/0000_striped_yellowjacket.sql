@@ -34,8 +34,10 @@ CREATE TABLE "schools" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
-ALTER TABLE "leads" ADD CONSTRAINT "leads_school_subdomain_schools_subdomain_fk" FOREIGN KEY ("school_subdomain") REFERENCES "public"."schools"("subdomain") ON DELETE cascade ON UPDATE cascade;--> statement-breakpoint
+CREATE UNIQUE INDEX "schools_subdomain_key" ON "schools" USING btree ("subdomain");
+--> statement-breakpoint
+ALTER TABLE "leads" ADD CONSTRAINT "leads_school_subdomain_schools_subdomain_fk" FOREIGN KEY ("school_subdomain") REFERENCES "public"."schools"("subdomain") ON DELETE cascade ON UPDATE cascade;
+--> statement-breakpoint
 CREATE UNIQUE INDEX "leads_reference_number_key" ON "leads" USING btree ("reference_number");--> statement-breakpoint
 CREATE INDEX "leads_school_created_idx" ON "leads" USING btree ("school_subdomain","created_at");--> statement-breakpoint
 CREATE INDEX "leads_school_status_idx" ON "leads" USING btree ("school_subdomain","status");--> statement-breakpoint
-CREATE UNIQUE INDEX "schools_subdomain_key" ON "schools" USING btree ("subdomain");

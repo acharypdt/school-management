@@ -99,8 +99,9 @@ pnpm build         # API bundle + static web export
 ```
 
 API tests fake repository के साथ पूरा HTTP surface cover करते हैं (auth, tenant isolation,
-inquiry, lookup, lead updates, CSV, onboarding)। Shared tests business engine और
-auth helpers cover करते हैं।
+inquiry, lookup, lead updates, CSV, onboarding)। एक migration test PGlite (real PostgreSQL
+engine) पर SQL apply करके FK, CHECK और unique constraints validate करता है। Shared tests
+business engine और auth helpers cover करते हैं।
 
 ## API overview
 
@@ -152,6 +153,29 @@ pnpm exec wrangler deploy
 
 `NEXT_PUBLIC_*` values build time पर bake होते हैं, इसलिए API URL बदलने पर frontend फिर से
 deploy करें।
+
+### GitHub Actions से automatic deploy
+
+`.github/workflows/deploy.yml` CI सफल होने पर automatically production deploy करता है
+(या Actions टैब से manually चलाया जा सकता है)। First deploy से पहले ये secrets जोड़ें:
+
+| Name | Type | Purpose |
+| --- | --- | --- |
+| `CLOUDFLARE_API_TOKEN` | secret | Workers Scripts + Pages edit permissions |
+| `CLOUDFLARE_ACCOUNT_ID` | secret | Cloudflare account ID |
+| `DATABASE_URL` | secret | Neon pooled connection string |
+| `SESSION_SECRET` | secret | 32+ character HMAC secret |
+| `PLATFORM_SETUP_TOKEN` | secret | 16+ character onboarding token |
+| `CLOUDFLARE_PAGES_PROJECT` | variable | Pages project name (default: `pragya-mitra-web`) |
+| `NEXT_PUBLIC_API_URL` | variable | Public API origin (default: `https://api.pragyamitra.in`) |
+
+Secrets technically `gh secret set NAME` या GitHub → Settings → Secrets and variables → Actions
+से जोड़े जा सकते हैं। Deploy workflow Worker secrets को `wrangler secret put` से set करता है,
+फिर Worker और Pages दोनों deploy करता है। **Neon migration एक बार manually चलाना ज़रूरी है**
+(`pnpm db:migrate`), workflow schema change के बाद migration apply नहीं करता।
+
+अगर आपके domain `pragyamitra.in` से अलग हैं तो `apps/api/wrangler.toml` में
+`ALLOWED_ORIGINS` / `SESSION_COOKIE_DOMAIN` और ऊपर वाला `NEXT_PUBLIC_API_URL` बदलें।
 
 ## Security notes
 
