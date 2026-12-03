@@ -170,9 +170,10 @@ deploy करें।
 | `NEXT_PUBLIC_API_URL` | variable | Public API origin (default: `https://api.pragyamitra.in`) |
 
 Secrets technically `gh secret set NAME` या GitHub → Settings → Secrets and variables → Actions
-से जोड़े जा सकते हैं। Deploy workflow Worker secrets को `wrangler secret put` से set करता है,
-फिर Worker और Pages दोनों deploy करता है। **Neon migration एक बार manually चलाना ज़रूरी है**
-(`pnpm db:migrate`), workflow schema change के बाद migration apply नहीं करता।
+से जोड़े जा सकते हैं। Deploy workflow पहले Neon migrations apply करता है (`pnpm db:migrate`),
+फिर Worker secrets set करके Worker deploy करता है और अंत में Pages पर frontend deploy करता है।
+SQL migration idempotent है (Drizzle migration table के कारण), इसलिए हर deploy पर चलाना सुरक्षित है।
+अगर आप workflow के बिना local से migrate करना चाहें तो `DATABASE_URL=... pnpm db:migrate` चलाएँ।
 
 अगर आपके domain `pragyamitra.in` से अलग हैं तो `apps/api/wrangler.toml` में
 `ALLOWED_ORIGINS` / `SESSION_COOKIE_DOMAIN` और ऊपर वाला `NEXT_PUBLIC_API_URL` बदलें।
