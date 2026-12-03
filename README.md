@@ -81,6 +81,58 @@ npm run dev
 `DATABASE_URL` must use the `pragya_app` role. If you point it at the database
 owner, row-level security is bypassed and every school sees every lead.
 
+## API
+
+All routes resolve the school from the request host, so `dps.pragyamitra.com`
+and `sunrise.pragyamitra.com` share one deployment and one code path.
+In local development pass `?tenant=dps` or set `DEFAULT_TENANT_SLUG`.
+
+| Method | Route | Auth | Purpose |
+|---|---|---|---|
+| `GET` | `/api/school/[slug]` | public | Display name, classes, visible fields, enabled features |
+| `POST` | `/api/enquiry` | public | Parent submits an enquiry, gets a reference number back |
+| `GET` | `/api/enquiry` | admin | List and filter: `status`, `className`, `from`, `to`, `q`, `limit`, `offset` |
+| `PATCH` | `/api/enquiry/[id]` | admin | Change `status` and/or `notes` |
+| `GET` | `/api/enquiry/export` | admin | CSV of the same filtered set |
+
+```bash
+# public: submit an enquiry
+curl -X POST https://dps.pragyamitra.com/api/enquiry \
+  -H 'content-type: application/json' \
+  -d '{"studentName":"आरव शर्मा","phone":"9876543210","className":"5"}'
+# -> 201 {"referenceNumber":"PM-DPSX-261203-1042","whatsappSent":true}
+```
+
+### Status workflow
+
+```
+NEW ──► CONTACTED ──► VISITED ──► ADMITTED
+ │           │            │           │
+ └───────────┴────────────┴───────────┴──► LOST ──► NEW (reopen)
+```
+
+Forward one step at a time, or close to `LOST` from any active state.
+Skipping stages and moving backwards are rejected with `422`. A lead can be
+reopened from `LOST` to `NEW` deliberately.
+
+### Admin authentication
+
+**Not implemented yet.** `lib/api/admin-guard.ts` returns `503` for every
+admin request unless `ALLOW_INSECURE_ADMIN=true` is set, which belongs in
+`.env.local` only. A flag that must be switched on is safer than one that must
+be remembered to switch off. Real session auth is the next change.
+
+### WhatsApp
+
+Enquiries are always saved. The notification is best-effort: a failed send is
+recorded in `enq_leads.whatsapp_error` and the parent still gets a reference
+number, because losing the enquiry is worse than losing the notification.
+
+Set `WHATSAPP_TOKEN` and `WHATSAPP_PHONE_NUMBER_ID` to enable sending. Without
+them `whatsappSent` is `false` and nothing breaks. Meta requires an approved
+message template for business-initiated messages outside the 24-hour window —
+create one before going live.
+
 ## Tests
 
 ```bash
