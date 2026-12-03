@@ -1,4 +1,3 @@
-import { requireTenant } from '@/lib/tenant';
 import { toErrorResponse } from '@/lib/api/respond';
 import { requireAdmin } from '@/lib/api/admin-guard';
 import { leadsToCsv, listAllLeadsForExport } from '@/lib/leads';
@@ -7,11 +6,11 @@ import type { LeadStatus } from '@/lib/db/types';
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
-  const guard = requireAdmin();
-  if (guard) return guard;
+  const auth = await requireAdmin(request);
+  if (!auth.ok) return auth.response;
 
   try {
-    const tenant = await requireTenant(request);
+    const tenant = auth.tenant;
     const url = new URL(request.url);
 
     const leads = await listAllLeadsForExport(tenant.id, {

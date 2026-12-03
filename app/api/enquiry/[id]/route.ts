@@ -1,4 +1,3 @@
-import { requireTenant } from '@/lib/tenant';
 import { fail, json, toErrorResponse } from '@/lib/api/respond';
 import { requireAdmin } from '@/lib/api/admin-guard';
 import { updateLead } from '@/lib/leads';
@@ -10,11 +9,11 @@ export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const guard = requireAdmin();
-  if (guard) return guard;
+  const auth = await requireAdmin(request);
+  if (!auth.ok) return auth.response;
 
   try {
-    const tenant = await requireTenant(request);
+    const tenant = auth.tenant;
     const { id } = await params;
     const body = (await request.json().catch(() => ({}))) as {
       status?: string;

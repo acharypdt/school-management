@@ -117,10 +117,37 @@ reopened from `LOST` to `NEW` deliberately.
 
 ### Admin authentication
 
-**Not implemented yet.** `lib/api/admin-guard.ts` returns `503` for every
-admin request unless `ALLOW_INSECURE_ADMIN=true` is set, which belongs in
-`.env.local` only. A flag that must be switched on is safer than one that must
-be remembered to switch off. Real session auth is the next change.
+Session cookie, signed with `AUTH_SECRET` (HMAC-SHA256). Passwords are hashed
+with PBKDF2-HMAC-SHA256 at 210,000 iterations through Web Crypto — bcrypt and
+argon2 are native modules that do not run on edge runtimes.
+
+```
+POST /api/auth/login    { email, password }  -> sets pragya_session
+POST /api/auth/logout                        -> clears it
+GET  /api/auth/me                            -> { signedIn, role }
+```
+
+`requireAdmin()` checks three things on every admin request:
+
+1. the cookie signature is valid and has not expired;
+2. **the session's school matches the school in the host** — a principal of
+   school A holding a valid cookie cannot read school B by visiting B's
+   subdomain. RLS alone would allow that, because the session sets the tenant
+   context, so this check is what actually separates them;
+3. the user still exists and is still active, so disabling an account takes
+   effect immediately instead of when the cookie expires.
+
+The cookie is `HttpOnly`, `SameSite=Lax`, and `Secure` in production. The
+payload is signed, not encrypted — never put anything secret in it.
+
+Create the first admin:
+
+```bash
+AUTH_SECRET=... npm run user:create -- vidyamandir principal@vidyamandir.test 'a-long-password'
+```
+
+Unknown emails still burn the same time as a real verification, so response
+timing does not reveal which addresses have accounts.
 
 ### WhatsApp
 

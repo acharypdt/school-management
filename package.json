@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test lib/pragya-engine.test.ts tests/*.test.ts",
     "db:migrate": "node scripts/migrate.mjs",
-    "db:seed": "node scripts/seed.mjs"
+    "db:seed": "node scripts/seed.mjs",
+    "user:create": "node --import tsx scripts/create-user.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.1",

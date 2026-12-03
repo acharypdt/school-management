@@ -29,11 +29,11 @@ export async function POST(request: Request) {
 
 /** Admin: list and filter enquiries. */
 export async function GET(request: Request) {
-  const guard = requireAdmin();
-  if (guard) return guard;
+  const auth = await requireAdmin(request);
+  if (!auth.ok) return auth.response;
 
   try {
-    const tenant = await requireTenant(request);
+    const tenant = auth.tenant;
     const url = new URL(request.url);
 
     const result = await listLeads(tenant.id, {
