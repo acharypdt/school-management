@@ -9,25 +9,31 @@ if (typeof (globalThis as { WebSocket?: unknown }).WebSocket === 'undefined') {
 }
 
 declare global {
-  // eslint-disable-next-line no-var
   var __pragyaPool: Pool | undefined;
 }
 
 /**
- * Single pool for the whole process. Next.js dev mode re-evaluates modules on
- * every hot reload, so the pool is cached on globalThis to avoid leaking
+ * Created on first use, not at import time.
+ *
+ * Route modules are evaluated during `next build`, and building must not
+ * require a live database — so constructing the pool eagerly would make a
+ * build without DATABASE_URL fail for no good reason. Creating it lazily also
+ * keeps the pool cached across dev-mode hot reloads, which otherwise leaks
  * connections until Postgres refuses new ones.
  */
-export const pool: Pool =
-  global.__pragyaPool ??
-  new Pool({
-    connectionString: process.env.DATABASE_URL,
-    max: Number(process.env.DATABASE_POOL_MAX ?? 5),
-    idleTimeoutMillis: 30_000,
-  });
-
-if (process.env.NODE_ENV !== 'production') {
-  global.__pragyaPool = pool;
+export function getPool(): Pool {
+  if (!global.__pragyaPool) {
+    const connectionString = process.env.DATABASE_URL;
+    if (!connectionString) {
+      throw new Error('DATABASE_URL is not set');
+    }
+    global.__pragyaPool = new Pool({
+      connectionString,
+      max: Number(process.env.DATABASE_POOL_MAX ?? 5),
+      idleTimeoutMillis: 30_000,
+    });
+  }
+  return global.__pragyaPool;
 }
 
 export type { PoolClient };

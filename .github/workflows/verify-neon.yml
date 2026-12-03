@@ -1,0 +1,66 @@
+name: Verify against Neon
+
+# Runs the database tests against the real Neon branch instead of a throwaway
+# container, to catch anything the container hides: pooling behaviour, the
+# pooled-vs-direct connection string, sslmode, or a role whose privileges
+# differ from a fresh local Postgres.
+#
+# Manual only — it touches a real database, so it must never run on every push.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type "yes" to run against the Neon branch named in the secrets'
+        required: true
+        default: 'no'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Migrate and test on Neon
+    runs-on: ubuntu-latest
+    if: ${{ github.event.inputs.confirm == 'yes' }}
+    environment: neon
+
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Check the required secrets exist
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          MIGRATION_DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
+          AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
+        run: |
+          missing=0
+          [ -n "$DATABASE_URL" ] || { echo "::error::DATABASE_URL secret is not set"; missing=1; }
+          [ -n "$MIGRATION_DATABASE_URL" ] || { echo "::error::MIGRATION_DATABASE_URL secret is not set"; missing=1; }
+          [ -n "$AUTH_SECRET" ] || { echo "::error::AUTH_SECRET secret is not set"; missing=1; }
+          [ "$missing" = "0" ] || exit 1
+
+          case "$DATABASE_URL" in
+            *-pooler*) echo "DATABASE_URL uses the pooled host — correct." ;;
+            *) echo "::warning::DATABASE_URL does not contain '-pooler'. Serverless should use the pooled connection string." ;;
+          esac
+
+      - run: npm ci
+
+      - name: Apply migrations
+        env:
+          MIGRATION_DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
+        run: npm run db:migrate
+
+      - name: Run all tests
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
+        run: npm test

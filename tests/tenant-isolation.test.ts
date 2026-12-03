@@ -9,7 +9,7 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { pool } from '../lib/db/pool';
+import { getPool } from '../lib/db/pool';
 import { withTenant, withoutTenant, MissingTenantError } from '../lib/db/with-tenant';
 
 const skip = process.env.DATABASE_URL
@@ -55,7 +55,7 @@ after(async () => {
       await client.query('DELETE FROM tenants WHERE id = ANY($1::uuid[])', [[tenantA, tenantB]]);
     });
   }
-  await pool.end().catch(() => {});
+  if (process.env.DATABASE_URL) await getPool().end().catch(() => {});
 });
 
 test('a lead created for school A is invisible to school B', { skip }, async () => {
