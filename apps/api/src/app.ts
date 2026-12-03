@@ -1,0 +1,429 @@
+import { Hono } from 'hono';
+import { secureHeaders } from 'hono/secure-headers';
+import type { Context } from 'hono';
+import {
+  computeDashboardCounts,
+  createAdmissionLead,
+  createSessionToken,
+  exportLeadsToCsv,
+  filterSchoolLeads,
+  hashPin,
+  normalizeSubdomain,
+  registerSchoolByConfig,
+  toPublicSchool,
+  toDateKey,
+  verifyPin,
+  type AdmissionLead,
+  type CreateLeadInput,
+  type NewSchoolConfigInput,
+} from '@pragya/shared';
+import {
+  createLeadSchema,
+  leadQuerySchema,
+  loginSchema,
+  referenceLookupSchema,
+  registerSchoolSchema,
+  updateLeadSchema,
+  updateSchoolSchema,
+} from '@pragya/shared';
+import { createDb } from './db/client';
+import {
+  DrizzleRepository,
+  DuplicateReferenceError,
+  isUniqueViolation,
+  toSchoolConfig,
+  type Repository,
+  type SchoolRecord,
+} from './db/repository';
+import type { Env } from './env';
+import { validateEnv } from './env';
+import { AppError, handleError, jsonError } from './lib/errors';
+import { createRateLimiter, clientKey } from './lib/rate-limit';
+import { corsMiddleware } from './lib/cors';
+import {
+  deleteSessionCookie,
+  requireSession,
+  setSessionCookie,
+  type AppEnv,
+} from './middleware/session';
+
+const MAX_REFERENCE_ATTEMPTS = 6;
+
+export function createApp(env: Env, injectedRepository?: Repository) {
+  const warnings = validateEnv(env);
+  if (warnings.length > 0) console.warn('API configuration warnings:', warnings);
+
+  const repository =
+    injectedRepository ??
+    new DrizzleRepository(
+      createDb(env.DATABASE_URL || 'postgresql://invalid:invalid@localhost:5432/invalid')
+    );
+
+  const rateLimiter = createRateLimiter({
+    windowMs: numericEnv(env.RATE_LIMIT_WINDOW_MS, 60_000),
+    max: numericEnv(env.RATE_LIMIT_MAX, 30),
+  });
+
+  const app = new Hono<AppEnv>();
+
+  app.use('*', secureHeaders());
+  app.use('*', corsMiddleware(env.ALLOWED_ORIGINS ?? ''));
+  app.onError((error, c) => handleError(c, error));
+  app.notFound((c) => jsonError(c, 404, 'NOT_FOUND', 'अनुरोधित रास्ता नहीं मिला।'));
+
+  app.get('/health', (c) => c.json({ ok: true, service: 'pragya-mitra-api' }));
+  app.get('/api/health', (c) => c.json({ ok: true, service: 'pragya-mitra-api' }));
+
+  app.get('/api/schools', async (c) => {
+    const records = await repository.listSchools();
+    return c.json({ schools: records.map((record) => toPublicSchool(toSchoolConfig(record))) });
+  });
+
+  app.get('/api/schools/:subdomain', async (c) => {
+    const record = await repository.getSchool(c.req.param('subdomain'));
+    if (!record) throw new AppError(404, 'SCHOOL_NOT_FOUND', 'यह स्कूल नहीं मिला।');
+    return c.json({ school: toPublicSchool(toSchoolConfig(record)) });
+  });
+
+  app.post('/api/schools', async (c) => {
+    requirePlatformToken(c, env);
+
+    const input = registerSchoolSchema.parse(await readJson(c));
+    const existing = await repository.listSchools();
+    if (existing.some((record) => record.subdomain === normalizeSubdomain(input.subdomain))) {
+      throw new AppError(409, 'DUPLICATE_SUBDOMAIN', `सबडोमेन '${input.subdomain}' पहले से पंजीकृत है।`);
+    }
+
+    const configInput: NewSchoolConfigInput = {
+      subdomain: input.subdomain,
+      displayNameHi: input.displayNameHi,
+      displayNameEn: input.displayNameEn || input.displayNameHi,
+      cityHi: input.cityHi || 'भारत',
+      cityEn: input.cityEn || input.cityHi || 'India',
+      whatsappNumber: input.whatsappNumber,
+      adminPin: 'placeholder',
+      adminEmail: input.adminEmail || `principal@${normalizeSubdomain(input.subdomain)}.edu.in`,
+      classes: input.classes,
+      visibleFields: input.visibleFields,
+      features: input.features,
+    };
+
+    const nextSchools = registerSchoolByConfig(
+      existing.map((record) => toSchoolConfig(record)),
+      configInput
+    );
+    const createdConfig = nextSchools[nextSchools.length - 1];
+    const adminPinHash = await hashPin(input.adminPin);
+
+    let created: SchoolRecord;
+    try {
+      created = await repository.createSchool({
+        subdomain: createdConfig.subdomain,
+        displayNameHi: createdConfig.displayNameHi,
+        displayNameEn: createdConfig.displayNameEn,
+        cityHi: createdConfig.cityHi,
+        cityEn: createdConfig.cityEn,
+        whatsappNumber: createdConfig.whatsappNumber,
+        adminPinHash,
+        adminEmail: createdConfig.adminEmail,
+        classes: createdConfig.classes,
+        visibleFields: createdConfig.visibleFields,
+        features: createdConfig.features,
+        createdAt: createdConfig.createdAt,
+      });
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new AppError(
+          409,
+          'DUPLICATE_SUBDOMAIN',
+          `सबडोमेन '${input.subdomain}' पहले से पंजीकृत है।`
+        );
+      }
+      throw error;
+    }
+
+    return c.json({ school: toPublicSchool(toSchoolConfig(created)) }, 201);
+  });
+
+  app.patch('/api/schools/:subdomain', requireSession, async (c) => {
+    const session = c.get('session');
+    const requested = normalizeSubdomain(c.req.param('subdomain'));
+    if (requested !== normalizeSubdomain(session.subdomain)) {
+      throw new AppError(
+        403,
+        'TENANT_ISOLATION_VIOLATION',
+        'आप दूसरे स्कूल की सेटिंग्स नहीं बदल सकते।'
+      );
+    }
+
+    const current = await repository.getSchool(session.subdomain);
+    if (!current) throw new AppError(404, 'SCHOOL_NOT_FOUND', 'यह स्कूल नहीं मिला।');
+    const input = updateSchoolSchema.parse(await readJson(c));
+
+    const updated = await repository.updateSchool(session.subdomain, {
+      displayNameHi: input.displayNameHi,
+      displayNameEn: input.displayNameEn || input.displayNameHi,
+      cityHi: input.cityHi,
+      cityEn: input.cityEn || current.cityEn || input.cityHi,
+      whatsappNumber: input.whatsappNumber,
+      classes: input.classes,
+      visibleFields: input.visibleFields,
+      features: input.features,
+      updatedAt: new Date().toISOString(),
+    });
+    if (!updated) throw new AppError(404, 'SCHOOL_NOT_FOUND', 'यह स्कूल नहीं मिला।');
+
+    return c.json({ school: toPublicSchool(toSchoolConfig(updated)) });
+  });
+
+  app.post('/api/auth/login', async (c) => {
+    enforceRateLimit(rateLimiter, c, 'login');
+    const input = loginSchema.parse(await readJson(c));
+    const record = await repository.getSchool(input.subdomain);
+    if (!record) {
+      throw new AppError(401, 'INVALID_CREDENTIALS', 'सबडोमेन या पिन गलत है।');
+    }
+
+    const valid = await verifyPin(input.pin, record.adminPinHash);
+    if (!valid) {
+      throw new AppError(401, 'INVALID_CREDENTIALS', 'सबडोमेन या पिन गलत है।');
+    }
+
+    const token = await createSessionToken(
+      { sub: record.id, subdomain: record.subdomain, role: 'school_admin' },
+      env.SESSION_SECRET
+    );
+    setSessionCookie(c, token, env);
+
+    return c.json({ school: toPublicSchool(toSchoolConfig(record)) });
+  });
+
+  app.post('/api/auth/logout', (c) => {
+    deleteSessionCookie(c, env);
+    return c.json({ ok: true });
+  });
+
+  app.get('/api/auth/me', requireSession, async (c) => {
+    const session = c.get('session');
+    const record = await repository.getSchool(session.subdomain);
+    if (!record || record.id !== session.sub) {
+      throw new AppError(401, 'INVALID_SESSION', 'सेशन अमान्य है।');
+    }
+    return c.json({ school: toPublicSchool(toSchoolConfig(record)) });
+  });
+
+  app.post('/api/inquiries', async (c) => {
+    enforceRateLimit(rateLimiter, c, 'inquiry');
+    const input = createLeadSchema.parse(await readJson(c));
+    const record = await repository.getSchool(input.schoolSubdomain);
+    if (!record) throw new AppError(404, 'SCHOOL_NOT_FOUND', 'यह स्कूल नहीं मिला।');
+
+    const school = toSchoolConfig(record);
+    if (!school.features.admissionInquiry) {
+      throw new AppError(
+        403,
+        'FEATURE_DISABLED',
+        'इस स्कूल के लिए ऑनलाइन एडमिशन इन्क्वायरी वर्तमान में बंद है।'
+      );
+    }
+
+    let lastError: unknown;
+    for (let attempt = 0; attempt < MAX_REFERENCE_ATTEMPTS; attempt += 1) {
+      const leadInput: CreateLeadInput = {
+        schoolSubdomain: input.schoolSubdomain,
+        studentName: input.studentName,
+        parentName: input.parentName,
+        phone: input.phone,
+        className: input.className,
+        message: input.message,
+        now: new Date(),
+      };
+      const lead = createAdmissionLead(school, leadInput, randomSeed());
+      try {
+        const saved = await repository.createLead(lead);
+        return c.json({ lead: saved }, 201);
+      } catch (error) {
+        if (error instanceof DuplicateReferenceError) {
+          lastError = error;
+          continue;
+        }
+        throw error;
+      }
+    }
+
+    console.error('Could not generate a unique reference number', lastError);
+    throw new AppError(503, 'REFERENCE_GENERATION_FAILED', 'कृपया पुनः प्रयास करें।');
+  });
+
+  app.post('/api/reference-lookup', async (c) => {
+    enforceRateLimit(rateLimiter, c, 'lookup');
+    const input = referenceLookupSchema.parse(await readJson(c));
+    const record = await repository.getSchool(input.schoolSubdomain);
+    if (!record) throw new AppError(404, 'SCHOOL_NOT_FOUND', 'यह स्कूल नहीं मिला।');
+
+    const school = toSchoolConfig(record);
+    if (!school.features.referenceStatusLookup) {
+      throw new AppError(403, 'FEATURE_DISABLED', 'रेफरेंस स्टेटस ट्रैकर इस स्कूल में बंद है।');
+    }
+
+    const lead = await repository.findLeadByReference(
+      input.schoolSubdomain,
+      input.referenceNumber
+    );
+    const phoneMatches =
+      lead &&
+      lastTenDigits(lead.phone) === lastTenDigits(input.phone) &&
+      lastTenDigits(lead.phone).length === 10;
+
+    if (!lead || !phoneMatches) {
+      throw new AppError(
+        404,
+        'REFERENCE_NOT_FOUND',
+        'इस रेफरेंस नंबर और फ़ोन नंबर से कोई आवेदन नहीं मिला।'
+      );
+    }
+
+    return c.json({
+      referenceNumber: lead.referenceNumber,
+      studentName: lead.studentName,
+      className: lead.className,
+      status: lead.status,
+      notes: lead.notes,
+      createdAt: lead.createdAt,
+    });
+  });
+
+  app.use('/api/admin/*', requireSession);
+
+  app.get('/api/admin/leads', async (c) => {
+    const session = c.get('session');
+    const school = await requireSessionSchool(repository, session.sub, session.subdomain);
+    const query = parseLeadQuery(c);
+    const leads = await repository.listLeads(session.subdomain);
+    const filtered = filterSchoolLeads(leads, {
+      className: query.className,
+      status: query.status,
+      dateRange: query.dateRange,
+      searchQuery: query.searchQuery,
+    });
+    const counts = computeDashboardCounts(leads, school.classes);
+
+    return c.json({ leads: filtered, counts, totalCount: leads.length });
+  });
+
+  app.patch('/api/admin/leads/:id', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+    const input = updateLeadSchema.parse(await readJson(c));
+    const leadId = c.req.param('id');
+    if (!leadId) throw new AppError(400, 'INVALID_LEAD_ID', 'लीड आईडी आवश्यक है।');
+
+    const updated = await repository.updateLead(session.subdomain, leadId, {
+      status: input.status,
+      notes: input.notes,
+      updatedAt: new Date().toISOString(),
+    });
+    if (!updated) throw new AppError(404, 'LEAD_NOT_FOUND', 'लीड नहीं मिली।');
+
+    return c.json({ lead: updated });
+  });
+
+  app.get('/api/admin/leads/export.csv', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+    const query = parseLeadQuery(c);
+    const leads = await repository.listLeads(session.subdomain);
+    const filtered = filterSchoolLeads(leads, {
+      className: query.className,
+      status: query.status,
+      dateRange: query.dateRange,
+      searchQuery: query.searchQuery,
+    });
+    const lang = c.req.query('lang') === 'en' ? 'en' : 'hi';
+    const csv = exportLeadsToCsv(filtered, lang);
+    const filename = `${session.subdomain}-admission-leads-${toDateKey(new Date())}.csv`;
+
+    return c.body(csv, 200, {
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': `attachment; filename="${filename}"`,
+    });
+  });
+
+  return app;
+}
+
+async function requireSessionSchool(
+  repository: Repository,
+  sessionSchoolId: string,
+  sessionSubdomain: string
+): Promise<SchoolRecord> {
+  const school = await repository.getSchool(sessionSubdomain);
+  if (!school || school.id !== sessionSchoolId) {
+    throw new AppError(403, 'TENANT_ISOLATION_VIOLATION', 'सेशन और स्कूल मेल नहीं खाते।');
+  }
+  return school;
+}
+
+function parseLeadQuery(c: Context<AppEnv>) {
+  const raw = Object.fromEntries(new URL(c.req.url).searchParams.entries());
+  const cleaned = Object.fromEntries(
+    Object.entries(raw).filter(([, value]) => value !== '')
+  );
+  return leadQuerySchema.parse(cleaned);
+}
+
+async function readJson(c: Context): Promise<unknown> {
+  try {
+    return await c.req.json();
+  } catch {
+    throw new AppError(400, 'INVALID_JSON', 'अनुरोध का डेटा अमान्य JSON है।');
+  }
+}
+
+function requirePlatformToken(c: Context<AppEnv>, env: Env): void {
+  const provided = c.req.header('x-platform-admin-token') ?? '';
+  if (!env.PLATFORM_SETUP_TOKEN || !safeStringEqual(provided, env.PLATFORM_SETUP_TOKEN)) {
+    throw new AppError(
+      403,
+      'PLATFORM_TOKEN_REQUIRED',
+      'नया स्कूल बनाने के लिए मान्य प्लेटफ़ॉर्म एडमिन टोकन आवश्यक है।'
+    );
+  }
+}
+
+function enforceRateLimit(
+  limiter: ReturnType<typeof createRateLimiter>,
+  c: Context<AppEnv>,
+  scope: string
+): void {
+  const result = limiter.check(`${scope}:${clientKey(c)}`);
+  if (!result.allowed) {
+    c.header('Retry-After', String(result.retryAfterSeconds));
+    throw new AppError(
+      429,
+      'RATE_LIMITED',
+      `बहुत अधिक अनुरोध। कृपया ${result.retryAfterSeconds} सेकंड बाद पुनः प्रयास करें।`
+    );
+  }
+}
+
+function safeStringEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+function lastTenDigits(phone: string): string {
+  return phone.replace(/\D/g, '').slice(-10);
+}
+
+function randomSeed(): number {
+  const values = crypto.getRandomValues(new Uint32Array(1));
+  return 1000 + (values[0] % 9000);
+}
+
+function numericEnv(raw: string | undefined, fallback: number): number {
+  const value = Number(raw);
+  return Number.isFinite(value) && value > 0 ? value : fallback;
+}

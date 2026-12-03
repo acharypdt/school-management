@@ -1,0 +1,17 @@
+name = "pragya-mitra-api"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Secrets are configured with `wrangler secret put` (never commit real values):
+#   DATABASE_URL, SESSION_SECRET, PLATFORM_SETUP_TOKEN
+# Non-secret vars can be set here or in the Cloudflare dashboard.
+[vars]
+SESSION_COOKIE_DOMAIN = ".pragyamitra.in"
+RATE_LIMIT_WINDOW_MS = "60000"
+RATE_LIMIT_MAX = "30"
+# Comma-separated list of allowed browser origins. Set to your Pages domain(s).
+ALLOWED_ORIGINS = "https://pragyamitra.in,https://www.pragyamitra.in,https://*.pragyamitra.in,http://localhost:3000"
+
+[observability]
+enabled = true

@@ -1,0 +1,161 @@
+/**
+ * प्रज्ञा मित्र (Pragya Mitra) - सिस्टम नियम (System Rules & Multi-Tenant Guards)
+ * यह फ़ोल्डर (/rules) प्रोजेक्ट के सभी डोमेन नियमों, मल्टी-टेनेंट आइसोलेशन और स्टेटस वर्कफ़्लो को नियंत्रित करता है।
+ */
+
+export type LeadStatus = 'NEW' | 'CONTACTED' | 'VISITED' | 'ADMITTED' | 'LOST';
+
+export const LEAD_STATUS_ORDER: LeadStatus[] = [
+  'NEW',
+  'CONTACTED',
+  'VISITED',
+  'ADMITTED',
+  'LOST',
+];
+
+export const LEAD_STATUS_LABELS: Record<
+  LeadStatus,
+  { hi: string; en: string; bilingual: string }
+> = {
+  NEW: {
+    hi: 'न्यू (नया)',
+    en: 'New',
+    bilingual: 'न्यू · New',
+  },
+  CONTACTED: {
+    hi: 'कॉन्टैक्टेड (संपर्क किया)',
+    en: 'Contacted',
+    bilingual: 'कॉन्टैक्टेड · Contacted',
+  },
+  VISITED: {
+    hi: 'विज़िटेड (स्कूल विज़िट)',
+    en: 'Visited',
+    bilingual: 'विज़िटेड · Visited',
+  },
+  ADMITTED: {
+    hi: 'एडमिटेड (प्रवेश पूर्ण)',
+    en: 'Admitted',
+    bilingual: 'एडमिटेड · Admitted',
+  },
+  LOST: {
+    hi: 'लॉस्ट (बंद)',
+    en: 'Lost',
+    bilingual: 'लॉस्ट · Lost',
+  },
+};
+
+export interface FormFieldsConfig {
+  studentName: boolean; // Always required core field
+  parentName: boolean;
+  phone: boolean; // Always required core field
+  className: boolean; // Always required core field
+  message: boolean;
+}
+
+export interface SchoolFeatureFlags {
+  admissionInquiry: boolean; // मुख्य एडमिशन इन्क्वायरी मॉड्यूल ऑन/ऑफ
+  whatsappNotification: boolean; // व्हाट्सएप नोटिफिकेशन ऑन/ऑफ
+  referenceStatusLookup: boolean; // पैरेंट रेफरेंस नंबर स्टेटस चेक ऑन/ऑफ
+}
+
+export interface SchoolConfig {
+  subdomain: string; // e.g., "vidyamandir", "sunrise"
+  displayNameHi: string;
+  displayNameEn: string;
+  cityHi: string;
+  cityEn: string;
+  whatsappNumber: string; // 10-12 digit phone number e.g. "919876543210"
+  adminPin: string; // Simple PIN/Password for Principal/Admin login
+  adminEmail: string;
+  classes: string[];
+  visibleFields: FormFieldsConfig;
+  features: SchoolFeatureFlags;
+  createdAt: string;
+}
+
+export interface AdmissionLead {
+  id: string;
+  referenceNumber: string;
+  schoolSubdomain: string; // Strict tenant isolation key
+  studentName: string;
+  parentName: string;
+  phone: string;
+  className: string;
+  message: string;
+  status: LeadStatus;
+  notes: string;
+  whatsappNotified: boolean;
+  whatsappMessageText: string;
+  whatsappUrl: string;
+  createdAt: string; // ISO timestamp
+  updatedAt: string; // ISO timestamp
+}
+
+/**
+ * नियम 1: सबडोमेन सामान्यीकरण (Subdomain Normalization & Validation)
+ */
+export function normalizeSubdomain(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]/g, '')
+    .replace(/^-+|-+$/g, '');
+}
+
+const RESERVED_SUBDOMAINS = new Set([
+  'www',
+  'api',
+  'app',
+  'admin',
+  'mail',
+  'ftp',
+  'dev',
+  'staging',
+  'static',
+  'assets',
+  'cdn',
+  'status',
+  'support',
+  'docs',
+  'blog',
+  'dashboard',
+]);
+
+export function isValidSubdomain(subdomain: string): boolean {
+  const cleaned = normalizeSubdomain(subdomain);
+  return (
+    cleaned.length >= 2 &&
+    cleaned.length <= 32 &&
+    /^[a-z0-9-]+$/.test(cleaned) &&
+    !RESERVED_SUBDOMAINS.has(cleaned)
+  );
+}
+
+/**
+ * नियम 2: कठोर मल्टी-टेनेंट डेटा आइसोलेशन (Strict Multi-Tenant Isolation Rule)
+ * कोई भी स्कूल किसी दूसरे स्कूल की लीड्स या सेटिंग्स नहीं देख सकता।
+ */
+export function assertTenantAccess(
+  authenticatedSchoolSubdomain: string | null | undefined,
+  requestedSchoolSubdomain: string
+): void {
+  const authClean = normalizeSubdomain(authenticatedSchoolSubdomain || '');
+  const reqClean = normalizeSubdomain(requestedSchoolSubdomain || '');
+  if (!authClean || authClean !== reqClean) {
+    throw new Error(
+      `TENANT_ISOLATION_VIOLATION: स्कूल '${authClean || 'ANONYMOUS'}' को स्कूल '${reqClean}' का डेटा देखने या बदलने की अनुमति नहीं है।`
+    );
+  }
+}
+
+/**
+ * नियम 3: फ़ोन नंबर सत्यापन (10-digit Indian mobile or international format)
+ */
+export function sanitizePhone(phone: string): string {
+  return phone.replace(/[^\d+]/g, '').trim();
+}
+
+export function isValidPhone(phone: string): boolean {
+  const digitsOnly = phone.replace(/\D/g, '');
+  return digitsOnly.length >= 10 && digitsOnly.length <= 13;
+}

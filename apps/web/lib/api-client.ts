@@ -1,0 +1,181 @@
+import type {
+  AdmissionLead,
+  AdminLeadsResponse,
+  CreateLeadInput,
+  LeadQueryInput,
+  PublicReferenceStatus,
+  PublicSchool,
+  RegisterSchoolApiInput,
+  UpdateLeadApiInput,
+  UpdateSchoolApiInput,
+} from '@pragya/shared';
+
+const configuredBase = process.env.NEXT_PUBLIC_API_URL?.trim() ?? '';
+const API_ROOT = configuredBase
+  ? `${configuredBase.replace(/\/+$/, '')}/api`
+  : '/api';
+
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly code: string,
+    message: string
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await fetch(`${API_ROOT}${path}`, {
+    ...init,
+    credentials: 'include',
+    headers: {
+      ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(init.headers ?? {}),
+    },
+  });
+
+  const payload = await readPayload(response);
+  if (!response.ok) {
+    const error = (payload as { error?: { code?: string; message?: string } } | null)?.error;
+    throw new ApiError(
+      response.status,
+      error?.code ?? 'REQUEST_FAILED',
+      error?.message ?? 'अनुरोध पूरा नहीं हो सका। कृपया पुनः प्रयास करें।'
+    );
+  }
+  return payload as T;
+}
+
+async function readPayload(response: Response): Promise<unknown> {
+  const text = await response.text();
+  if (!text) return null;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return { error: { code: 'INVALID_RESPONSE', message: text.slice(0, 200) } };
+  }
+}
+
+export async function listSchools(): Promise<PublicSchool[]> {
+  const data = await request<{ schools: PublicSchool[] }>('/schools');
+  return data.schools;
+}
+
+export async function login(subdomain: string, pin: string): Promise<PublicSchool> {
+  const data = await request<{ school: PublicSchool }>('/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ subdomain, pin }),
+  });
+  return data.school;
+}
+
+export async function logout(): Promise<void> {
+  await request<{ ok: true }>('/auth/logout', { method: 'POST' });
+}
+
+export async function currentSession(): Promise<PublicSchool | null> {
+  try {
+    const data = await request<{ school: PublicSchool }>('/auth/me');
+    return data.school;
+  } catch (error) {
+    if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return null;
+    throw error;
+  }
+}
+
+export async function createInquiry(
+  input: Omit<CreateLeadInput, 'now'>
+): Promise<AdmissionLead> {
+  const data = await request<{ lead: AdmissionLead }>('/inquiries', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+  return data.lead;
+}
+
+export async function lookupReference(input: {
+  schoolSubdomain: string;
+  referenceNumber: string;
+  phone: string;
+}): Promise<PublicReferenceStatus> {
+  return request<PublicReferenceStatus>('/reference-lookup', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function listLeads(query: LeadQueryInput = {}): Promise<AdminLeadsResponse> {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== '' && value !== 'ALL') params.set(key, String(value));
+  }
+  const suffix = params.toString() ? `?${params.toString()}` : '';
+  return request<AdminLeadsResponse>(`/admin/leads${suffix}`);
+}
+
+export async function updateLead(
+  leadId: string,
+  updates: UpdateLeadApiInput
+): Promise<AdmissionLead> {
+  const data = await request<{ lead: AdmissionLead }>(`/admin/leads/${leadId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(updates),
+  });
+  return data.lead;
+}
+
+export async function saveSchoolSettings(
+  subdomain: string,
+  input: UpdateSchoolApiInput
+): Promise<PublicSchool> {
+  const data = await request<{ school: PublicSchool }>(`/schools/${subdomain}`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  });
+  return data.school;
+}
+
+export async function createSchool(
+  input: RegisterSchoolApiInput,
+  platformToken: string
+): Promise<PublicSchool> {
+  const data = await request<{ school: PublicSchool }>('/schools', {
+    method: 'POST',
+    headers: { 'X-Platform-Admin-Token': platformToken },
+    body: JSON.stringify(input),
+  });
+  return data.school;
+}
+
+export async function exportLeadsCsv(
+  query: LeadQueryInput = {},
+  lang: 'hi' | 'en' = 'hi'
+): Promise<void> {
+  const params = new URLSearchParams({ lang });
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== '' && value !== 'ALL') params.set(key, String(value));
+  }
+  const response = await fetch(`${API_ROOT}/admin/leads/export.csv?${params.toString()}`, {
+    credentials: 'include',
+  });
+  if (!response.ok) {
+    const payload = await readPayload(response);
+    const error = (payload as { error?: { message?: string } } | null)?.error;
+    throw new ApiError(
+      response.status,
+      'EXPORT_FAILED',
+      error?.message ?? 'CSV एक्सपोर्ट नहीं हो सका।'
+    );
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `admission-leads-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}

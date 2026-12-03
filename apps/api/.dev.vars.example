@@ -1,0 +1,7 @@
+DATABASE_URL=postgresql://user:password@ep-xxx.ap-south-1.aws.neon.tech/pragya?sslmode=require
+SESSION_SECRET=replace-with-a-long-random-secret-at-least-32-chars
+PLATFORM_SETUP_TOKEN=replace-with-a-random-platform-token
+SESSION_COOKIE_DOMAIN=
+RATE_LIMIT_WINDOW_MS=60000
+RATE_LIMIT_MAX=30
+ALLOWED_ORIGINS=http://localhost:3000

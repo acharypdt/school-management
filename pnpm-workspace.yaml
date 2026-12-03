@@ -1,0 +1,15 @@
+packages:
+  - 'apps/*'
+  - 'packages/*'
+
+# pnpm 12 build-script approvals. workerd has no Android prebuilt binary, so it
+# is skipped locally; CI/Cloudflare build runners install it normally.
+allowBuilds:
+  '@tailwindcss/oxide': true
+  esbuild: true
+  sharp: true
+  workerd: false
+
+# lightningcss 1.30.x has no Android arm64 prebuilt binary; 1.33+ does.
+overrides:
+  lightningcss: 1.33.0

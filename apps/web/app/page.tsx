@@ -1,0 +1,426 @@
+'use client';
+
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  AdmissionLead,
+  CreateLeadInput,
+  LeadQueryInput,
+  LeadStatus,
+  PublicSchool,
+  RegisterSchoolApiInput,
+  UpdateSchoolApiInput,
+  normalizeSubdomain,
+} from '@pragya/shared';
+import {
+  ApiError,
+  currentSession,
+  createInquiry,
+  createSchool,
+  exportLeadsCsv,
+  listLeads,
+  listSchools,
+  login,
+  logout,
+  lookupReference,
+  saveSchoolSettings,
+  updateLead,
+} from '../lib/api-client';
+import { LanguageMode, UI_TEXT } from '../lib/i18n';
+import { PublicAdmissionForm } from '../components/public-admission-form';
+import { AdminDashboard } from '../components/admin-dashboard';
+import { SchoolSettingsPanel } from '../components/school-settings-panel';
+import { NewSchoolConfigPanel } from '../components/new-school-config-panel';
+import { Globe, Loader2, Shield } from 'lucide-react';
+
+type ActiveTab = 'public_form' | 'admin_leads' | 'school_settings' | 'new_school';
+
+const STORAGE_KEYS = {
+  ACTIVE_SUBDOMAIN: 'pragya_mitra_active_subdomain_v2',
+  LANG: 'pragya_mitra_lang_v2',
+};
+
+export default function PragyaMitraApp() {
+  const [schools, setSchools] = useState<PublicSchool[]>([]);
+  const [leads, setLeads] = useState<AdmissionLead[]>([]);
+  const [activeSubdomain, setActiveSubdomain] = useState<string>('');
+  const [sessionSchool, setSessionSchool] = useState<PublicSchool | null>(null);
+  const [activeTab, setActiveTab] = useState<ActiveTab>('public_form');
+  const [lang, setLang] = useState<LanguageMode>('hi');
+  const [loading, setLoading] = useState(true);
+  const [globalError, setGlobalError] = useState<string | null>(null);
+
+  const refreshLeads = useCallback(async () => {
+    try {
+      const response = await listLeads();
+      setLeads(response.leads);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        setSessionSchool(null);
+        setLeads([]);
+        return;
+      }
+      throw error;
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    void (async () => {
+      const savedLang = localStorage.getItem(STORAGE_KEYS.LANG);
+      if (savedLang === 'en' || savedLang === 'hi') setLang(savedLang);
+
+      try {
+        const loadedSchools = await listSchools();
+        if (cancelled) return;
+        setSchools(loadedSchools);
+
+        const params = new URLSearchParams(window.location.search);
+        const querySchool = normalizeSubdomain(params.get('school') || '');
+        const savedSubdomain = localStorage.getItem(STORAGE_KEYS.ACTIVE_SUBDOMAIN) || '';
+        const hostSchool = resolveHostSchool(window.location.hostname, loadedSchools);
+        const candidate = [querySchool, hostSchool, savedSubdomain].find((value) =>
+          loadedSchools.some((school) => school.subdomain === normalizeSubdomain(value))
+        );
+
+        setActiveSubdomain(
+          normalizeSubdomain(candidate || '') || loadedSchools[0]?.subdomain || ''
+        );
+
+        const session = await currentSession();
+        if (cancelled) return;
+        if (session) {
+          setSessionSchool(session);
+          setActiveSubdomain(session.subdomain);
+          const response = await listLeads();
+          if (!cancelled) setLeads(response.leads);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setGlobalError(
+            error instanceof Error
+              ? error.message
+              : 'सिस्टम से कनेक्ट नहीं हो सका। कृपया पुनः प्रयास करें।'
+          );
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const activeSchool = useMemo(
+    () =>
+      schools.find(
+        (school) => normalizeSubdomain(school.subdomain) === normalizeSubdomain(activeSubdomain)
+      ) ||
+      schools[0] ||
+      null,
+    [schools, activeSubdomain]
+  );
+
+  const handleSwitchSubdomain = (newSubdomain: string) => {
+    const normalized = normalizeSubdomain(newSubdomain);
+    setActiveSubdomain(normalized);
+    localStorage.setItem(STORAGE_KEYS.ACTIVE_SUBDOMAIN, normalized);
+  };
+
+  const handleToggleLang = () => {
+    const next = lang === 'hi' ? 'en' : 'hi';
+    setLang(next);
+    localStorage.setItem(STORAGE_KEYS.LANG, next);
+  };
+
+  const handleSubmitPublicInquiry = async (input: CreateLeadInput): Promise<AdmissionLead> => {
+    if (!activeSchool) throw new Error('कोई स्कूल चयनित नहीं है।');
+    return createInquiry({ ...input, schoolSubdomain: activeSchool.subdomain });
+  };
+
+  const handleLoginAdmin = async (subdomain: string, pin: string): Promise<boolean> => {
+    try {
+      const authenticated = await login(subdomain, pin);
+      setSessionSchool(authenticated);
+      setActiveSubdomain(authenticated.subdomain);
+      localStorage.setItem(STORAGE_KEYS.ACTIVE_SUBDOMAIN, authenticated.subdomain);
+      await refreshLeads();
+      return true;
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) return false;
+      throw error;
+    }
+  };
+
+  const handleLogoutAdmin = async (): Promise<void> => {
+    await logout();
+    setSessionSchool(null);
+    setLeads([]);
+  };
+
+  const handleUpdateLead = async (
+    leadId: string,
+    updates: { status?: LeadStatus; notes?: string }
+  ): Promise<void> => {
+    if (!sessionSchool) throw new Error('कृपया पहले एडमिन लॉगिन करें।');
+    const updated = await updateLead(leadId, updates);
+    setLeads((previous) =>
+      previous.map((lead) => (lead.id === updated.id ? updated : lead))
+    );
+  };
+
+  const handleSaveSchoolSettings = async (input: UpdateSchoolApiInput): Promise<void> => {
+    if (!activeSchool || sessionSchool?.subdomain !== activeSchool.subdomain) {
+      throw new Error('आपको इस स्कूल के एडमिन के रूप में लॉग इन होना चाहिए।');
+    }
+    const updated = await saveSchoolSettings(activeSchool.subdomain, input);
+    setSchools((previous) =>
+      previous.map((school) => (school.subdomain === updated.subdomain ? updated : school))
+    );
+    setSessionSchool((previous) =>
+      previous?.subdomain === updated.subdomain ? updated : previous
+    );
+  };
+
+  const handleCreateSchoolByConfig = async (
+    input: RegisterSchoolApiInput,
+    platformToken: string
+  ): Promise<PublicSchool> => {
+    const created = await createSchool(input, platformToken);
+    setSchools((previous) => [...previous, created]);
+    handleSwitchSubdomain(created.subdomain);
+    return created;
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+        <div className="inline-flex items-center gap-2 text-sm font-medium text-slate-600">
+          <Loader2 className="w-4 h-4 animate-spin" />
+          <span>प्रज्ञा मित्र लोड हो रहा है...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!activeSchool) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 p-6">
+        <div className="max-w-lg w-full bg-white border border-slate-200 rounded-xl p-6">
+          <h1 className="text-lg font-bold text-slate-900">कोई स्कूल उपलब्ध नहीं है</h1>
+          <p className="mt-2 text-sm text-slate-600">
+            डेटाबेस में अभी कोई स्कूल पंजीकृत नहीं है। प्लेटफ़ॉर्म एडमिन द्वारा स्कूल सेटअप करने के
+            बाद यह पेज काम करेगा।
+          </p>
+          {globalError && (
+            <p className="mt-3 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg p-3">
+              {globalError}
+            </p>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  const t = UI_TEXT[lang];
+
+  return (
+    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
+      <header className="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between gap-8">
+        <a
+          href="#top"
+          onClick={(event) => {
+            event.preventDefault();
+            setActiveTab('public_form');
+          }}
+          className="text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
+        >
+          प्रज्ञा मित्र · Pragya Mitra
+        </a>
+
+        <nav
+          aria-label="मुख्य नेविगेशन"
+          className="flex items-center gap-6 text-sm font-medium text-slate-600 overflow-x-auto"
+        >
+          <NavButton
+            active={activeTab === 'public_form'}
+            onClick={() => setActiveTab('public_form')}
+            label={t.navPublicForm}
+          />
+          <NavButton
+            active={activeTab === 'admin_leads'}
+            onClick={() => setActiveTab('admin_leads')}
+            label={t.navAdminLeads}
+          />
+          <NavButton
+            active={activeTab === 'school_settings'}
+            onClick={() => setActiveTab('school_settings')}
+            label={t.navSchoolSettings}
+          />
+          <NavButton
+            active={activeTab === 'new_school'}
+            onClick={() => setActiveTab('new_school')}
+            label={t.navNewSchoolConfig}
+          />
+        </nav>
+
+        <div className="flex items-center shrink-0">
+          <button
+            type="button"
+            onClick={handleToggleLang}
+            className="px-4 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            {t.langToggleLabel}
+          </button>
+        </div>
+      </header>
+
+      <div className="bg-slate-900 text-slate-100 px-6 py-3 border-b border-slate-800">
+        <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3 text-xs">
+            <span className="inline-flex items-center gap-1.5 text-amber-400 font-semibold">
+              <Globe className="w-3.5 h-3.5" />
+              <span>{t.activeSubdomainLabel}:</span>
+            </span>
+            <span className="font-mono font-bold text-white" data-testid="active-subdomain-host">
+              https://{activeSchool.subdomain}.pragyamitra.in
+            </span>
+            <span aria-hidden="true" className="text-slate-500">
+              ·
+            </span>
+            <span className="text-slate-300">
+              {lang === 'hi' ? activeSchool.displayNameHi : activeSchool.displayNameEn}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs text-slate-400 mr-1">{t.switchSchoolLabel}:</span>
+            {schools.map((school) => {
+              const isCurrent = school.subdomain === activeSchool.subdomain;
+              return (
+                <button
+                  key={school.subdomain}
+                  type="button"
+                  onClick={() => handleSwitchSubdomain(school.subdomain)}
+                  className={`px-3 py-1 text-xs font-mono rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    isCurrent
+                      ? 'bg-amber-500 text-slate-950 font-bold'
+                      : 'bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white'
+                  }`}
+                >
+                  {school.subdomain}.pragyamitra.in
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-8">
+        {globalError && (
+          <div
+            role="alert"
+            className="mb-6 p-3.5 bg-red-50 border border-red-200 rounded-lg text-xs font-medium text-red-800"
+          >
+            {globalError}
+          </div>
+        )}
+
+        {activeTab === 'public_form' && (
+          <PublicAdmissionForm
+            key={activeSchool.subdomain}
+            school={activeSchool}
+            lang={lang}
+            onSubmitInquiry={handleSubmitPublicInquiry}
+            onLookupReference={async ({ schoolSubdomain, referenceNumber, phone }) =>
+              lookupReference({ schoolSubdomain, referenceNumber, phone })
+            }
+          />
+        )}
+
+        {activeTab === 'admin_leads' && (
+          <AdminDashboard
+            key={`${activeSchool.subdomain}-${sessionSchool?.subdomain ?? 'guest'}`}
+            school={activeSchool}
+            authenticatedSchoolSubdomain={sessionSchool?.subdomain ?? null}
+            isolatedLeads={leads}
+            lang={lang}
+            onLoginAdmin={handleLoginAdmin}
+            onLogoutAdmin={handleLogoutAdmin}
+            onUpdateLead={handleUpdateLead}
+            onExportCsv={async (query: LeadQueryInput) => exportLeadsCsv(query, lang)}
+          />
+        )}
+
+        {activeTab === 'school_settings' && (
+          <SchoolSettingsPanel
+            key={activeSchool.subdomain}
+            school={activeSchool}
+            authenticatedSchoolSubdomain={sessionSchool?.subdomain ?? null}
+            lang={lang}
+            onLoginAdmin={handleLoginAdmin}
+            onSaveSchoolSettings={handleSaveSchoolSettings}
+          />
+        )}
+
+        {activeTab === 'new_school' && (
+          <NewSchoolConfigPanel
+            existingSchools={schools}
+            onCreateSchoolByConfig={handleCreateSchoolByConfig}
+            onSelectSchoolSubdomain={(subdomain) => {
+              handleSwitchSubdomain(subdomain);
+              setActiveTab('public_form');
+            }}
+          />
+        )}
+      </main>
+
+      <footer className="bg-white border-t border-slate-200 px-6 py-4 text-xs text-slate-500">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Shield className="w-3.5 h-3.5 text-slate-400" />
+            <span>
+              प्रज्ञा मित्र (Pragya Mitra) — मल्टी-टेनेंट स्कूल एडमिशन इन्क्वायरी सिस्टम · प्रत्येक
+              स्कूल का सबडोमेन और डेटा पूर्णतः स्वतंत्र है
+            </span>
+          </div>
+          <div className="font-mono">
+            सक्रिय सबडोमेन: {activeSchool.subdomain}.pragyamitra.in
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}
+
+function NavButton({
+  active,
+  onClick,
+  label,
+}: {
+  active: boolean;
+  onClick: () => void;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`py-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+        active
+          ? 'text-slate-900 font-bold underline underline-offset-8 decoration-2 decoration-amber-600'
+          : 'hover:text-slate-900'
+      }`}
+    >
+      {label}
+    </button>
+  );
+}
+
+function resolveHostSchool(hostname: string, schools: PublicSchool[]): string {
+  const host = hostname.split(':')[0]?.toLowerCase() ?? '';
+  const firstLabel = host.split('.')[0] ?? '';
+  return schools.some((school) => school.subdomain === firstLabel) ? firstLabel : '';
+}

@@ -1,6 +1,0 @@
-{
-  "name": "प्रज्ञा मित्र (Pragya Mitra) - स्कूल एडमिशन इन्क्वायरी सिस्टम",
-  "description": "मल्टी-स्कूल सबडोमेन आइसोलेशन, पब्लिक एडमिशन फॉर्म, व्हाट्सएप नोटिफिकेशन और एडमिन लीड ट्रैकिंग के साथ द्विभाषी (हिंदी + इंग्लिश) स्कूल एडमिशन इन्क्वायरी सिस्टम।",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}

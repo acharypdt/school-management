@@ -1,0 +1,154 @@
+/**
+ * Web Crypto based auth helpers shared by the Hono Worker and seeding scripts.
+ * Works unchanged in Cloudflare Workers and modern Node.js runtimes.
+ */
+
+const PBKDF2_ITERATIONS = 150_000;
+const encoder = new TextEncoder();
+
+export interface SessionPayload {
+  sub: string;
+  subdomain: string;
+  role: 'school_admin';
+  iat: number;
+  exp: number;
+}
+
+function toBase64Url(bytes: Uint8Array): string {
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function fromBase64Url(value: string): Uint8Array<ArrayBuffer> {
+  const padded = value.replace(/-/g, '+').replace(/_/g, '/');
+  const binary = atob(padded + '='.repeat((4 - (padded.length % 4)) % 4));
+  const bytes = new Uint8Array(new ArrayBuffer(binary.length));
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+export function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) diff |= a[i] ^ b[i];
+  return diff === 0;
+}
+
+export async function hashPin(pin: string): Promise<string> {
+  const salt = new Uint8Array(new ArrayBuffer(16));
+  crypto.getRandomValues(salt);
+  const key = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode(pin),
+    'PBKDF2',
+    false,
+    ['deriveBits']
+  );
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt, iterations: PBKDF2_ITERATIONS, hash: 'SHA-256' },
+    key,
+    256
+  );
+  return `pbkdf2_sha256$${PBKDF2_ITERATIONS}$${toBase64Url(salt)}$${toBase64Url(
+    new Uint8Array(bits)
+  )}`;
+}
+
+export async function verifyPin(pin: string, storedHash: string): Promise<boolean> {
+  const [algorithm, iterationsRaw, saltRaw, hashRaw] = storedHash.split('$');
+  if (algorithm !== 'pbkdf2_sha256' || !iterationsRaw || !saltRaw || !hashRaw) {
+    return false;
+  }
+  const iterations = Number(iterationsRaw);
+  if (!Number.isSafeInteger(iterations) || iterations < 10_000) return false;
+
+  try {
+    const key = await crypto.subtle.importKey(
+      'raw',
+      encoder.encode(pin),
+      'PBKDF2',
+      false,
+      ['deriveBits']
+    );
+    const bits = await crypto.subtle.deriveBits(
+      {
+        name: 'PBKDF2',
+        salt: fromBase64Url(saltRaw),
+        iterations,
+        hash: 'SHA-256',
+      },
+      key,
+      256
+    );
+    return constantTimeEqual(new Uint8Array(bits), fromBase64Url(hashRaw));
+  } catch {
+    return false;
+  }
+}
+
+async function hmacKey(secret: string): Promise<CryptoKey> {
+  return crypto.subtle.importKey(
+    'raw',
+    encoder.encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign', 'verify']
+  );
+}
+
+export async function createSessionToken(
+  payload: Omit<SessionPayload, 'iat' | 'exp'>,
+  secret: string,
+  ttlSeconds = 8 * 60 * 60,
+  nowSeconds = Math.floor(Date.now() / 1000)
+): Promise<string> {
+  const header = toBase64Url(encoder.encode(JSON.stringify({ alg: 'HS256', typ: 'JWT' })));
+  const fullPayload: SessionPayload = {
+    ...payload,
+    iat: nowSeconds,
+    exp: nowSeconds + ttlSeconds,
+  };
+  const body = toBase64Url(encoder.encode(JSON.stringify(fullPayload)));
+  const signature = await crypto.subtle.sign(
+    'HMAC',
+    await hmacKey(secret),
+    encoder.encode(`${header}.${body}`)
+  );
+  return `${header}.${body}.${toBase64Url(new Uint8Array(signature))}`;
+}
+
+export async function verifySessionToken(
+  token: string,
+  secret: string
+): Promise<SessionPayload | null> {
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  const [header, body, signature] = parts;
+
+  try {
+    const valid = await crypto.subtle.verify(
+      'HMAC',
+      await hmacKey(secret),
+      fromBase64Url(signature),
+      encoder.encode(`${header}.${body}`)
+    );
+    if (!valid) return null;
+
+    const payload = JSON.parse(new TextDecoder().decode(fromBase64Url(body))) as unknown;
+    if (!payload || typeof payload !== 'object') return null;
+    const candidate = payload as Partial<SessionPayload>;
+    if (
+      candidate.role !== 'school_admin' ||
+      typeof candidate.sub !== 'string' ||
+      typeof candidate.subdomain !== 'string' ||
+      typeof candidate.exp !== 'number' ||
+      candidate.exp <= Math.floor(Date.now() / 1000)
+    ) {
+      return null;
+    }
+    return candidate as SessionPayload;
+  } catch {
+    return null;
+  }
+}

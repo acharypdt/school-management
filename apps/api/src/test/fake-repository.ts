@@ -1,0 +1,132 @@
+import type {
+  AdmissionLead,
+  FormFieldsConfig,
+  LeadStatus,
+  SchoolConfig,
+  SchoolFeatureFlags,
+} from '@pragya/shared';
+import { normalizeSubdomain } from '@pragya/shared';
+import type {
+  CreateSchoolRecordInput,
+  Repository,
+  SchoolRecord,
+  UpdateSchoolPatch,
+} from '../db/repository';
+import { DuplicateReferenceError } from '../db/repository';
+
+export class FakeRepository implements Repository {
+  schools: SchoolRecord[] = [];
+  leads: AdmissionLead[] = [];
+
+  async listSchools(): Promise<SchoolRecord[]> {
+    return [...this.schools].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }
+
+  async getSchool(subdomain: string): Promise<SchoolRecord | null> {
+    const target = normalizeSubdomain(subdomain);
+    return this.schools.find((school) => school.subdomain === target) ?? null;
+  }
+
+  async createSchool(input: CreateSchoolRecordInput): Promise<SchoolRecord> {
+    const record: SchoolRecord = {
+      id: crypto.randomUUID(),
+      ...input,
+      subdomain: normalizeSubdomain(input.subdomain),
+    };
+    this.schools.push(record);
+    return record;
+  }
+
+  async updateSchool(
+    subdomain: string,
+    patch: UpdateSchoolPatch
+  ): Promise<SchoolRecord | null> {
+    const target = normalizeSubdomain(subdomain);
+    const index = this.schools.findIndex((school) => school.subdomain === target);
+    if (index === -1) return null;
+    const updated: SchoolRecord = {
+      ...this.schools[index],
+      displayNameHi: patch.displayNameHi,
+      displayNameEn: patch.displayNameEn,
+      cityHi: patch.cityHi,
+      cityEn: patch.cityEn,
+      whatsappNumber: patch.whatsappNumber,
+      classes: patch.classes,
+      visibleFields: patch.visibleFields,
+      features: patch.features,
+    };
+    this.schools[index] = updated;
+    return updated;
+  }
+
+  async listLeads(schoolSubdomain: string): Promise<AdmissionLead[]> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    return this.leads
+      .filter((lead) => lead.schoolSubdomain === target)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  async createLead(lead: AdmissionLead): Promise<AdmissionLead> {
+    if (this.leads.some((existing) => existing.referenceNumber === lead.referenceNumber)) {
+      throw new DuplicateReferenceError(lead.referenceNumber);
+    }
+    this.leads.push(lead);
+    return lead;
+  }
+
+  async updateLead(
+    schoolSubdomain: string,
+    leadId: string,
+    updates: { status?: LeadStatus; notes?: string; updatedAt: string }
+  ): Promise<AdmissionLead | null> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    const index = this.leads.findIndex(
+      (lead) => lead.id === leadId && lead.schoolSubdomain === target
+    );
+    if (index === -1) return null;
+    const updated: AdmissionLead = {
+      ...this.leads[index],
+      ...(updates.status !== undefined ? { status: updates.status } : {}),
+      ...(updates.notes !== undefined ? { notes: updates.notes } : {}),
+      updatedAt: updates.updatedAt,
+    };
+    this.leads[index] = updated;
+    return updated;
+  }
+
+  async findLeadByReference(
+    schoolSubdomain: string,
+    referenceNumber: string
+  ): Promise<AdmissionLead | null> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    return (
+      this.leads.find(
+        (lead) =>
+          lead.schoolSubdomain === target &&
+          lead.referenceNumber === referenceNumber.trim().toUpperCase()
+      ) ?? null
+    );
+  }
+}
+
+export function makeSchoolRecord(
+  config: SchoolConfig,
+  id: string,
+  adminPinHash: string
+): SchoolRecord {
+  return {
+    id,
+    subdomain: config.subdomain,
+    displayNameHi: config.displayNameHi,
+    displayNameEn: config.displayNameEn,
+    cityHi: config.cityHi,
+    cityEn: config.cityEn,
+    whatsappNumber: config.whatsappNumber,
+    adminPinHash,
+    adminEmail: config.adminEmail,
+    classes: config.classes,
+    visibleFields: config.visibleFields as FormFieldsConfig,
+    features: config.features as SchoolFeatureFlags,
+    createdAt: config.createdAt,
+  };
+}

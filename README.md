@@ -1,0 +1,173 @@
+# प्रज्ञा मित्र · Pragya Mitra
+
+मल्टी-टेनेंट स्कूल एडमिशन इन्क्वायरी प्लेटफ़ॉर्म।
+
+- **Frontend:** Next.js 15 (static export) → Cloudflare Pages
+- **API:** Hono.js → Cloudflare Workers
+- **Database:** Neon PostgreSQL + Drizzle ORM
+- **Shared domain logic:** `packages/shared` (pure TypeScript, Vitest से टेस्टेड)
+
+## Repository layout
+
+```
+apps/
+  web/        Next.js dashboard + public admission form (static export)
+  api/        Hono Worker, Drizzle schema/repository, migrations, seed
+packages/
+  shared/     Domain types, business engine, Zod schemas, auth helpers
+```
+
+## Features
+
+- Public admission inquiry form with per-school feature flags
+- Phone-verified reference-number status lookup
+- WhatsApp notification link generation for the school
+- Admin login with HttpOnly signed session cookie (PBKDF2 PIN hash)
+- Per-school lead pipeline, filters, search, notes and CSV export
+- Strict tenant isolation by `school_subdomain` on every query
+- Platform-token protected onboarding of new schools (no code changes)
+- School configuration panel: classes, visible form fields, features
+
+## Local development
+
+### 1. Requirements
+
+- Node.js 20+
+- pnpm 10+
+- एक Neon PostgreSQL database (या कोई PostgreSQL 15+)
+
+### 2. Install
+
+```bash
+pnpm install
+```
+
+### 3. Environment
+
+```bash
+cp .env.example .env
+```
+
+`.env` में भरें:
+
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | Neon pooled connection string (`sslmode=require`) |
+| `SESSION_SECRET` | 32+ character random secret for session HMAC |
+| `PLATFORM_SETUP_TOKEN` | 16+ character token for creating new schools |
+| `NEXT_PUBLIC_API_URL` | API worker URL (local: `http://localhost:8787`) |
+| `SESSION_COOKIE_DOMAIN` | production में `.pragyamitra.in`; localhost पर खाली छोड़ें |
+| `RATE_LIMIT_WINDOW_MS` / `RATE_LIMIT_MAX` | optional rate-limit tuning |
+| `ALLOWED_ORIGINS` | comma-separated allowed browser origins |
+
+Worker local secrets के लिए `apps/api/.dev.vars` भी बना सकते हैं (देखें `apps/api/.dev.vars.example`)।
+
+### 4. Database
+
+```bash
+pnpm db:generate     # schema बदलने पर migration generate करें
+pnpm db:migrate      # migrations apply करें
+pnpm db:seed         # optional demo schools + leads
+```
+
+Demo seed के बाद उपलब्ध स्कूल:
+
+| Subdomain | Demo PIN |
+| --- | --- |
+| `vidyamandir` | `1234` |
+| `sunrise` | `5678` |
+| `takshashila` | `9012` |
+
+> Production में seed न चलाएँ। नया स्कूल प्लेटफ़ॉर्म टोकन के साथ UI/API से बनाएँ।
+
+### 5. Run
+
+```bash
+pnpm dev       # Next.js → http://localhost:3000
+pnpm dev:api   # Hono Worker → http://localhost:8787
+```
+
+`NEXT_PUBLIC_API_URL=http://localhost:8787` सेट करें।
+
+## Tests & checks
+
+```bash
+pnpm test          # shared + API tests
+pnpm typecheck     # सभी packages
+pnpm lint          # web ESLint
+pnpm build         # API bundle + static web export
+```
+
+API tests fake repository के साथ पूरा HTTP surface cover करते हैं (auth, tenant isolation,
+inquiry, lookup, lead updates, CSV, onboarding)। Shared tests business engine और
+auth helpers cover करते हैं।
+
+## API overview
+
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/health` | public | health check |
+| `GET` | `/api/schools` | public | school switcher metadata (no PIN/hash) |
+| `GET` | `/api/schools/:subdomain` | public | single school metadata |
+| `POST` | `/api/schools` | `X-Platform-Admin-Token` | create tenant |
+| `PATCH` | `/api/schools/:subdomain` | session | update own school settings |
+| `POST` | `/api/auth/login` | public + rate limit | set HttpOnly session cookie |
+| `POST` | `/api/auth/logout` | public | clear session cookie |
+| `GET` | `/api/auth/me` | session | current school session |
+| `POST` | `/api/inquiries` | public + rate limit | create admission lead |
+| `POST` | `/api/reference-lookup` | public + rate limit | phone-verified status lookup |
+| `GET` | `/api/admin/leads` | session | tenant-scoped leads + counts |
+| `PATCH` | `/api/admin/leads/:id` | session | status/notes update |
+| `GET` | `/api/admin/leads/export.csv` | session | tenant-scoped CSV export |
+
+## Deployment
+
+### Neon
+
+1. Neon project बनाएँ और pooled connection string लें।
+2. Local से migration चलाएँ: `DATABASE_URL=... pnpm db:migrate`.
+3. चाहें तो demo data: `DATABASE_URL=... pnpm db:seed` (केवल demo/staging).
+
+### Cloudflare Worker (API)
+
+```bash
+cd apps/api
+pnpm exec wrangler login
+pnpm exec wrangler secret put DATABASE_URL
+pnpm exec wrangler secret put SESSION_SECRET
+pnpm exec wrangler secret put PLATFORM_SETUP_TOKEN
+pnpm exec wrangler deploy
+```
+
+`apps/api/wrangler.toml` में `ALLOWED_ORIGINS` और `SESSION_COOKIE_DOMAIN` अपने domains के
+अनुसार बदलें। Custom domain जोड़ें (उदाहरण `api.pragyamitra.in`)।
+
+### Cloudflare Pages (web)
+
+- Framework preset: **Next.js (Static HTML Export)**
+- Root directory: repository root
+- Build command: `pnpm --filter @pragya/web build`
+- Build output directory: `apps/web/out`
+- Environment variable: `NEXT_PUBLIC_API_URL=https://api.pragyamitra.in`
+
+`NEXT_PUBLIC_*` values build time पर bake होते हैं, इसलिए API URL बदलने पर frontend फिर से
+deploy करें।
+
+## Security notes
+
+- PIN कभी browser या logs में नहीं भेजा जाता; DB में PBKDF2-SHA256 hash (150k iterations) रहता है।
+- Session token HMAC-SHA256 signed, HttpOnly cookie में 8 घंटे के लिए।
+- CORS सिर्फ़ configured origins को allow करता है; cookies credentials के साथ भेजे जाते हैं।
+- हर lead query `school_subdomain` से scoped है; cross-tenant update 404 देता है।
+- Rate limiting per Worker isolate in-memory है। उच्च traffic production के लिए Cloudflare
+  Rate Limiting binding या Durable Object based limiter उपयोग करें।
+- Public reference lookup के लिए reference number + उसी phone number दोनों आवश्यक हैं।
+- `/api/schools` कभी `adminPin`/`adminPinHash` return नहीं करता।
+
+## Notes
+
+- यह app पूरी तरह client-rendered है और static export के रूप में deploy होती है; API अलग
+  Worker पर चलता है।
+- Android ARM64 पर `workerd` का prebuilt binary नहीं है, इसलिए स्थानीय `wrangler` build/deploy
+  Linux/CI runner पर करें। `pnpm build` से पहले web build स्थानीय रूप से verify हो सकता है;
+  API bundle के लिए CI workflow शामिल है।

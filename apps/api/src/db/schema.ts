@@ -1,0 +1,79 @@
+import { sql } from 'drizzle-orm';
+import {
+  boolean,
+  check,
+  index,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
+import {
+  LEAD_STATUS_ORDER,
+  type FormFieldsConfig,
+  type LeadStatus,
+  type SchoolFeatureFlags,
+} from '@pragya/shared';
+
+export const schools = pgTable(
+  'schools',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    subdomain: text('subdomain').notNull(),
+    displayNameHi: text('display_name_hi').notNull(),
+    displayNameEn: text('display_name_en').notNull(),
+    cityHi: text('city_hi').notNull(),
+    cityEn: text('city_en').notNull(),
+    whatsappNumber: text('whatsapp_number').notNull(),
+    adminPinHash: text('admin_pin_hash').notNull(),
+    adminEmail: text('admin_email').notNull(),
+    classes: jsonb('classes').$type<string[]>().notNull(),
+    visibleFields: jsonb('visible_fields').$type<FormFieldsConfig>().notNull(),
+    features: jsonb('features').$type<SchoolFeatureFlags>().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex('schools_subdomain_key').on(table.subdomain)]
+);
+
+export const leads = pgTable(
+  'leads',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    referenceNumber: text('reference_number').notNull(),
+    schoolSubdomain: text('school_subdomain')
+      .notNull()
+      .references(() => schools.subdomain, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    studentName: text('student_name').notNull(),
+    parentName: text('parent_name').notNull().default(''),
+    phone: text('phone').notNull(),
+    className: text('class_name').notNull(),
+    message: text('message').notNull().default(''),
+    status: text('status').$type<LeadStatus>().notNull().default('NEW'),
+    notes: text('notes').notNull().default(''),
+    whatsappNotified: boolean('whatsapp_notified').notNull().default(false),
+    whatsappMessageText: text('whatsapp_message_text').notNull().default(''),
+    whatsappUrl: text('whatsapp_url').notNull().default(''),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('leads_reference_number_key').on(table.referenceNumber),
+    index('leads_school_created_idx').on(table.schoolSubdomain, table.createdAt),
+    index('leads_school_status_idx').on(table.schoolSubdomain, table.status),
+    check(
+      'leads_status_check',
+      sql`${table.status} in (${sql.join(
+        LEAD_STATUS_ORDER.map((status) => sql.raw(`'${status.replace(/'/g, "''")}'`)),
+        sql`, `
+      )})`
+    ),
+  ]
+);
+
+export type SchoolRow = typeof schools.$inferSelect;
+export type NewSchoolRow = typeof schools.$inferInsert;
+export type LeadRow = typeof leads.$inferSelect;
+export type NewLeadRow = typeof leads.$inferInsert;

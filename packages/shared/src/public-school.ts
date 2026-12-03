@@ -1,0 +1,28 @@
+import type { DashboardCounts } from './pragya-engine';
+import type { AdmissionLead, LeadStatus, SchoolConfig } from './tenant-rules';
+
+/**
+ * School shape safe to send to a browser: never expose the admin PIN or PIN hash.
+ */
+export type PublicSchool = Omit<SchoolConfig, 'adminPin'>;
+
+export function toPublicSchool(school: SchoolConfig): PublicSchool {
+  const { adminPin: _adminPin, ...safe } = school;
+  return safe;
+}
+
+/** Minimal, phone-verified data returned by the public reference lookup endpoint. */
+export interface PublicReferenceStatus {
+  referenceNumber: string;
+  studentName: string;
+  className: string;
+  status: LeadStatus;
+  notes: string;
+  createdAt: string;
+}
+
+export interface AdminLeadsResponse {
+  leads: AdmissionLead[];
+  counts: DashboardCounts;
+  totalCount: number;
+}
