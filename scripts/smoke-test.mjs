@@ -147,6 +147,27 @@ async function main() {
     return 'session guard works';
   });
 
+  await check('POST /api/schools/signup validates input', async () => {
+    const { response, body } = await json('/api/schools/signup', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ subdomain: 'x' }),
+    });
+    assert(response.status === 400, `expected 400, got ${response.status}`);
+    assert(body?.error?.code === 'VALIDATION_ERROR', `error code: ${body?.error?.code}`);
+    return 'self-service signup route live';
+  });
+
+  await check('POST /api/auth/change-pin requires a session', async () => {
+    const { response } = await json('/api/auth/change-pin', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ currentPin: '000000', newPin: '135791' }),
+    });
+    assert(response.status === 401, `expected 401, got ${response.status}`);
+    return 'PIN change guarded';
+  });
+
   await check('GET /api/unknown returns structured 404', async () => {
     const { response, body } = await json('/api/unknown-route');
     assert(response.status === 404, `expected 404, got ${response.status}`);
