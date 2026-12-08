@@ -191,8 +191,12 @@ Agar aapke domain `school.nasven.com` se alag hain to `apps/api/wrangler.toml` k
 - हर lead query `school_subdomain` से scoped है; cross-tenant update 404 देता है।
 - Rate limiting per Worker isolate in-memory है। उच्च traffic production के लिए Cloudflare
   Rate Limiting binding या Durable Object based limiter उपयोग करें।
-- Public reference lookup के लिए reference number + उसी phone number दोनों आवश्यक हैं।
-- `/api/schools` कभी `adminPin`/`adminPinHash` return नहीं करता।
+- Public reference lookup ke liye reference number + usi phone number dono zaroori hain.
+- `/api/schools` kabhi `adminPin`/`adminPinHash` return nahi karta.
+- Naye school ke liye admin PIN kam se kam 6 akshar ka hona zaroori hai (schema enforce karta hai).
+- Brute-force protection: ek school ke 5 galat PIN attempts (`MAX_LOGIN_ATTEMPTS`) par account
+  15 minute ke liye lock ho jata hai (`LOGIN_LOCK_MINUTES`); lock DB me `locked_until` column se
+  rehta hai, isliye Worker restart se nahi hatta. Lock ke dauraan 429 + `Retry-After` milta hai.
 
 ## Notes
 

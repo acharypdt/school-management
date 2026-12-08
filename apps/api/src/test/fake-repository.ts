@@ -32,6 +32,8 @@ export class FakeRepository implements Repository {
       id: crypto.randomUUID(),
       ...input,
       subdomain: normalizeSubdomain(input.subdomain),
+      failedLoginAttempts: 0,
+      lockedUntil: null,
     };
     this.schools.push(record);
     return record;
@@ -107,6 +109,42 @@ export class FakeRepository implements Repository {
       ) ?? null
     );
   }
+
+  async recordLoginFailure(
+    subdomain: string,
+    maxAttempts: number,
+    lockMs: number
+  ): Promise<{ attempts: number; lockedUntil: string | null }> {
+    const target = normalizeSubdomain(subdomain);
+    const index = this.schools.findIndex((school) => school.subdomain === target);
+    if (index === -1) return { attempts: 0, lockedUntil: null };
+
+    const school = this.schools[index];
+    const attempts = school.failedLoginAttempts + 1;
+    const shouldLock = attempts >= maxAttempts;
+    const lockedUntil = shouldLock
+      ? new Date(Date.now() + lockMs).toISOString()
+      : null;
+
+    this.schools[index] = {
+      ...school,
+      failedLoginAttempts: shouldLock ? 0 : attempts,
+      lockedUntil,
+    };
+
+    return { attempts: shouldLock ? maxAttempts : attempts, lockedUntil };
+  }
+
+  async resetLoginFailures(subdomain: string): Promise<void> {
+    const target = normalizeSubdomain(subdomain);
+    const index = this.schools.findIndex((school) => school.subdomain === target);
+    if (index === -1) return;
+    this.schools[index] = {
+      ...this.schools[index],
+      failedLoginAttempts: 0,
+      lockedUntil: null,
+    };
+  }
 }
 
 export function makeSchoolRecord(
@@ -128,5 +166,7 @@ export function makeSchoolRecord(
     visibleFields: config.visibleFields as FormFieldsConfig,
     features: config.features as SchoolFeatureFlags,
     createdAt: config.createdAt,
+    failedLoginAttempts: 0,
+    lockedUntil: null,
   };
 }

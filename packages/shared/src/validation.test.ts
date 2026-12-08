@@ -49,7 +49,7 @@ describe('request schemas', () => {
     const base = {
       displayNameHi: 'नालंदा पब्लिक स्कूल',
       whatsappNumber: '919123456789',
-      adminPin: '4321',
+      adminPin: '432100',
       classes: ['कक्षा 1 (Class 1)'],
     };
     expect(() => registerSchoolSchema.parse({ ...base, subdomain: 'api' })).toThrow();

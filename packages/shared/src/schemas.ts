@@ -64,7 +64,11 @@ export const registerSchoolSchema = z.object({
   cityHi: z.string().trim().max(120).optional().default(''),
   cityEn: z.string().trim().max(120).optional().default(''),
   whatsappNumber: phoneSchema,
-  adminPin: z.string().trim().min(4).max(32),
+  adminPin: z
+    .string()
+    .trim()
+    .min(6, 'नए स्कूल के लिए कम से कम 6 अंकों का एडमिन पिन चुनें।')
+    .max(64, 'एडमिन पिन 64 अक्षरों से ज़्यादा नहीं हो सकता।'),
   adminEmail: z.union([z.email(), z.literal('')]).optional().default(''),
   classes: z.array(z.string().trim().min(1).max(120)).min(1).max(80),
   visibleFields: visibleFieldsSchema.optional().default({}),

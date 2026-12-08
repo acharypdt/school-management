@@ -64,6 +64,10 @@ export function createApp(env: Env, injectedRepository?: Repository) {
     max: numericEnv(env.RATE_LIMIT_MAX, 30),
   });
 
+  // Per-account brute-force protection (IP rate limit ke upar).
+  const maxLoginAttempts = numericEnv(env.MAX_LOGIN_ATTEMPTS, 5);
+  const loginLockMs = numericEnv(env.LOGIN_LOCK_MINUTES, 15) * 60_000;
+
   const app = new Hono<AppEnv>();
 
   app.use('*', secureHeaders());
@@ -184,10 +188,41 @@ export function createApp(env: Env, injectedRepository?: Repository) {
       throw new AppError(401, 'INVALID_CREDENTIALS', 'सबडोमेन या पिन गलत है।');
     }
 
+    const lockedUntilMs = record.lockedUntil ? new Date(record.lockedUntil).getTime() : 0;
+    if (lockedUntilMs > Date.now()) {
+      const retryAfter = Math.max(1, Math.ceil((lockedUntilMs - Date.now()) / 1000));
+      c.header('Retry-After', String(retryAfter));
+      throw new AppError(
+        429,
+        'LOGIN_LOCKED',
+        `बहुत ज़्यादा गलत प्रयास। कृपया ${Math.ceil(retryAfter / 60)} मिनट बाद पुनः प्रयास करें।`
+      );
+    }
+
     const valid = await verifyPin(input.pin, record.adminPinHash);
     if (!valid) {
-      throw new AppError(401, 'INVALID_CREDENTIALS', 'सबडोमेन या पिन गलत है।');
+      const outcome = await repository.recordLoginFailure(
+        record.subdomain,
+        maxLoginAttempts,
+        loginLockMs
+      );
+      if (outcome.lockedUntil) {
+        c.header('Retry-After', String(Math.ceil(loginLockMs / 1000)));
+        throw new AppError(
+          429,
+          'LOGIN_LOCKED',
+          `बहुत ज़्यादा गलत प्रयास। खाता ${Math.round(loginLockMs / 60_000)} मिनट के लिए लॉक कर दिया गया है।`
+        );
+      }
+      const remaining = Math.max(1, maxLoginAttempts - outcome.attempts);
+      throw new AppError(
+        401,
+        'INVALID_CREDENTIALS',
+        `सबडोमेन या पिन गलत है। ${remaining} प्रयास शेष हैं।`
+      );
     }
+
+    await repository.resetLoginFailures(record.subdomain);
 
     const token = await createSessionToken(
       { sub: record.id, subdomain: record.subdomain, role: 'school_admin' },

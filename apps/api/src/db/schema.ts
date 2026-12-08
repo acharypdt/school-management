@@ -3,6 +3,7 @@ import {
   boolean,
   check,
   index,
+  integer,
   jsonb,
   pgTable,
   text,
@@ -32,6 +33,9 @@ export const schools = pgTable(
     classes: jsonb('classes').$type<string[]>().notNull(),
     visibleFields: jsonb('visible_fields').$type<FormFieldsConfig>().notNull(),
     features: jsonb('features').$type<SchoolFeatureFlags>().notNull(),
+    // Brute-force protection: consecutive wrong PIN attempts aur lock expiry.
+    failedLoginAttempts: integer('failed_login_attempts').notNull().default(0),
+    lockedUntil: timestamp('locked_until', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },

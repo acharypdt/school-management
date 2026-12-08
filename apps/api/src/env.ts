@@ -5,6 +5,8 @@ export interface Env {
   SESSION_COOKIE_DOMAIN?: string;
   RATE_LIMIT_WINDOW_MS?: string;
   RATE_LIMIT_MAX?: string;
+  MAX_LOGIN_ATTEMPTS?: string;
+  LOGIN_LOCK_MINUTES?: string;
   ALLOWED_ORIGINS?: string;
 }
 

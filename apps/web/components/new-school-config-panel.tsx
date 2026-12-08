@@ -272,11 +272,16 @@ export function NewSchoolConfigPanel({
                 id="config-pin"
                 type="password"
                 required
+                minLength={6}
+                maxLength={64}
                 value={adminPin}
                 onChange={(e) => setAdminPin(e.target.value)}
-                placeholder="4321"
+                placeholder="432100"
                 className="w-full px-3.5 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg"
               />
+              <p className="mt-1 text-[11px] text-slate-500">
+                कम से कम 6 अंकों का पिन रखें। 5 गलत प्रयासों पर खाता 15 मिनट के लिए लॉक हो जाता है।
+              </p>
             </div>
           </div>
 

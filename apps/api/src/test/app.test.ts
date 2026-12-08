@@ -175,6 +175,31 @@ describe('admin authentication and tenant isolation', () => {
     expect(body.school).not.toHaveProperty('adminPin');
   });
 
+  it('locks the school account after repeated wrong PINs', async () => {
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const wrong = await login(app, 'vidyamandir', '0000');
+      expect([401, 429]).toContain(wrong.response.status);
+    }
+
+    const locked = await login(app, 'vidyamandir', '1234');
+    expect(locked.response.status).toBe(429);
+    expect(locked.response.headers.get('retry-after')).toBeTruthy();
+    const body = (await locked.response.json()) as { error: { code: string } };
+    expect(body.error.code).toBe('LOGIN_LOCKED');
+  });
+
+  it('resets the failure counter after a successful login', async () => {
+    await login(app, 'vidyamandir', '0000');
+    await login(app, 'vidyamandir', '0000');
+
+    const ok = await login(app, 'vidyamandir', '1234');
+    expect(ok.response.status).toBe(200);
+
+    const record = await repo.getSchool('vidyamandir');
+    expect(record?.failedLoginAttempts).toBe(0);
+    expect(record?.lockedUntil).toBeNull();
+  });
+
   it('returns only the logged-in school leads', async () => {
     const { cookie } = await login(app, 'vidyamandir', '1234');
     const response = await request(app, '/api/admin/leads', {
@@ -280,7 +305,7 @@ describe('platform school onboarding', () => {
     cityHi: 'पटना, बिहार',
     cityEn: 'Patna, Bihar',
     whatsappNumber: '919123456789',
-    adminPin: '4321',
+    adminPin: '432100',
     adminEmail: '',
     classes: ['नर्सरी (Nursery)', 'कक्षा 1 (Class 1)'],
     visibleFields: { parentName: true, message: true },
@@ -306,7 +331,7 @@ describe('platform school onboarding', () => {
     expect(body.school.subdomain).toBe('nalanda');
     expect(body.school).not.toHaveProperty('adminPin');
 
-    const auth = await login(app, 'nalanda', '4321');
+    const auth = await login(app, 'nalanda', '432100');
     expect(auth.response.status).toBe(200);
   });
 

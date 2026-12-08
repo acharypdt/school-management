@@ -76,10 +76,10 @@ jobs:
         run: pnpm db:migrate
 
       # Demo tenants + sample leads. `db:seed` khud hi ruk jata hai agar DB me
-      # pehle se school maujood hain, isliye dobara chalana safe hai. Default on;
-      # band karna ho to repo variable SEED_DEMO_DATA=false set karein.
+      # pehle se school maujood hain. Production me default OFF hai - sirf manual
+      # run par seed_demo tick karne se chalta hai.
       - name: Seed demo data (first deploy only)
-        if: ${{ inputs.seed_demo == true || vars.SEED_DEMO_DATA != 'false' }}
+        if: ${{ inputs.seed_demo == true }}
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: pnpm db:seed

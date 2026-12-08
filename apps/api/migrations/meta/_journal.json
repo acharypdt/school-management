@@ -8,6 +8,13 @@
       "when": 1796301487183,
       "tag": "0000_striped_yellowjacket",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796719181436,
+      "tag": "0001_boring_wildside",
+      "breakpoints": true
     }
   ]
 }

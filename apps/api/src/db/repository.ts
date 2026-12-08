@@ -24,6 +24,8 @@ export interface SchoolRecord {
   visibleFields: FormFieldsConfig;
   features: SchoolFeatureFlags;
   createdAt: string;
+  failedLoginAttempts: number;
+  lockedUntil: string | null;
 }
 
 export interface CreateSchoolRecordInput {
@@ -69,6 +71,14 @@ export interface Repository {
     schoolSubdomain: string,
     referenceNumber: string
   ): Promise<AdmissionLead | null>;
+  /** Galat PIN par counter badhao; limit cross hone par account lock karo. */
+  recordLoginFailure(
+    subdomain: string,
+    maxAttempts: number,
+    lockMs: number
+  ): Promise<{ attempts: number; lockedUntil: string | null }>;
+  /** Successful login par counter aur lock clear karo. */
+  resetLoginFailures(subdomain: string): Promise<void>;
 }
 
 export class DuplicateReferenceError extends Error {
@@ -112,6 +122,8 @@ function toSchoolRecord(row: SchoolRow): SchoolRecord {
     visibleFields: row.visibleFields,
     features: row.features,
     createdAt: row.createdAt.toISOString(),
+    failedLoginAttempts: row.failedLoginAttempts,
+    lockedUntil: row.lockedUntil ? row.lockedUntil.toISOString() : null,
   };
 }
 
@@ -274,6 +286,48 @@ export class DrizzleRepository implements Repository {
       )
       .limit(1);
     return rows[0] ? toLead(rows[0]) : null;
+  }
+
+  async recordLoginFailure(
+    subdomain: string,
+    maxAttempts: number,
+    lockMs: number
+  ): Promise<{ attempts: number; lockedUntil: string | null }> {
+    const normalized = normalizeSubdomain(subdomain);
+    const now = new Date();
+    const rows = await this.db
+      .select()
+      .from(schools)
+      .where(eq(schools.subdomain, normalized))
+      .limit(1);
+    const row = rows[0];
+    if (!row) return { attempts: 0, lockedUntil: null };
+
+    const attempts = row.failedLoginAttempts + 1;
+    const shouldLock = attempts >= maxAttempts;
+    const lockedUntil = shouldLock ? new Date(now.getTime() + lockMs) : null;
+
+    await this.db
+      .update(schools)
+      .set({
+        // Lock hone par counter reset, taaki lock khatam hone par poore attempts milein.
+        failedLoginAttempts: shouldLock ? 0 : attempts,
+        lockedUntil,
+        updatedAt: now,
+      })
+      .where(eq(schools.subdomain, normalized));
+
+    return {
+      attempts: shouldLock ? maxAttempts : attempts,
+      lockedUntil: lockedUntil ? lockedUntil.toISOString() : null,
+    };
+  }
+
+  async resetLoginFailures(subdomain: string): Promise<void> {
+    await this.db
+      .update(schools)
+      .set({ failedLoginAttempts: 0, lockedUntil: null, updatedAt: new Date() })
+      .where(eq(schools.subdomain, normalizeSubdomain(subdomain)));
   }
 }
 
