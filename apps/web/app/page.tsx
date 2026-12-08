@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AdmissionLead,
   CreateLeadInput,
+  DashboardCounts,
   LeadQueryInput,
   LeadStatus,
   PublicSchool,
@@ -47,6 +48,7 @@ const STORAGE_KEYS = {
 export default function PragyaMitraApp() {
   const [schools, setSchools] = useState<PublicSchool[]>([]);
   const [leads, setLeads] = useState<AdmissionLead[]>([]);
+  const [dashboardCounts, setDashboardCounts] = useState<DashboardCounts | null>(null);
   const [activeSubdomain, setActiveSubdomain] = useState<string>('');
   const [sessionSchool, setSessionSchool] = useState<PublicSchool | null>(null);
   const [activeTab, setActiveTab] = useState<ActiveTab>('public_form');
@@ -58,6 +60,7 @@ export default function PragyaMitraApp() {
     try {
       const response = await listLeads();
       setLeads(response.leads);
+      setDashboardCounts(response.counts);
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
         setSessionSchool(null);
@@ -373,6 +376,7 @@ export default function PragyaMitraApp() {
             school={activeSchool}
             authenticatedSchoolSubdomain={sessionSchool?.subdomain ?? null}
             isolatedLeads={leads}
+            serverCounts={dashboardCounts}
             lang={lang}
             onLoginAdmin={handleLoginAdmin}
             onLogoutAdmin={handleLogoutAdmin}

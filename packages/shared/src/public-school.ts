@@ -24,5 +24,9 @@ export interface PublicReferenceStatus {
 export interface AdminLeadsResponse {
   leads: AdmissionLead[];
   counts: DashboardCounts;
+  /** Filter ke baad kitne leads hain (pagination se pehle). */
   totalCount: number;
+  limit: number;
+  offset: number;
+  hasMore: boolean;
 }

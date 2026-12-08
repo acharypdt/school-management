@@ -3,6 +3,7 @@
 import React, { useState, useMemo } from 'react';
 import {
   AdmissionLead,
+  DashboardCounts,
   LEAD_STATUS_LABELS,
   LEAD_STATUS_ORDER,
   LeadQueryInput,
@@ -30,6 +31,7 @@ interface AdminDashboardProps {
   school: PublicSchool;
   authenticatedSchoolSubdomain: string | null;
   isolatedLeads: AdmissionLead[];
+  serverCounts?: DashboardCounts | null;
   lang: LanguageMode;
   onLoginAdmin: (subdomain: string, pin: string) => Promise<boolean>;
   onLogoutAdmin: () => Promise<void>;
@@ -44,6 +46,7 @@ export function AdminDashboard({
   school,
   authenticatedSchoolSubdomain,
   isolatedLeads,
+  serverCounts,
   lang,
   onLoginAdmin,
   onLogoutAdmin,
@@ -73,10 +76,12 @@ export function AdminDashboard({
   const [savedLeadId, setSavedLeadId] = useState<string | null>(null);
   const [csvExportNotice, setCsvExportNotice] = useState<string | null>(null);
 
-  const counts = useMemo(
+  const computedCounts = useMemo(
     () => computeDashboardCounts(isolatedLeads, school.classes),
     [isolatedLeads, school.classes]
   );
+  // Server counts poore dataset par bante hain, isliye paginated page ke bawajood sahi rehte hain.
+  const counts = serverCounts ?? computedCounts;
 
   const effectiveDateFilter =
     selectedDateMode === 'CUSTOM' && customDate ? customDate : selectedDateMode;

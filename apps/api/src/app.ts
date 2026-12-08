@@ -418,8 +418,18 @@ export function createApp(env: Env, injectedRepository?: Repository) {
       searchQuery: query.searchQuery,
     });
     const counts = computeDashboardCounts(leads, school.classes);
+    const limit = clampPageSize(c.req.query('limit'));
+    const offset = clampOffset(c.req.query('offset'));
+    const page = filtered.slice(offset, offset + limit);
 
-    return c.json({ leads: filtered, counts, totalCount: leads.length });
+    return c.json({
+      leads: page,
+      counts,
+      totalCount: filtered.length,
+      limit,
+      offset,
+      hasMore: offset + page.length < filtered.length,
+    });
   });
 
   app.patch('/api/admin/leads/:id', async (c) => {
@@ -565,6 +575,22 @@ function lastTenDigits(phone: string): string {
 function randomSeed(): number {
   const values = crypto.getRandomValues(new Uint32Array(1));
   return 1000 + (values[0] % 9000);
+}
+
+
+const DEFAULT_PAGE_SIZE = 200;
+const MAX_PAGE_SIZE = 500;
+
+/** Leads list ek page me — default 200, max 500. */
+function clampPageSize(raw: string | undefined): number {
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value <= 0) return DEFAULT_PAGE_SIZE;
+  return Math.min(Math.floor(value), MAX_PAGE_SIZE);
+}
+
+function clampOffset(raw: string | undefined): number {
+  const value = Number(raw);
+  return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
 }
 
 function numericEnv(raw: string | undefined, fallback: number): number {

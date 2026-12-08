@@ -253,6 +253,49 @@ describe('admin authentication and tenant isolation', () => {
     expect(payload.lead.notes).toBe('कॉल किया गया');
   });
 
+  it('paginates the leads list and reports totals', async () => {
+    const { cookie } = await login(app, 'vidyamandir', '1234');
+
+    for (const name of ['Pagination One', 'Pagination Two', 'Pagination Three']) {
+      await request(
+        app,
+        '/api/inquiries',
+        postJson({
+          schoolSubdomain: 'vidyamandir',
+          studentName: name,
+          phone: '9876543210',
+          className: 'कक्षा 1 (Class 1)',
+        })
+      );
+    }
+
+    const first = await request(app, '/api/admin/leads?limit=2&offset=0', {
+      headers: { cookie },
+    });
+    expect(first.status).toBe(200);
+    const firstBody = (await first.json()) as {
+      leads: unknown[];
+      totalCount: number;
+      limit: number;
+      offset: number;
+      hasMore: boolean;
+    };
+    expect(firstBody.leads).toHaveLength(2);
+    expect(firstBody.limit).toBe(2);
+    expect(firstBody.offset).toBe(0);
+    expect(firstBody.totalCount).toBeGreaterThanOrEqual(3);
+    expect(firstBody.hasMore).toBe(true);
+
+    const last = await request(
+      app,
+      `/api/admin/leads?limit=2&offset=${firstBody.totalCount - 1}`,
+      { headers: { cookie } }
+    );
+    const lastBody = (await last.json()) as { leads: unknown[]; hasMore: boolean };
+    expect(lastBody.leads).toHaveLength(1);
+    expect(lastBody.hasMore).toBe(false);
+  });
+
   it('exports tenant-scoped CSV', async () => {
     const { cookie } = await login(app, 'vidyamandir', '1234');
     const response = await request(app, '/api/admin/leads/export.csv?lang=hi', {
