@@ -47,4 +47,16 @@ jobs:
         run: pnpm build
 
       - name: Build static web export
-        run: pnpm --filter @pragya/web build
+        run: |
+          # next/font build ke waqt Google Fonts se CSS fetch karta hai; GitHub runner
+          # par wo kabhi-kabhi rate limit ho jata hai. Isliye build ko retry karte hain.
+          for attempt in 1 2 3; do
+            if pnpm --filter @pragya/web build; then
+              exit 0
+            fi
+            echo "::warning::web build failed (attempt ${attempt}/3), 20s baad retry"
+            sleep 20
+          done
+          echo "::error::web build 3 attempts ke baad bhi fail hua"
+          exit 1
+

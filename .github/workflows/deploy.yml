@@ -192,7 +192,16 @@ jobs:
           fi
           echo "Frontend API origin: ${NEXT_PUBLIC_API_URL}"
           node scripts/generate-headers.mjs
-          pnpm --filter @pragya/web build
+          # next/font build ke waqt Google Fonts fetch karta hai — flaky ho sakta hai.
+          for attempt in 1 2 3; do
+            if pnpm --filter @pragya/web build; then
+              exit 0
+            fi
+            echo "::warning::web build failed (attempt ${attempt}/3), 20s baad retry"
+            sleep 20
+          done
+          echo "::error::web build 3 attempts ke baad bhi fail hua"
+          exit 1
 
       # Guard: built bundle me API host sach me bake hua hai ya nahi.
       - name: Verify API URL baked into bundle
