@@ -96,6 +96,24 @@ export const updateSchoolSchema = z.object({
   }),
 });
 
+export const signupSchema = registerSchoolSchema.extend({
+  inviteCode: z.string().trim().max(120).optional().default(''),
+});
+
+export const changePinSchema = z
+  .object({
+    currentPin: z.string().trim().min(4, 'कृपया वर्तमान पिन दर्ज करें।').max(64),
+    newPin: z
+      .string()
+      .trim()
+      .min(6, 'नया पिन कम से कम 6 अक्षरों का होना चाहिए।')
+      .max(64, 'पिन 64 अक्षरों से ज़्यादा नहीं हो सकता।'),
+  })
+  .refine((value) => value.currentPin !== value.newPin, {
+    message: 'नया पिन वर्तमान पिन से अलग होना चाहिए।',
+    path: ['newPin'],
+  });
+
 export const leadQuerySchema = z.object({
   className: z.string().trim().max(120).optional(),
   status: z.enum(['NEW', 'CONTACTED', 'VISITED', 'ADMITTED', 'LOST', 'ALL']).optional(),
@@ -115,5 +133,7 @@ export type CreateLeadApiInput = z.infer<typeof createLeadSchema>;
 export type UpdateLeadApiInput = z.infer<typeof updateLeadSchema>;
 export type ReferenceLookupInput = z.infer<typeof referenceLookupSchema>;
 export type RegisterSchoolApiInput = z.infer<typeof registerSchoolSchema>;
+export type SignupApiInput = z.infer<typeof signupSchema>;
+export type ChangePinApiInput = z.infer<typeof changePinSchema>;
 export type UpdateSchoolApiInput = z.infer<typeof updateSchoolSchema>;
 export type LeadQueryInput = z.infer<typeof leadQuerySchema>;

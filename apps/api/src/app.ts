@@ -16,13 +16,16 @@ import {
   type AdmissionLead,
   type CreateLeadInput,
   type NewSchoolConfigInput,
+  type RegisterSchoolApiInput,
 } from '@pragya/shared';
 import {
+  changePinSchema,
   createLeadSchema,
   leadQuerySchema,
   loginSchema,
   referenceLookupSchema,
   registerSchoolSchema,
+  signupSchema,
   updateLeadSchema,
   updateSchoolSchema,
 } from '@pragya/shared';
@@ -108,6 +111,42 @@ export function createApp(env: Env, injectedRepository?: Repository) {
     requirePlatformToken(c, env);
 
     const input = registerSchoolSchema.parse(await readJson(c));
+    const created = await createTenant(input);
+    return c.json({ school: toPublicSchool(toSchoolConfig(created)) }, 201);
+  });
+
+  /**
+   * Self-service signup: school khud apna tenant bana sakta hai. Platform token ki
+   * zaroorat nahi; rate limit + optional invite code se abuse rokа jaata hai.
+   */
+  app.post('/api/schools/signup', async (c) => {
+    await enforceRateLimit(rateLimiter, c, 'signup', env.RATE_LIMITER);
+
+    if ((env.ALLOW_PUBLIC_SIGNUP ?? 'true').toLowerCase() === 'false') {
+      throw new AppError(
+        403,
+        'SIGNUP_DISABLED',
+        'स्वयं-पंजीकरण अभी बंद है। कृपया प्लेटफ़ॉर्म एडमिन से संपर्क करें।'
+      );
+    }
+
+    const input = signupSchema.parse(await readJson(c));
+    const inviteCode = env.SIGNUP_INVITE_CODE?.trim();
+    if (inviteCode && input.inviteCode.trim() !== inviteCode) {
+      throw new AppError(403, 'INVALID_INVITE_CODE', 'आमंत्रण कोड गलत है।');
+    }
+
+    const created = await createTenant(input);
+    const token = await createSessionToken(
+      { sub: created.id, subdomain: created.subdomain, role: 'school_admin' },
+      env.SESSION_SECRET
+    );
+    setSessionCookie(c, token, env);
+
+    return c.json({ school: toPublicSchool(toSchoolConfig(created)) }, 201);
+  });
+
+  async function createTenant(input: RegisterSchoolApiInput): Promise<SchoolRecord> {
     const existing = await repository.listSchools();
     if (existing.some((record) => record.subdomain === normalizeSubdomain(input.subdomain))) {
       throw new AppError(409, 'DUPLICATE_SUBDOMAIN', `सबडोमेन '${input.subdomain}' पहले से पंजीकृत है।`);
@@ -161,8 +200,8 @@ export function createApp(env: Env, injectedRepository?: Repository) {
       throw error;
     }
 
-    return c.json({ school: toPublicSchool(toSchoolConfig(created)) }, 201);
-  });
+    return created;
+  }
 
   app.patch('/api/schools/:subdomain', requireSession, async (c) => {
     const session = c.get('session');
@@ -250,6 +289,27 @@ export function createApp(env: Env, injectedRepository?: Repository) {
 
   app.post('/api/auth/logout', (c) => {
     deleteSessionCookie(c, env);
+    return c.json({ ok: true });
+  });
+
+  /** School apna admin PIN khud badal sakta hai (current PIN verify karke). */
+  app.post('/api/auth/change-pin', requireSession, async (c) => {
+    const session = c.get('session');
+    const input = changePinSchema.parse(await readJson(c));
+
+    const record = await repository.getSchool(session.subdomain);
+    if (!record || record.id !== session.sub) {
+      throw new AppError(401, 'INVALID_SESSION', 'सेशन अमान्य है। कृपया पुनः लॉगिन करें।');
+    }
+
+    const valid = await verifyPin(input.currentPin, record.adminPinHash);
+    if (!valid) {
+      throw new AppError(401, 'INVALID_CURRENT_PIN', 'वर्तमान पिन गलत है।');
+    }
+
+    await repository.updateAdminPin(record.subdomain, await hashPin(input.newPin));
+    await repository.resetLoginFailures(record.subdomain);
+
     return c.json({ ok: true });
   });
 

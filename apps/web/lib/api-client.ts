@@ -6,6 +6,7 @@ import type {
   PublicReferenceStatus,
   PublicSchool,
   RegisterSchoolApiInput,
+  SignupApiInput,
   UpdateLeadApiInput,
   UpdateSchoolApiInput,
 } from '@pragya/shared';
@@ -147,6 +148,21 @@ export async function createSchool(
     body: JSON.stringify(input),
   });
   return data.school;
+}
+
+export async function signupSchool(input: SignupApiInput): Promise<PublicSchool> {
+  const data = await request<{ school: PublicSchool }>('/schools/signup', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+  return data.school;
+}
+
+export async function changeAdminPin(currentPin: string, newPin: string): Promise<void> {
+  await request<{ ok: true }>('/auth/change-pin', {
+    method: 'POST',
+    body: JSON.stringify({ currentPin, newPin }),
+  });
 }
 
 export async function exportLeadsCsv(

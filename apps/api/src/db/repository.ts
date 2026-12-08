@@ -79,6 +79,8 @@ export interface Repository {
   ): Promise<{ attempts: number; lockedUntil: string | null }>;
   /** Successful login par counter aur lock clear karo. */
   resetLoginFailures(subdomain: string): Promise<void>;
+  /** School ka admin PIN hash badlo (self-service PIN change). */
+  updateAdminPin(subdomain: string, adminPinHash: string): Promise<boolean>;
   /** DB connectivity check (health endpoint ke liye). */
   ping(): Promise<boolean>;
 }
@@ -340,6 +342,15 @@ export class DrizzleRepository implements Repository {
       console.error('Database health check failed', error);
       return false;
     }
+  }
+
+  async updateAdminPin(subdomain: string, adminPinHash: string): Promise<boolean> {
+    const rows = await this.db
+      .update(schools)
+      .set({ adminPinHash, updatedAt: new Date() })
+      .where(eq(schools.subdomain, normalizeSubdomain(subdomain)))
+      .returning({ id: schools.id });
+    return rows.length > 0;
   }
 }
 

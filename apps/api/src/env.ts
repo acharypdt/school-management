@@ -9,6 +9,10 @@ export interface Env {
   RATE_LIMIT_MAX?: string;
   MAX_LOGIN_ATTEMPTS?: string;
   LOGIN_LOCK_MINUTES?: string;
+  /** "false" karne par public self-service signup band ho jayega. */
+  ALLOW_PUBLIC_SIGNUP?: string;
+  /** Set hone par signup ke liye yahi invite code dena padega. */
+  SIGNUP_INVITE_CODE?: string;
   ALLOWED_ORIGINS?: string;
   /** Cloudflare Rate Limiting binding (optional); na ho to in-memory limiter chalta hai. */
   RATE_LIMITER?: RateLimitBinding;

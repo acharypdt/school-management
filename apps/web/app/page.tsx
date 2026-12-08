@@ -8,11 +8,13 @@ import {
   LeadStatus,
   PublicSchool,
   RegisterSchoolApiInput,
+  SignupApiInput,
   UpdateSchoolApiInput,
   normalizeSubdomain,
 } from '@pragya/shared';
 import {
   ApiError,
+  changeAdminPin,
   currentSession,
   createInquiry,
   createSchool,
@@ -23,6 +25,7 @@ import {
   logout,
   lookupReference,
   saveSchoolSettings,
+  signupSchool,
   updateLead,
 } from '../lib/api-client';
 import { LanguageMode, UI_TEXT } from '../lib/i18n';
@@ -30,9 +33,10 @@ import { PublicAdmissionForm } from '../components/public-admission-form';
 import { AdminDashboard } from '../components/admin-dashboard';
 import { SchoolSettingsPanel } from '../components/school-settings-panel';
 import { NewSchoolConfigPanel } from '../components/new-school-config-panel';
+import { SchoolSignupPanel } from '../components/school-signup-panel';
 import { Globe, Loader2, Shield } from 'lucide-react';
 
-type ActiveTab = 'public_form' | 'admin_leads' | 'school_settings' | 'new_school';
+type ActiveTab = 'public_form' | 'admin_leads' | 'school_settings' | 'new_school' | 'signup';
 
 const STORAGE_KEYS = {
   ACTIVE_SUBDOMAIN: 'pragya_mitra_active_subdomain_v2',
@@ -194,6 +198,19 @@ export default function PragyaMitraApp() {
     return created;
   };
 
+  const handleSignupSchool = async (input: SignupApiInput): Promise<PublicSchool> => {
+    const created = await signupSchool(input);
+    setSchools((previous) => [...previous, created]);
+    setSessionSchool(created);
+    setActiveSubdomain(created.subdomain);
+    localStorage.setItem(STORAGE_KEYS.ACTIVE_SUBDOMAIN, created.subdomain);
+    return created;
+  };
+
+  const handleChangeAdminPin = async (currentPin: string, newPin: string): Promise<void> => {
+    await changeAdminPin(currentPin, newPin);
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
@@ -207,19 +224,23 @@ export default function PragyaMitraApp() {
 
   if (!activeSchool) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 p-6">
-        <div className="max-w-lg w-full bg-white border border-slate-200 rounded-xl p-6">
-          <h1 className="text-lg font-bold text-slate-900">कोई स्कूल उपलब्ध नहीं है</h1>
-          <p className="mt-2 text-sm text-slate-600">
-            डेटाबेस में अभी कोई स्कूल पंजीकृत नहीं है। प्लेटफ़ॉर्म एडमिन द्वारा स्कूल सेटअप करने के
-            बाद यह पेज काम करेगा।
-          </p>
-          {globalError && (
-            <p className="mt-3 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg p-3">
+      <div className="min-h-screen bg-slate-50">
+        {globalError && (
+          <div className="max-w-3xl mx-auto pt-6 px-4">
+            <p className="text-xs font-medium text-red-800 bg-red-50 border border-red-200 rounded-lg p-3">
               {globalError}
             </p>
-          )}
-        </div>
+          </div>
+        )}
+        <SchoolSignupPanel
+          lang={lang}
+          existingSchools={schools}
+          onSignup={handleSignupSchool}
+          onSelectSchool={(subdomain) => {
+            handleSwitchSubdomain(subdomain);
+            setActiveTab('school_settings');
+          }}
+        />
       </div>
     );
   }
@@ -263,6 +284,11 @@ export default function PragyaMitraApp() {
             active={activeTab === 'new_school'}
             onClick={() => setActiveTab('new_school')}
             label={t.navNewSchoolConfig}
+          />
+          <NavButton
+            active={activeTab === 'signup'}
+            onClick={() => setActiveTab('signup')}
+            label={t.navSignup}
           />
         </nav>
 
@@ -362,6 +388,7 @@ export default function PragyaMitraApp() {
             lang={lang}
             onLoginAdmin={handleLoginAdmin}
             onSaveSchoolSettings={handleSaveSchoolSettings}
+            onChangePin={handleChangeAdminPin}
           />
         )}
 
@@ -372,6 +399,17 @@ export default function PragyaMitraApp() {
             onSelectSchoolSubdomain={(subdomain) => {
               handleSwitchSubdomain(subdomain);
               setActiveTab('public_form');
+            }}
+          />
+        )}
+        {activeTab === 'signup' && (
+          <SchoolSignupPanel
+            lang={lang}
+            existingSchools={schools}
+            onSignup={handleSignupSchool}
+            onSelectSchool={(subdomain) => {
+              handleSwitchSubdomain(subdomain);
+              setActiveTab('school_settings');
             }}
           />
         )}

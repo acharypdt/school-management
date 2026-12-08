@@ -21,6 +21,7 @@ interface SchoolSettingsPanelProps {
   lang: LanguageMode;
   onLoginAdmin: (subdomain: string, pin: string) => Promise<boolean>;
   onSaveSchoolSettings: (input: UpdateSchoolApiInput) => Promise<void>;
+  onChangePin: (currentPin: string, newPin: string) => Promise<void>;
 }
 
 export function SchoolSettingsPanel({
@@ -29,6 +30,7 @@ export function SchoolSettingsPanel({
   lang,
   onLoginAdmin,
   onSaveSchoolSettings,
+  onChangePin,
 }: SchoolSettingsPanelProps) {
   const isAuthenticated = authenticatedSchoolSubdomain === school.subdomain;
   const [gatePin, setGatePin] = useState('');
@@ -46,6 +48,13 @@ export function SchoolSettingsPanel({
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  const [currentPin, setCurrentPin] = useState('');
+  const [newPin, setNewPin] = useState('');
+  const [confirmPin, setConfirmPin] = useState('');
+  const [pinSaving, setPinSaving] = useState(false);
+  const [pinError, setPinError] = useState<string | null>(null);
+  const [pinSuccess, setPinSuccess] = useState(false);
 
   if (!isAuthenticated) {
     return (
@@ -149,7 +158,35 @@ export function SchoolSettingsPanel({
     }
   };
 
+  const handleChangePin = async () => {
+    setPinError(null);
+    setPinSuccess(false);
+
+    if (newPin.length < 6) {
+      setPinError('नया पिन कम से कम 6 अक्षरों का होना चाहिए।');
+      return;
+    }
+    if (newPin !== confirmPin) {
+      setPinError('नया पिन और उसका दोहराव मेल नहीं खाते।');
+      return;
+    }
+
+    setPinSaving(true);
+    try {
+      await onChangePin(currentPin, newPin);
+      setPinSuccess(true);
+      setCurrentPin('');
+      setNewPin('');
+      setConfirmPin('');
+    } catch (error) {
+      setPinError(error instanceof Error ? error.message : 'पिन नहीं बदला जा सका।');
+    } finally {
+      setPinSaving(false);
+    }
+  };
+
   return (
+    <>
     <form onSubmit={handleSaveAll} className="space-y-6">
       <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -524,5 +561,65 @@ export function SchoolSettingsPanel({
         </div>
       </div>
     </form>
+
+    <section className="mt-6 bg-white border border-slate-200 rounded-xl p-6">
+      <div className="flex items-center gap-2 text-xs font-semibold text-amber-800">
+        <KeyRound className="w-4 h-4" />
+        <span>एडमिन पिन बदलें</span>
+      </div>
+      <h2 className="text-lg font-bold text-slate-900 mt-1">अपना पिन खुद बदलें</h2>
+      <p className="text-xs text-slate-500 mt-0.5">
+        वर्तमान पिन डालकर नया पिन सेट करें। नया पिन कम से कम 6 अक्षरों का होना चाहिए।
+      </p>
+
+      <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-2xl">
+        <input
+          type="password"
+          aria-label="वर्तमान पिन"
+          value={currentPin}
+          onChange={(event) => setCurrentPin(event.target.value)}
+          placeholder="वर्तमान पिन"
+          className="px-3.5 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg"
+        />
+        <input
+          type="password"
+          aria-label="नया पिन"
+          value={newPin}
+          onChange={(event) => setNewPin(event.target.value)}
+          placeholder="नया पिन (6+ अक्षर)"
+          className="px-3.5 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg"
+        />
+        <input
+          type="password"
+          aria-label="नया पिन दोबारा"
+          value={confirmPin}
+          onChange={(event) => setConfirmPin(event.target.value)}
+          placeholder="नया पिन दोबारा"
+          className="px-3.5 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg"
+        />
+      </div>
+
+      {pinError && (
+        <p role="alert" className="mt-3 text-xs font-medium text-red-800 bg-red-50 border border-red-200 rounded-lg p-3 max-w-2xl">
+          {pinError}
+        </p>
+      )}
+      {pinSuccess && (
+        <p className="mt-3 text-xs font-semibold text-emerald-700">
+          पिन बदल दिया गया। अगली बार नए पिन से लॉगिन करें।
+        </p>
+      )}
+
+      <button
+        type="button"
+        onClick={handleChangePin}
+        disabled={pinSaving}
+        className="mt-4 inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-900 bg-amber-100 hover:bg-amber-200 disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
+      >
+        <KeyRound className="w-3.5 h-3.5" />
+        <span>{pinSaving ? 'बदला जा रहा है...' : 'पिन अपडेट करें'}</span>
+      </button>
+    </section>
+    </>
   );
 }

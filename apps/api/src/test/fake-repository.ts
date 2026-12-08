@@ -149,6 +149,14 @@ export class FakeRepository implements Repository {
   async ping(): Promise<boolean> {
     return true;
   }
+
+  async updateAdminPin(subdomain: string, adminPinHash: string): Promise<boolean> {
+    const target = normalizeSubdomain(subdomain);
+    const index = this.schools.findIndex((school) => school.subdomain === target);
+    if (index === -1) return false;
+    this.schools[index] = { ...this.schools[index], adminPinHash };
+    return true;
+  }
 }
 
 export function makeSchoolRecord(

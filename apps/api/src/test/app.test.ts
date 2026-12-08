@@ -443,3 +443,103 @@ describe('edge behaviour', () => {
     expect(login.status).toBe(200);
   });
 });
+
+describe('self-service school setup', () => {
+  let repo: FakeRepository;
+
+  beforeEach(() => {
+    repo = new FakeRepository();
+  });
+
+  const signupBody = {
+    subdomain: 'gurukul',
+    displayNameHi: 'गुरुकुल पब्लिक स्कूल',
+    whatsappNumber: '919123456780',
+    adminPin: '246810',
+    classes: ['कक्षा 1 (Class 1)'],
+  };
+
+  it('lets a school sign itself up and logs it in immediately', async () => {
+    const app = appFor(repo);
+    const response = await request(app, '/api/schools/signup', postJson(signupBody));
+    expect(response.status).toBe(201);
+
+    const cookie = (response.headers.get('set-cookie') ?? '').split(';')[0];
+    expect(cookie).toContain('pm_session=');
+
+    const body = (await response.json()) as { school: PublicSchool };
+    expect(body.school.subdomain).toBe('gurukul');
+    expect(body.school).not.toHaveProperty('adminPin');
+
+    const me = await request(app, '/api/auth/me', { headers: { cookie } });
+    expect(me.status).toBe(200);
+  });
+
+  it('rejects a duplicate subdomain during signup', async () => {
+    const app = appFor(repo);
+    expect((await request(app, '/api/schools/signup', postJson(signupBody))).status).toBe(201);
+    expect((await request(app, '/api/schools/signup', postJson(signupBody))).status).toBe(409);
+  });
+
+  it('requires the invite code when it is configured', async () => {
+    const guardedEnv: Env = { ...env, SIGNUP_INVITE_CODE: 'letmein' };
+    const app = createApp(guardedEnv, repo);
+
+    const denied = await app.request('/api/schools/signup', postJson(signupBody), guardedEnv);
+    expect(denied.status).toBe(403);
+
+    const allowed = await app.request(
+      '/api/schools/signup',
+      postJson({ ...signupBody, inviteCode: 'letmein' }),
+      guardedEnv
+    );
+    expect(allowed.status).toBe(201);
+  });
+
+  it('blocks signup when public signup is disabled', async () => {
+    const closedEnv: Env = { ...env, ALLOW_PUBLIC_SIGNUP: 'false' };
+    const app = createApp(closedEnv, repo);
+
+    const response = await app.request('/api/schools/signup', postJson(signupBody), closedEnv);
+    expect(response.status).toBe(403);
+    const body = (await response.json()) as { error: { code: string } };
+    expect(body.error.code).toBe('SIGNUP_DISABLED');
+  });
+
+  it('lets a logged-in school change its own PIN', async () => {
+    const app = appFor(repo);
+    await request(app, '/api/schools/signup', postJson(signupBody));
+    const session = await login(app, 'gurukul', '246810');
+    expect(session.response.status).toBe(200);
+
+    const changed = await request(app, '/api/auth/change-pin', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie: session.cookie },
+      body: JSON.stringify({ currentPin: '246810', newPin: '135791' }),
+    });
+    expect(changed.status).toBe(200);
+
+    expect((await login(app, 'gurukul', '246810')).response.status).toBe(401);
+    expect((await login(app, 'gurukul', '135791')).response.status).toBe(200);
+  });
+
+  it('rejects a wrong current PIN and a too-short new PIN', async () => {
+    const app = appFor(repo);
+    await request(app, '/api/schools/signup', postJson(signupBody));
+    const session = await login(app, 'gurukul', '246810');
+
+    const wrong = await request(app, '/api/auth/change-pin', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie: session.cookie },
+      body: JSON.stringify({ currentPin: '000000', newPin: '135791' }),
+    });
+    expect(wrong.status).toBe(401);
+
+    const short = await request(app, '/api/auth/change-pin', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie: session.cookie },
+      body: JSON.stringify({ currentPin: '246810', newPin: '123' }),
+    });
+    expect(short.status).toBe(400);
+  });
+});
