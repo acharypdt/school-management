@@ -2,6 +2,11 @@ name: Deploy
 
 on:
   workflow_dispatch:
+    inputs:
+      seed_demo:
+        description: 'Demo schools aur sample leads seed karo (pehli deploy par true)'
+        type: boolean
+        default: false
   workflow_run:
     workflows: [CI]
     types: [completed]
@@ -69,6 +74,14 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: pnpm db:migrate
+
+      # Demo tenants + sample leads. `db:seed` khud hi ruk jata hai agar DB me
+      # pehle se school maujood hain, isliye dobara chalana safe hai.
+      - name: Seed demo data (first deploy only)
+        if: ${{ inputs.seed_demo == true }}
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: pnpm db:seed
 
   deploy-api:
     needs: [preflight, migrate-db]
@@ -192,3 +205,21 @@ jobs:
             --project-name "$CLOUDFLARE_PAGES_PROJECT" \
             --branch main \
             --commit-dirty=true
+
+      # Pages project se custom domain jodna (DNS + TLS Cloudflare khud manage karta hai).
+      # Domain pehle se juda ho to API 4xx deta hai; step non-fatal rakha gaya hai.
+      - name: Attach Pages custom domain
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
+          PAGES_CUSTOM_DOMAIN: ${{ vars.PAGES_CUSTOM_DOMAIN }}
+        run: |
+          domain="${PAGES_CUSTOM_DOMAIN:-school.nasven.com}"
+          curl -sS -X POST \
+            "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/pages/projects/${CLOUDFLARE_PAGES_PROJECT}/domains" \
+            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+            -H 'Content-Type: application/json' \
+            --data "{\"name\":\"${domain}\"}" | tee /tmp/pages-domain.json
+          echo
+          grep -q '"success":true' /tmp/pages-domain.json && echo "Custom domain attached: ${domain}" || echo "::warning::Custom domain attach skipped (already present or DNS pending)"

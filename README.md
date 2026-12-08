@@ -140,8 +140,10 @@ pnpm exec wrangler secret put PLATFORM_SETUP_TOKEN
 pnpm exec wrangler deploy
 ```
 
-`apps/api/wrangler.toml` में `ALLOWED_ORIGINS` और `SESSION_COOKIE_DOMAIN` अपने domains के
-अनुसार बदलें। Custom domain जोड़ें (उदाहरण `api.pragyamitra.in`)।
+`apps/api/wrangler.toml` mein `ALLOWED_ORIGINS` aur `SESSION_COOKIE_DOMAIN` apne domains ke
+anusaar badlein. `wrangler.toml` ke `[[routes]]` block me `custom_domain = true` ke saath
+`api.school.nasven.com` set hai, isliye `wrangler deploy` khud hi DNS record aur TLS
+certificate bana deta hai.
 
 ### Cloudflare Pages (web)
 
@@ -149,7 +151,7 @@ pnpm exec wrangler deploy
 - Root directory: repository root
 - Build command: `pnpm --filter @pragya/web build`
 - Build output directory: `apps/web/out`
-- Environment variable: `NEXT_PUBLIC_API_URL=https://api.pragyamitra.in`
+- Environment variable: `NEXT_PUBLIC_API_URL=https://api.school.nasven.com`
 
 `NEXT_PUBLIC_*` values build time पर bake होते हैं, इसलिए API URL बदलने पर frontend फिर से
 deploy करें।
@@ -167,16 +169,19 @@ deploy करें।
 | `SESSION_SECRET` | secret | 32+ character HMAC secret |
 | `PLATFORM_SETUP_TOKEN` | secret | 16+ character onboarding token |
 | `CLOUDFLARE_PAGES_PROJECT` | variable | Pages project name (default: `pragya-mitra-web`) |
-| `NEXT_PUBLIC_API_URL` | variable | Public API origin (default: `https://api.pragyamitra.in`) |
+| `NEXT_PUBLIC_API_URL` | variable | Public API origin (default: `https://api.school.nasven.com`) |
+| `PAGES_CUSTOM_DOMAIN` | variable (optional) | Pages custom domain (default: `school.nasven.com`) |
 
-Secrets technically `gh secret set NAME` या GitHub → Settings → Secrets and variables → Actions
-से जोड़े जा सकते हैं। Deploy workflow पहले Neon migrations apply करता है (`pnpm db:migrate`),
-फिर Worker secrets set करके Worker deploy करता है और अंत में Pages पर frontend deploy करता है।
-SQL migration idempotent है (Drizzle migration table के कारण), इसलिए हर deploy पर चलाना सुरक्षित है।
-अगर आप workflow के बिना local से migrate करना चाहें तो `DATABASE_URL=... pnpm db:migrate` चलाएँ।
+Secrets `gh secret set NAME` ya GitHub → Settings → Secrets and variables → Actions se jode ja
+sakte hain. Deploy workflow pehle Neon migrations apply karta hai (`pnpm db:migrate`), phir
+Worker secrets set karke Worker deploy karta hai aur aant me Pages par frontend deploy karta hai.
+Manual run par `seed_demo` input tick karne se demo schools + sample leads seed ho jate hain
+(`pnpm db:seed` idempotent hai, dobara chalane par kuch nahi badalta).
+SQL migration idempotent hai (Drizzle migration table ke kaaran), isliye har deploy par chalana
+safe hai. Workflow ke bina local se migrate karna ho to `DATABASE_URL=... pnpm db:migrate` chalayein.
 
-अगर आपके domain `pragyamitra.in` से अलग हैं तो `apps/api/wrangler.toml` में
-`ALLOWED_ORIGINS` / `SESSION_COOKIE_DOMAIN` और ऊपर वाला `NEXT_PUBLIC_API_URL` बदलें।
+Agar aapke domain `school.nasven.com` se alag hain to `apps/api/wrangler.toml` ke `[[routes]]`,
+`ALLOWED_ORIGINS`, `SESSION_COOKIE_DOMAIN` aur upar wala `NEXT_PUBLIC_API_URL` badlein.
 
 ## Security notes
 
