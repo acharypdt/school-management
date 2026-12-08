@@ -1,4 +1,4 @@
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import type {
   AdmissionLead,
   FormFieldsConfig,
@@ -79,6 +79,8 @@ export interface Repository {
   ): Promise<{ attempts: number; lockedUntil: string | null }>;
   /** Successful login par counter aur lock clear karo. */
   resetLoginFailures(subdomain: string): Promise<void>;
+  /** DB connectivity check (health endpoint ke liye). */
+  ping(): Promise<boolean>;
 }
 
 export class DuplicateReferenceError extends Error {
@@ -328,6 +330,16 @@ export class DrizzleRepository implements Repository {
       .update(schools)
       .set({ failedLoginAttempts: 0, lockedUntil: null, updatedAt: new Date() })
       .where(eq(schools.subdomain, normalizeSubdomain(subdomain)));
+  }
+
+  async ping(): Promise<boolean> {
+    try {
+      await this.db.execute(sql`select 1`);
+      return true;
+    } catch (error) {
+      console.error('Database health check failed', error);
+      return false;
+    }
   }
 }
 

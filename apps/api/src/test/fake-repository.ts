@@ -145,6 +145,10 @@ export class FakeRepository implements Repository {
       lockedUntil: null,
     };
   }
+
+  async ping(): Promise<boolean> {
+    return true;
+  }
 }
 
 export function makeSchoolRecord(

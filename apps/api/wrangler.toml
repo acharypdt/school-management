@@ -19,5 +19,13 @@ ALLOWED_ORIGINS = "https://school.nasven.com,http://localhost:3000"
 pattern = "api.school.nasven.com"
 custom_domain = true
 
+# Edge rate limiting (Cloudflare native binding). Iske hone par IP + scope wise count
+# edge par shared rehta hai, isliye alag isolates ke beech bhi limit sahi lagti hai.
+# Binding na ho (local dev) to Worker in-memory limiter par fallback karta hai.
+[[ratelimits]]
+name = "RATE_LIMITER"
+namespace_id = "1001"
+simple = { limit = 30, period = 60 }
+
 [observability]
 enabled = true

@@ -85,6 +85,14 @@ describe('public API', () => {
     await expect(response.json()).resolves.toMatchObject({ ok: true });
   });
 
+  it('reports readiness with database state on /api/health', async () => {
+    const response = await request(app, '/api/health');
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { ok: boolean; database: string };
+    expect(body.ok).toBe(true);
+    expect(body.database).toBe('up');
+  });
+
   it('never exposes admin PIN material', async () => {
     const response = await request(app, '/api/schools');
     expect(response.status).toBe(200);
@@ -388,5 +396,50 @@ describe('edge behaviour', () => {
     expect((await attempt()).status).toBe(401);
     expect((await attempt()).status).toBe(401);
     expect((await attempt()).status).toBe(429);
+  });
+
+  it('uses the Cloudflare rate limit binding when it is configured', async () => {
+    const bindingEnv: Env = {
+      ...env,
+      RATE_LIMITER: { limit: async () => ({ success: false }) },
+    };
+    const app = createApp(bindingEnv, repo);
+
+    const response = await app.request(
+      '/api/auth/login',
+      postJson({ subdomain: 'vidyamandir', pin: '1234' }),
+      bindingEnv
+    );
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get('retry-after')).toBeTruthy();
+    const body = (await response.json()) as { error: { code: string } };
+    expect(body.error.code).toBe('RATE_LIMITED');
+  });
+
+  it('falls back to the in-memory limiter when the binding throws', async () => {
+    const bindingEnv: Env = {
+      ...env,
+      RATE_LIMITER: {
+        limit: async () => {
+          throw new Error('binding unavailable');
+        },
+      },
+    };
+    const app = createApp(bindingEnv, repo);
+
+    const response = await app.request(
+      '/api/schools',
+      { method: 'GET' },
+      bindingEnv
+    );
+    expect(response.status).toBe(200);
+
+    const login = await app.request(
+      '/api/auth/login',
+      postJson({ subdomain: 'vidyamandir', pin: '1234' }),
+      bindingEnv
+    );
+    expect(login.status).toBe(200);
   });
 });

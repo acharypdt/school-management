@@ -40,6 +40,7 @@ import { validateEnv } from './env';
 import { AppError, handleError, jsonError } from './lib/errors';
 import { createRateLimiter, clientKey } from './lib/rate-limit';
 import { corsMiddleware } from './lib/cors';
+import type { RateLimitBinding } from './lib/rate-limit';
 import {
   deleteSessionCookie,
   requireSession,
@@ -75,8 +76,22 @@ export function createApp(env: Env, injectedRepository?: Repository) {
   app.onError((error, c) => handleError(c, error));
   app.notFound((c) => jsonError(c, 404, 'NOT_FOUND', 'अनुरोधित रास्ता नहीं मिला।'));
 
+  // Liveness probe: sasta aur DB-free, uptime monitors ke liye.
   app.get('/health', (c) => c.json({ ok: true, service: 'pragya-mitra-api' }));
-  app.get('/api/health', (c) => c.json({ ok: true, service: 'pragya-mitra-api' }));
+
+  // Readiness probe: DB connectivity bhi verify karta hai.
+  app.get('/api/health', async (c) => {
+    const databaseUp = await repository.ping();
+    return c.json(
+      {
+        ok: databaseUp,
+        service: 'pragya-mitra-api',
+        database: databaseUp ? 'up' : 'down',
+        timestamp: new Date().toISOString(),
+      },
+      databaseUp ? 200 : 503
+    );
+  });
 
   app.get('/api/schools', async (c) => {
     const records = await repository.listSchools();
@@ -181,7 +196,7 @@ export function createApp(env: Env, injectedRepository?: Repository) {
   });
 
   app.post('/api/auth/login', async (c) => {
-    enforceRateLimit(rateLimiter, c, 'login');
+    await enforceRateLimit(rateLimiter, c, 'login', env.RATE_LIMITER);
     const input = loginSchema.parse(await readJson(c));
     const record = await repository.getSchool(input.subdomain);
     if (!record) {
@@ -248,7 +263,7 @@ export function createApp(env: Env, injectedRepository?: Repository) {
   });
 
   app.post('/api/inquiries', async (c) => {
-    enforceRateLimit(rateLimiter, c, 'inquiry');
+    await enforceRateLimit(rateLimiter, c, 'inquiry', env.RATE_LIMITER);
     const input = createLeadSchema.parse(await readJson(c));
     const record = await repository.getSchool(input.schoolSubdomain);
     if (!record) throw new AppError(404, 'SCHOOL_NOT_FOUND', 'यह स्कूल नहीं मिला।');
@@ -291,7 +306,7 @@ export function createApp(env: Env, injectedRepository?: Repository) {
   });
 
   app.post('/api/reference-lookup', async (c) => {
-    enforceRateLimit(rateLimiter, c, 'lookup');
+    await enforceRateLimit(rateLimiter, c, 'lookup', env.RATE_LIMITER);
     const input = referenceLookupSchema.parse(await readJson(c));
     const record = await repository.getSchool(input.schoolSubdomain);
     if (!record) throw new AppError(404, 'SCHOOL_NOT_FOUND', 'यह स्कूल नहीं मिला।');
@@ -429,9 +444,42 @@ function requirePlatformToken(c: Context<AppEnv>, env: Env): void {
 function enforceRateLimit(
   limiter: ReturnType<typeof createRateLimiter>,
   c: Context<AppEnv>,
-  scope: string
+  scope: string,
+  binding?: RateLimitBinding
+): Promise<void> {
+  const key = `${scope}:${clientKey(c)}`;
+
+  if (binding) {
+    return binding
+      .limit({ key })
+      .then(({ success }) => {
+        if (!success) {
+          c.header('Retry-After', '60');
+          throw new AppError(
+            429,
+            'RATE_LIMITED',
+            'बहुत अधिक अनुरोध। कृपया कुछ देर बाद पुनः प्रयास करें।'
+          );
+        }
+      })
+      .catch((error: unknown) => {
+        if (error instanceof AppError) throw error;
+        // Binding fail ho jaye to bhi request block na ho: in-memory fallback chalega.
+        console.warn('Edge rate limit binding failed; in-memory limiter par fallback', error);
+        enforceInMemoryRateLimit(limiter, c, key);
+      });
+  }
+
+  enforceInMemoryRateLimit(limiter, c, key);
+  return Promise.resolve();
+}
+
+function enforceInMemoryRateLimit(
+  limiter: ReturnType<typeof createRateLimiter>,
+  c: Context<AppEnv>,
+  key: string
 ): void {
-  const result = limiter.check(`${scope}:${clientKey(c)}`);
+  const result = limiter.check(key);
   if (!result.allowed) {
     c.header('Retry-After', String(result.retryAfterSeconds));
     throw new AppError(

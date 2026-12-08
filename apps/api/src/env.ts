@@ -1,3 +1,5 @@
+import type { RateLimitBinding } from './lib/rate-limit';
+
 export interface Env {
   DATABASE_URL: string;
   SESSION_SECRET: string;
@@ -8,6 +10,8 @@ export interface Env {
   MAX_LOGIN_ATTEMPTS?: string;
   LOGIN_LOCK_MINUTES?: string;
   ALLOWED_ORIGINS?: string;
+  /** Cloudflare Rate Limiting binding (optional); na ho to in-memory limiter chalta hai. */
+  RATE_LIMITER?: RateLimitBinding;
 }
 
 export function validateEnv(env: Env): string[] {

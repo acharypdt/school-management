@@ -273,3 +273,22 @@ jobs:
             --data "{\"type\":\"CNAME\",\"name\":\"${domain}\",\"content\":\"${CLOUDFLARE_PAGES_PROJECT}.pages.dev\",\"proxied\":true}" | tee /tmp/pages-dns.json
           echo
           grep -q '"success":true' /tmp/pages-dns.json && echo "DNS CNAME created for ${domain}" || echo "::warning::DNS CNAME not created"
+
+  # Deploy ke baad live API par read-only smoke tests. Kuch bhi toota ho to
+  # pipeline yahin fail ho jayega, silently production me nahi jayega.
+  smoke-test:
+    needs: [deploy-web]
+    if: needs.preflight.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run API smoke tests
+        env:
+          SMOKE_BASE_URL: ${{ vars.NEXT_PUBLIC_API_URL || 'https://api.school.nasven.com' }}
+          SMOKE_ORIGIN: ${{ vars.SMOKE_ORIGIN || 'https://school.nasven.com' }}
+        run: node scripts/smoke-test.mjs

@@ -2,6 +2,14 @@ export interface RateLimiter {
   check(key: string): { allowed: boolean; retryAfterSeconds: number };
 }
 
+/**
+ * Cloudflare Rate Limiting binding ka shape. Ye edge par shared hota hai, isliye
+ * alag-alag Worker isolates ke beech bhi count sahi rehta hai.
+ */
+export interface RateLimitBinding {
+  limit(options: { key: string }): Promise<{ success: boolean }>;
+}
+
 const MAX_TRACKED_KEYS = 10_000;
 
 export function createRateLimiter(options: { windowMs: number; max: number }): RateLimiter {
