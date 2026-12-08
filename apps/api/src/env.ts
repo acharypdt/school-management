@@ -13,6 +13,13 @@ export interface Env {
   ALLOW_PUBLIC_SIGNUP?: string;
   /** Set hone par signup ke liye yahi invite code dena padega. */
   SIGNUP_INVITE_CODE?: string;
+  /** WhatsApp Cloud API (optional). Dono set hon tab hi message jaate hain. */
+  WHATSAPP_TOKEN?: string;
+  WHATSAPP_PHONE_NUMBER_ID?: string;
+  WHATSAPP_GRAPH_VERSION?: string;
+  /** Approved template ka naam; 24-hour window ke bahar zaroori. */
+  WHATSAPP_TEMPLATE_NAME?: string;
+  WHATSAPP_TEMPLATE_LANG?: string;
   ALLOWED_ORIGINS?: string;
   /** Cloudflare Rate Limiting binding (optional); na ho to in-memory limiter chalta hai. */
   RATE_LIMITER?: RateLimitBinding;

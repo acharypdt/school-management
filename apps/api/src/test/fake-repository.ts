@@ -150,6 +150,25 @@ export class FakeRepository implements Repository {
     return true;
   }
 
+  async markWhatsAppNotified(
+    schoolSubdomain: string,
+    leadId: string,
+    notified: boolean
+  ): Promise<AdmissionLead | null> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    const index = this.leads.findIndex(
+      (lead) => lead.id === leadId && lead.schoolSubdomain === target
+    );
+    if (index === -1) return null;
+    const updated: AdmissionLead = {
+      ...this.leads[index],
+      whatsappNotified: notified,
+      updatedAt: new Date().toISOString(),
+    };
+    this.leads[index] = updated;
+    return updated;
+  }
+
   async updateAdminPin(subdomain: string, adminPinHash: string): Promise<boolean> {
     const target = normalizeSubdomain(subdomain);
     const index = this.schools.findIndex((school) => school.subdomain === target);

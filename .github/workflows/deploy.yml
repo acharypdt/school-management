@@ -32,6 +32,8 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
           PLATFORM_SETUP_TOKEN: ${{ secrets.PLATFORM_SETUP_TOKEN }}
+          WHATSAPP_TOKEN: ${{ secrets.WHATSAPP_TOKEN }}
+          WHATSAPP_PHONE_NUMBER_ID: ${{ secrets.WHATSAPP_PHONE_NUMBER_ID }}
         run: |
           missing=0
           for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_PAGES_PROJECT DATABASE_URL SESSION_SECRET PLATFORM_SETUP_TOKEN; do
@@ -142,6 +144,14 @@ jobs:
           printf '%s' "$DATABASE_URL" | pnpm exec wrangler secret put DATABASE_URL
           printf '%s' "$SESSION_SECRET" | pnpm exec wrangler secret put SESSION_SECRET
           printf '%s' "$PLATFORM_SETUP_TOKEN" | pnpm exec wrangler secret put PLATFORM_SETUP_TOKEN
+          # WhatsApp optional hai: secrets set hain tab hi worker par bhejte hain.
+          if [ -n "${WHATSAPP_TOKEN:-}" ] && [ -n "${WHATSAPP_PHONE_NUMBER_ID:-}" ]; then
+            printf '%s' "$WHATSAPP_TOKEN" | pnpm exec wrangler secret put WHATSAPP_TOKEN
+            printf '%s' "$WHATSAPP_PHONE_NUMBER_ID" | pnpm exec wrangler secret put WHATSAPP_PHONE_NUMBER_ID
+            echo "WhatsApp Cloud API secrets set"
+          else
+            echo "WhatsApp secrets missing; auto-send band rahega (wa.me link phir bhi milta hai)"
+          fi
           pnpm exec wrangler deploy
 
   deploy-web:

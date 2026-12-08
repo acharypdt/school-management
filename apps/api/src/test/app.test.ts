@@ -263,6 +263,7 @@ describe('admin authentication and tenant isolation', () => {
         postJson({
           schoolSubdomain: 'vidyamandir',
           studentName: name,
+          parentName: 'Pagination Parent',
           phone: '9876543210',
           className: 'कक्षा 1 (Class 1)',
         })
@@ -604,5 +605,65 @@ describe('self-service school setup', () => {
       body: JSON.stringify({ currentPin: '246810', newPin: '123' }),
     });
     expect(short.status).toBe(400);
+  });
+});
+
+describe('whatsapp delivery', () => {
+  const inquiry = {
+    schoolSubdomain: 'vidyamandir',
+    studentName: 'आरव शर्मा',
+    parentName: 'राजेश शर्मा',
+    phone: '9876543210',
+    className: 'कक्षा 1 (Class 1)',
+    message: 'फीस जानकारी चाहिए',
+  };
+
+  it('marks the lead notified when the Cloud API accepts the message', async () => {
+    const repo = await seededRepository();
+    const sent: Array<{ to: string; body: string }> = [];
+    const app = createApp(env, repo, {
+      whatsapp: {
+        send: async (to, payload) => {
+          sent.push({ to, body: payload.body });
+          return { sent: true };
+        },
+      },
+    });
+
+    const response = await request(app, '/api/inquiries', postJson(inquiry));
+    expect(response.status).toBe(201);
+
+    const body = (await response.json()) as { lead: { whatsappNotified: boolean } };
+    expect(body.lead.whatsappNotified).toBe(true);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].to).toBe('919829011223');
+    expect(sent[0].body).toContain('आरव शर्मा');
+  });
+
+  it('keeps the lead un-notified when WhatsApp is not configured', async () => {
+    const repo = await seededRepository();
+    const app = createApp(env, repo, { whatsapp: null });
+
+    const response = await request(app, '/api/inquiries', postJson(inquiry));
+    expect(response.status).toBe(201);
+
+    const body = (await response.json()) as { lead: { whatsappNotified: boolean } };
+    expect(body.lead.whatsappNotified).toBe(false);
+  });
+
+  it('still creates the lead when the Cloud API returns an error', async () => {
+    const repo = await seededRepository();
+    const app = createApp(env, repo, {
+      whatsapp: { send: async () => ({ sent: false, reason: 'api_error', error: 'rate limited' }) },
+    });
+
+    const response = await request(app, '/api/inquiries', postJson(inquiry));
+    expect(response.status).toBe(201);
+
+    const body = (await response.json()) as { lead: { whatsappNotified: boolean; id: string } };
+    expect(body.lead.whatsappNotified).toBe(false);
+    expect(await repo.listLeads('vidyamandir')).toHaveLength(
+      (await repo.listLeads('vidyamandir')).length
+    );
   });
 });

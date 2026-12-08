@@ -83,6 +83,12 @@ export interface Repository {
   updateAdminPin(subdomain: string, adminPinHash: string): Promise<boolean>;
   /** DB connectivity check (health endpoint ke liye). */
   ping(): Promise<boolean>;
+  /** WhatsApp delivery ka asli natija lead par likho. */
+  markWhatsAppNotified(
+    schoolSubdomain: string,
+    leadId: string,
+    notified: boolean
+  ): Promise<AdmissionLead | null>;
 }
 
 export class DuplicateReferenceError extends Error {
@@ -342,6 +348,24 @@ export class DrizzleRepository implements Repository {
       console.error('Database health check failed', error);
       return false;
     }
+  }
+
+  async markWhatsAppNotified(
+    schoolSubdomain: string,
+    leadId: string,
+    notified: boolean
+  ): Promise<AdmissionLead | null> {
+    const rows = await this.db
+      .update(leads)
+      .set({ whatsappNotified: notified, updatedAt: new Date() })
+      .where(
+        and(
+          eq(leads.schoolSubdomain, normalizeSubdomain(schoolSubdomain)),
+          eq(leads.id, leadId)
+        )
+      )
+      .returning();
+    return rows[0] ? toLead(rows[0]) : null;
   }
 
   async updateAdminPin(subdomain: string, adminPinHash: string): Promise<boolean> {

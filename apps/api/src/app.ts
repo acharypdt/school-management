@@ -17,6 +17,7 @@ import {
   type CreateLeadInput,
   type NewSchoolConfigInput,
   type RegisterSchoolApiInput,
+  type SchoolConfig,
 } from '@pragya/shared';
 import {
   changePinSchema,
@@ -43,6 +44,7 @@ import { validateEnv } from './env';
 import { AppError, handleError, jsonError } from './lib/errors';
 import { createRateLimiter, clientKey } from './lib/rate-limit';
 import { corsMiddleware, originGuard } from './lib/cors';
+import { createWhatsAppClient, type WhatsAppClient } from './lib/whatsapp';
 import type { RateLimitBinding } from './lib/rate-limit';
 import {
   deleteSessionCookie,
@@ -53,7 +55,12 @@ import {
 
 const MAX_REFERENCE_ATTEMPTS = 6;
 
-export function createApp(env: Env, injectedRepository?: Repository) {
+export interface AppOptions {
+  /** Tests ya custom transport ke liye override; null = WhatsApp band. */
+  whatsapp?: WhatsAppClient | null;
+}
+
+export function createApp(env: Env, injectedRepository?: Repository, options?: AppOptions) {
   const warnings = validateEnv(env);
   if (warnings.length > 0) console.warn('API configuration warnings:', warnings);
 
@@ -71,6 +78,41 @@ export function createApp(env: Env, injectedRepository?: Repository) {
   // Per-account brute-force protection (IP rate limit ke upar).
   const maxLoginAttempts = numericEnv(env.MAX_LOGIN_ATTEMPTS, 5);
   const loginLockMs = numericEnv(env.LOGIN_LOCK_MINUTES, 15) * 60_000;
+
+  const whatsapp = options?.whatsapp === undefined ? createWhatsAppClient(env) : options.whatsapp;
+
+  /**
+   * Lead banne ke baad school ko WhatsApp bhejta hai. Delivery fail ho to lead
+   * phir bhi bachti hai — sirf `whatsappNotified` false reh jata hai.
+   */
+  async function deliverWhatsApp(lead: AdmissionLead, school: SchoolConfig): Promise<AdmissionLead> {
+    if (!whatsapp || !school.features.whatsappNotification) {
+      return lead.whatsappNotified
+        ? ((await repository.markWhatsAppNotified(lead.schoolSubdomain, lead.id, false)) ?? lead)
+        : lead;
+    }
+
+    const result = await whatsapp.send(school.whatsappNumber, {
+      body: lead.whatsappMessageText,
+      studentName: lead.studentName,
+      className: lead.className,
+      referenceNumber: lead.referenceNumber,
+    });
+
+    if (!result.sent) {
+      if (result.reason === 'api_error') {
+        console.warn('WhatsApp delivery failed:', result.error);
+      }
+      return (await repository.markWhatsAppNotified(lead.schoolSubdomain, lead.id, false)) ?? lead;
+    }
+
+    return (
+      (await repository.markWhatsAppNotified(lead.schoolSubdomain, lead.id, true)) ?? {
+        ...lead,
+        whatsappNotified: true,
+      }
+    );
+  }
 
   const app = new Hono<AppEnv>();
 
@@ -352,7 +394,8 @@ export function createApp(env: Env, injectedRepository?: Repository) {
       const lead = createAdmissionLead(school, leadInput, randomSeed());
       try {
         const saved = await repository.createLead(lead);
-        return c.json({ lead: saved }, 201);
+        const delivered = await deliverWhatsApp(saved, school);
+        return c.json({ lead: delivered }, 201);
       } catch (error) {
         if (error instanceof DuplicateReferenceError) {
           lastError = error;

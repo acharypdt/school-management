@@ -21,7 +21,7 @@ packages/
 
 - Public admission inquiry form with per-school feature flags
 - Phone-verified reference-number status lookup
-- WhatsApp notification link generation for the school
+- WhatsApp notification: Cloud API se auto-send (template support), warna `wa.me` link
 - Admin login with HttpOnly signed session cookie (PBKDF2 PIN hash)
 - Per-school lead pipeline, filters, search, notes and CSV export
 - Strict tenant isolation by `school_subdomain` on every query
@@ -60,6 +60,8 @@ cp .env.example .env
 | `ALLOW_PUBLIC_SIGNUP` | `false` karne par self-service school signup band |
 | `SIGNUP_INVITE_CODE` | Set hone par signup ke liye invite code zaroori |
 | `MAX_LOGIN_ATTEMPTS` / `LOGIN_LOCK_MINUTES` | Login lockout tuning (default 5 / 15) |
+| `WHATSAPP_TOKEN` / `WHATSAPP_PHONE_NUMBER_ID` | WhatsApp Cloud API (optional; dono set hon tab hi send hota hai) |
+| `WHATSAPP_TEMPLATE_NAME` / `WHATSAPP_TEMPLATE_LANG` | Approved template — 24-hour window ke bahar zaroori |
 | `SESSION_COOKIE_DOMAIN` | production me `.school.nasven.com`; localhost par khali chhodein |
 | `RATE_LIMIT_WINDOW_MS` / `RATE_LIMIT_MAX` | optional rate-limit tuning |
 | `ALLOWED_ORIGINS` | comma-separated allowed browser origins |
