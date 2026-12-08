@@ -96,7 +96,12 @@ pnpm test          # shared + API tests
 pnpm typecheck     # सभी packages
 pnpm lint          # web ESLint
 pnpm build         # API bundle + static web export
+pnpm smoke         # deployed API par read-only smoke tests
 ```
+
+`pnpm smoke` deployed API ke against chalta hai (default `https://api.school.nasven.com`).
+Override karne ke liye `SMOKE_BASE_URL` aur `SMOKE_ORIGIN` env vars set karein. Ye script
+CI deploy ke baad (`smoke-test` job) aur har 15 minute ke uptime check me chalta hai.
 
 API tests fake repository के साथ पूरा HTTP surface cover करते हैं (auth, tenant isolation,
 inquiry, lookup, lead updates, CSV, onboarding)। एक migration test PGlite (real PostgreSQL

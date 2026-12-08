@@ -1,0 +1,29 @@
+name: Uptime
+
+# Har 15 minute par live API ki read-only health check. Fail hone par GitHub
+# repo owner ko email notification bhejta hai, isliye alag monitoring account
+# ki zaroorat nahi padti.
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Health check
+        env:
+          SMOKE_BASE_URL: ${{ vars.NEXT_PUBLIC_API_URL || 'https://api.school.nasven.com' }}
+          SMOKE_ORIGIN: ${{ vars.SMOKE_ORIGIN || 'https://school.nasven.com' }}
+        run: node scripts/smoke-test.mjs
