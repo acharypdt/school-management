@@ -14,6 +14,7 @@ import {
   ToggleRight,
   Trash2,
 } from 'lucide-react';
+import { schoolLabel } from '../lib/app-config';
 
 interface SchoolSettingsPanelProps {
   school: PublicSchool;
@@ -61,7 +62,7 @@ export function SchoolSettingsPanel({
       <div className="max-w-xl mx-auto my-6 bg-white border border-slate-200 rounded-xl p-6 sm:p-8">
         <div className="flex items-center gap-2 text-amber-800 text-xs font-semibold mb-2">
           <Lock className="w-4 h-4" />
-          <span>स्कूल-लेवल सेटिंग्स सुरक्षा गेट · {school.subdomain}.pragyamitra.in</span>
+          <span>स्कूल-लेवल सेटिंग्स सुरक्षा गेट · {schoolLabel(school.subdomain)}</span>
         </div>
         <h1 className="text-xl font-bold text-slate-900">
           {school.displayNameHi} — सेटिंग्स बदलने के लिए एडमिन लॉगिन करें
@@ -191,7 +192,7 @@ export function SchoolSettingsPanel({
       <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="text-xs font-semibold text-amber-800">
-            स्कूल-लेवल कॉन्फ़िगरेशन · {school.subdomain}.pragyamitra.in
+            स्कूल-लेवल कॉन्फ़िगरेशन · {schoolLabel(school.subdomain)}
           </div>
           <h1 className="text-xl sm:text-2xl font-bold text-slate-900 mt-1">
             {lang === 'hi' ? school.displayNameHi : school.displayNameEn} — स्कूल सेटिंग्स

@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { PublicSchool, RegisterSchoolApiInput } from '@pragya/shared';
 import { Building2, CheckCircle2, FileJson, PlusCircle } from 'lucide-react';
+import { schoolLabel, APP_HOST } from '../lib/app-config';
 
 interface NewSchoolConfigPanelProps {
   existingSchools: PublicSchool[];
@@ -90,7 +91,7 @@ export function NewSchoolConfigPanel({
   const liveJsonPreview = JSON.stringify(
     {
       subdomain: subdomain || 'new-school',
-      domainUrl: `${subdomain || 'new-school'}.pragyamitra.in`,
+      domainUrl: schoolLabel(subdomain || 'new-school'),
       displayNameHi,
       displayNameEn,
       whatsappNumber,
@@ -135,7 +136,7 @@ export function NewSchoolConfigPanel({
             <div className="flex items-center gap-2 text-emerald-900 font-bold text-base">
               <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0" />
               <span>
-                नया स्कूल &ldquo;{createdSchool.displayNameHi}&rdquo; ({createdSchool.subdomain}.pragyamitra.in) सक्रिय हो गया है!
+                नया स्कूल &ldquo;{createdSchool.displayNameHi}&rdquo; ({schoolLabel(createdSchool.subdomain)}) सक्रिय हो गया है!
               </span>
             </div>
             <p className="text-xs text-emerald-800 mt-1">
@@ -147,7 +148,7 @@ export function NewSchoolConfigPanel({
                 onClick={() => onSelectSchoolSubdomain(createdSchool.subdomain)}
                 className="px-4 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors cursor-pointer"
               >
-                {createdSchool.subdomain}.pragyamitra.in का पोर्टल खोलें
+                {schoolLabel(createdSchool.subdomain)} का पोर्टल खोलें
               </button>
             </div>
           </div>
@@ -182,7 +183,7 @@ export function NewSchoolConfigPanel({
                   className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-l-lg focus:outline-none focus:ring-2 focus:ring-amber-600"
                 />
                 <span className="px-2.5 py-2 text-xs font-mono text-slate-500 bg-slate-100 border border-l-0 border-slate-300 rounded-r-lg">
-                  .pragyamitra.in
+                  .{APP_HOST}
                 </span>
               </div>
             </div>
@@ -386,7 +387,7 @@ export function NewSchoolConfigPanel({
                     {s.displayNameHi}
                   </div>
                   <div className="font-mono text-slate-500 mt-0.5">
-                    {s.subdomain}.pragyamitra.in
+                    {schoolLabel(s.subdomain)}
                   </div>
                 </div>
                 <button

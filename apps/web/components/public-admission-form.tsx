@@ -19,6 +19,7 @@ import {
   Send,
   ShieldAlert,
 } from 'lucide-react';
+import { schoolLabel } from '../lib/app-config';
 
 interface PublicAdmissionFormProps {
   school: PublicSchool;
@@ -155,7 +156,7 @@ export function PublicAdmissionForm({
       {/* बायां कॉलम: मुख्य पब्लिक एडमिशन फॉर्म या सबमिशन कन्फर्मेशन */}
       <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-6 sm:p-8">
         <div className="text-xs font-medium text-amber-700 mb-2">
-          {t.parentPortalKicker} · {school.subdomain}.pragyamitra.in
+          {t.parentPortalKicker} · {schoolLabel(school.subdomain)}
         </div>
         <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight text-balance">
           {lang === 'hi' ? school.displayNameHi : school.displayNameEn}
@@ -398,7 +399,7 @@ export function PublicAdmissionForm({
             <div className="flex items-center justify-between py-1.5 border-b border-slate-100">
               <span>स्कूल सबडोमेन (Subdomain)</span>
               <span className="font-mono font-semibold text-slate-900">
-                {school.subdomain}.pragyamitra.in
+                {schoolLabel(school.subdomain)}
               </span>
             </div>
             <div className="flex items-center justify-between py-1.5 border-b border-slate-100">

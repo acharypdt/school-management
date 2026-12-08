@@ -1,8 +1,9 @@
 import type { MiddlewareHandler } from 'hono';
+import { AppError } from './errors';
 
 /**
  * Reflect only explicitly allowed browser origins. Wildcards such as
- * https://*.pragyamitra.in are supported for tenant subdomains.
+ * https://*.school.example.com are supported for tenant subdomains.
  */
 export function corsMiddleware(allowedOrigins: string): MiddlewareHandler {
   const patterns = allowedOrigins
@@ -41,4 +42,40 @@ function originToRegExp(origin: string): RegExp {
     .replace(/[.+?^${}()|[\]\\]/g, '\\$&')
     .replace(/\*/g, '.*');
   return new RegExp(`^${escaped}$`, 'i');
+}
+
+const STATE_CHANGING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+/**
+ * CSRF guard: cookie-based session `SameSite=None` ke saath chalti hai, isliye
+ * state badalne wale har request par Origin verify karte hain. Browser ke bahar
+ * se aane wali requests (curl, CI smoke tests) me Origin header nahi hota, unhe
+ * allow karte hain — kyunki unke paas victim ka cookie bhi nahi hota.
+ */
+export function originGuard(allowedOrigins: string): MiddlewareHandler {
+  const patterns = allowedOrigins
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean)
+    .map(originToRegExp);
+
+  return async (c, next) => {
+    const origin = c.req.header('origin');
+    const method = c.req.method.toUpperCase();
+
+    if (
+      origin &&
+      patterns.length > 0 &&
+      STATE_CHANGING_METHODS.has(method) &&
+      !patterns.some((pattern) => pattern.test(origin))
+    ) {
+      throw new AppError(
+        403,
+        'ORIGIN_NOT_ALLOWED',
+        'यह ओरिजिन इस API के लिए अनुमत नहीं है।'
+      );
+    }
+
+    await next();
+  };
 }

@@ -42,7 +42,7 @@ import type { Env } from './env';
 import { validateEnv } from './env';
 import { AppError, handleError, jsonError } from './lib/errors';
 import { createRateLimiter, clientKey } from './lib/rate-limit';
-import { corsMiddleware } from './lib/cors';
+import { corsMiddleware, originGuard } from './lib/cors';
 import type { RateLimitBinding } from './lib/rate-limit';
 import {
   deleteSessionCookie,
@@ -76,6 +76,7 @@ export function createApp(env: Env, injectedRepository?: Repository) {
 
   app.use('*', secureHeaders());
   app.use('*', corsMiddleware(env.ALLOWED_ORIGINS ?? ''));
+  app.use('*', originGuard(env.ALLOWED_ORIGINS ?? ''));
   app.onError((error, c) => handleError(c, error));
   app.notFound((c) => jsonError(c, 404, 'NOT_FOUND', 'अनुरोधित रास्ता नहीं मिला।'));
 

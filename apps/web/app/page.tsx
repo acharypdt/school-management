@@ -35,6 +35,7 @@ import { SchoolSettingsPanel } from '../components/school-settings-panel';
 import { NewSchoolConfigPanel } from '../components/new-school-config-panel';
 import { SchoolSignupPanel } from '../components/school-signup-panel';
 import { Globe, Loader2, Shield } from 'lucide-react';
+import { schoolLabel, schoolUrl } from '../lib/app-config';
 
 type ActiveTab = 'public_form' | 'admin_leads' | 'school_settings' | 'new_school' | 'signup';
 
@@ -311,7 +312,7 @@ export default function PragyaMitraApp() {
               <span>{t.activeSubdomainLabel}:</span>
             </span>
             <span className="font-mono font-bold text-white" data-testid="active-subdomain-host">
-              https://{activeSchool.subdomain}.pragyamitra.in
+              {schoolUrl(activeSchool.subdomain)}
             </span>
             <span aria-hidden="true" className="text-slate-500">
               ·
@@ -336,7 +337,7 @@ export default function PragyaMitraApp() {
                       : 'bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white'
                   }`}
                 >
-                  {school.subdomain}.pragyamitra.in
+                  {schoolLabel(school.subdomain)}
                 </button>
               );
             })}
@@ -425,7 +426,7 @@ export default function PragyaMitraApp() {
             </span>
           </div>
           <div className="font-mono">
-            सक्रिय सबडोमेन: {activeSchool.subdomain}.pragyamitra.in
+            सक्रिय सबडोमेन: {schoolLabel(activeSchool.subdomain)}
           </div>
         </div>
       </footer>

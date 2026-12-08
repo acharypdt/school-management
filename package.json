@@ -14,6 +14,7 @@
     "db:migrate": "pnpm --filter @pragya/api db:migrate",
     "db:seed": "pnpm --filter @pragya/api db:seed",
     "smoke": "node scripts/smoke-test.mjs",
+    "generate:headers": "node scripts/generate-headers.mjs",
     "deploy:api": "pnpm --filter @pragya/api deploy"
   },
   "devDependencies": {

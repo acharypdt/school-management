@@ -184,12 +184,14 @@ jobs:
       - name: Build static web export
         env:
           NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL || 'https://api.school.nasven.com' }}
+          NEXT_PUBLIC_APP_ORIGIN: ${{ vars.NEXT_PUBLIC_APP_ORIGIN || 'https://school.nasven.com' }}
         run: |
           if [ -z "${NEXT_PUBLIC_API_URL}" ]; then
             echo "::error::NEXT_PUBLIC_API_URL khali hai, frontend API se connect nahi kar payega"
             exit 1
           fi
           echo "Frontend API origin: ${NEXT_PUBLIC_API_URL}"
+          node scripts/generate-headers.mjs
           pnpm --filter @pragya/web build
 
       # Guard: built bundle me API host sach me bake hua hai ya nahi.

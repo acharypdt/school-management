@@ -56,7 +56,11 @@ cp .env.example .env
 | `SESSION_SECRET` | 32+ character random secret for session HMAC |
 | `PLATFORM_SETUP_TOKEN` | 16+ character token for creating new schools |
 | `NEXT_PUBLIC_API_URL` | API worker URL (local: `http://localhost:8787`) |
-| `SESSION_COOKIE_DOMAIN` | production में `.pragyamitra.in`; localhost पर खाली छोड़ें |
+| `NEXT_PUBLIC_APP_ORIGIN` | Public web app URL (UI labels aur school links ke liye) |
+| `ALLOW_PUBLIC_SIGNUP` | `false` karne par self-service school signup band |
+| `SIGNUP_INVITE_CODE` | Set hone par signup ke liye invite code zaroori |
+| `MAX_LOGIN_ATTEMPTS` / `LOGIN_LOCK_MINUTES` | Login lockout tuning (default 5 / 15) |
+| `SESSION_COOKIE_DOMAIN` | production me `.school.nasven.com`; localhost par khali chhodein |
 | `RATE_LIMIT_WINDOW_MS` / `RATE_LIMIT_MAX` | optional rate-limit tuning |
 | `ALLOWED_ORIGINS` | comma-separated allowed browser origins |
 

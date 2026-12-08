@@ -383,6 +383,26 @@ describe('edge behaviour', () => {
     expect(denied.headers.get('access-control-allow-origin')).toBeNull();
   });
 
+  it('rejects state-changing requests from an unknown origin', async () => {
+    const app = appFor(repo);
+
+    const denied = await app.request(
+      '/api/auth/login',
+      postJson({ subdomain: 'vidyamandir', pin: '1234' }, { origin: 'https://evil.example' }),
+      env
+    );
+    expect(denied.status).toBe(403);
+    const body = (await denied.json()) as { error: { code: string } };
+    expect(body.error.code).toBe('ORIGIN_NOT_ALLOWED');
+
+    const allowed = await app.request(
+      '/api/auth/login',
+      postJson({ subdomain: 'vidyamandir', pin: '1234' }, { origin: 'http://localhost:3000' }),
+      env
+    );
+    expect(allowed.status).toBe(200);
+  });
+
   it('rate limits repeated login attempts', async () => {
     const limitedEnv: Env = { ...env, RATE_LIMIT_MAX: '2' };
     const app = createApp(limitedEnv, repo);

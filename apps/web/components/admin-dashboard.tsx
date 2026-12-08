@@ -24,6 +24,7 @@ import {
   Search,
   ShieldCheck,
 } from 'lucide-react';
+import { schoolLabel } from '../lib/app-config';
 
 interface AdminDashboardProps {
   school: PublicSchool;
@@ -171,7 +172,7 @@ export function AdminDashboard({
         <div className="flex items-center gap-2.5 text-amber-800 text-xs font-semibold mb-2">
           <Lock className="w-4 h-4" />
           <span>
-            मल्टी-टेनेंट सुरक्षा गेट · {school.subdomain}.pragyamitra.in
+            मल्टी-टेनेंट सुरक्षा गेट · {schoolLabel(school.subdomain)}
           </span>
         </div>
         <h1 className="text-2xl font-bold text-slate-900">
@@ -249,7 +250,7 @@ export function AdminDashboard({
             {lang === 'hi' ? school.displayNameHi : school.displayNameEn} — एडमिन लीड डैशबोर्ड
           </h1>
           <div className="text-xs text-slate-500 mt-0.5 font-mono">
-            सबडोमेन: {school.subdomain}.pragyamitra.in · व्हाट्सएप: +{school.whatsappNumber} · एडमिन: {school.adminEmail}
+            सबडोमेन: {schoolLabel(school.subdomain)} · व्हाट्सएप: +{school.whatsappNumber} · एडमिन: {school.adminEmail}
           </div>
         </div>
 
