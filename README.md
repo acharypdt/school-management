@@ -60,6 +60,7 @@ cp .env.example .env
 | `ALLOW_PUBLIC_SIGNUP` | `false` karne par self-service school signup band |
 | `SIGNUP_INVITE_CODE` | Set hone par signup ke liye invite code zaroori |
 | `MAX_LOGIN_ATTEMPTS` / `LOGIN_LOCK_MINUTES` | Login lockout tuning (default 5 / 15) |
+| `NEXT_PUBLIC_TENANT_SUBDOMAINS` | `true` karne par school links `sub.school.nasven.com` par jaate hain (wildcard TLS cert chahiye) |
 | `WHATSAPP_TOKEN` / `WHATSAPP_PHONE_NUMBER_ID` | WhatsApp Cloud API (optional; dono set hon tab hi send hota hai) |
 | `WHATSAPP_TEMPLATE_NAME` / `WHATSAPP_TEMPLATE_LANG` | Approved template — 24-hour window ke bahar zaroori |
 | `SESSION_COOKIE_DOMAIN` | production me `.school.nasven.com`; localhost par khali chhodein |

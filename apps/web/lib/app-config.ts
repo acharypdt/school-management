@@ -10,8 +10,17 @@ export const APP_ORIGIN = (configured || 'https://school.nasven.com').replace(/\
 /** Host only, e.g. `school.nasven.com` — UI labels ke liye. */
 export const APP_HOST = APP_ORIGIN.replace(/^https?:\/\//, '');
 
-/** localhost ya IP par subdomain routing possible nahi hoti. */
+/**
+ * Per-school subdomains tabhi use hote hain jab:
+ *   1. `NEXT_PUBLIC_TENANT_SUBDOMAINS=true` ho, aur
+ *   2. wildcard host ka TLS certificate ready ho (Cloudflare ACM / Total TLS).
+ * Warna working `?school=` link dikhta hai — toota hua link kabhi nahi.
+ */
+const subdomainsEnabled =
+  (process.env.NEXT_PUBLIC_TENANT_SUBDOMAINS ?? '').trim().toLowerCase() === 'true';
+
 function supportsSubdomains(): boolean {
+  if (!subdomainsEnabled) return false;
   const host = APP_HOST.split(':')[0];
   return !(host === 'localhost' || /^\d+\.\d+\.\d+\.\d+$/.test(host));
 }

@@ -195,6 +195,7 @@ jobs:
         env:
           NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL || 'https://api.school.nasven.com' }}
           NEXT_PUBLIC_APP_ORIGIN: ${{ vars.NEXT_PUBLIC_APP_ORIGIN || 'https://school.nasven.com' }}
+          NEXT_PUBLIC_TENANT_SUBDOMAINS: ${{ vars.NEXT_PUBLIC_TENANT_SUBDOMAINS || 'false' }}
         run: |
           if [ -z "${NEXT_PUBLIC_API_URL}" ]; then
             echo "::error::NEXT_PUBLIC_API_URL khali hai, frontend API se connect nahi kar payega"
