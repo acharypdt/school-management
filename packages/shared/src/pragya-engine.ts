@@ -19,6 +19,8 @@ export interface CreateLeadInput {
   phone: string;
   className: string;
   message?: string;
+  /** DPDP consent — API isse required rakhta hai. */
+  consent?: boolean;
   now?: Date;
 }
 
@@ -159,6 +161,7 @@ export function createAdmissionLead(
     message,
     status: 'NEW',
     notes: '',
+    consentAt: isoNow,
     whatsappNotified: school.features.whatsappNotification,
     whatsappMessageText: messageText,
     whatsappUrl,

@@ -87,6 +87,8 @@ export interface AdmissionLead {
   whatsappNotified: boolean;
   whatsappMessageText: string;
   whatsappUrl: string;
+  /** DPDP: abhibhavak ne data use ke liye consent kab diya. */
+  consentAt?: string | null;
   createdAt: string; // ISO timestamp
   updatedAt: string; // ISO timestamp
 }

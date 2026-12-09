@@ -81,6 +81,10 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
 
   const whatsapp = options?.whatsapp === undefined ? createWhatsAppClient(env) : options.whatsapp;
 
+  async function auditLogExport(subdomain: string): Promise<void> {
+    await audit(subdomain, 'school.data_exported', 'school', subdomain, { format: 'json' });
+  }
+
   /** Audit trail me entry likho; failure se user ka kaam na ruke. */
   async function audit(
     subdomain: string,
@@ -533,6 +537,32 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
     });
 
     return c.json({ lead: updated });
+  });
+
+  /** DPDP data portability: school apna poora data ek JSON file me le sakta hai. */
+  app.get('/api/admin/export.json', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+
+    const school = await repository.getSchool(session.subdomain);
+    if (!school) throw new AppError(404, 'SCHOOL_NOT_FOUND', 'यह स्कूल नहीं मिला।');
+
+    const leads = await repository.listLeads(session.subdomain);
+    const audit = await repository.listAudit(session.subdomain, 200);
+
+    await auditLogExport(session.subdomain);
+
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      school: toPublicSchool(toSchoolConfig(school)),
+      leads,
+      audit,
+    };
+
+    return c.body(JSON.stringify(payload, null, 2), 200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Content-Disposition': `attachment; filename="${session.subdomain}-data-${toDateKey(new Date())}.json"`,
+    });
   });
 
   app.get('/api/admin/leads/export.csv', async (c) => {

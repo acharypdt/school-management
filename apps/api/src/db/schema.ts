@@ -60,6 +60,8 @@ export const leads = pgTable(
     whatsappNotified: boolean('whatsapp_notified').notNull().default(false),
     whatsappMessageText: text('whatsapp_message_text').notNull().default(''),
     whatsappUrl: text('whatsapp_url').notNull().default(''),
+    /** DPDP consent ka waqt; null = purana record (consent record nahi hua). */
+    consentAt: timestamp('consent_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },

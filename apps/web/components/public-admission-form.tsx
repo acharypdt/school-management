@@ -58,6 +58,7 @@ export function PublicAdmissionForm({
   const [lookupResult, setLookupResult] = useState<
     PublicReferenceStatus | null | 'NOT_FOUND'
   >(null);
+  const [consent, setConsent] = useState(false);
 
   // Derive valid selected class for the current school
   const selectedClassName = school.classes.includes(className)
@@ -67,6 +68,12 @@ export function PublicAdmissionForm({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+
+    if (!consent) {
+      setErrorMsg('आगे बढ़ने के लिए डेटा उपयोग की सहमति दें।');
+      return;
+    }
+
     setSubmitting(true);
 
     try {
@@ -77,6 +84,7 @@ export function PublicAdmissionForm({
         phone,
         className: selectedClassName,
         message: school.visibleFields.message ? message : '',
+        consent,
       });
       setSubmittedLead(created);
       setStudentName('');
@@ -376,6 +384,26 @@ export function PublicAdmissionForm({
             )}
 
             <div className="pt-2">
+              <label
+                htmlFor="admission-consent"
+                className="flex items-start gap-2.5 text-xs text-slate-600 mb-4 cursor-pointer"
+              >
+                <input
+                  id="admission-consent"
+                  type="checkbox"
+                  checked={consent}
+                  onChange={(e) => setConsent(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-amber-600 focus:ring-amber-600 cursor-pointer"
+                />
+                <span>
+                  मैं सहमत हूँ कि मेरी दी गई जानकारी सिर्फ़ एडमिशन संबंधी संपर्क के लिए
+                  {' '}
+                  <span className="font-semibold text-slate-800">{school.displayNameHi}</span>
+                  {' '}
+                  द्वारा उपयोग की जाएगी और किसी तीसरे पक्ष के साथ साझा नहीं की जाएगी।
+                </span>
+              </label>
+
               <button
                 type="submit"
                 disabled={submitting}

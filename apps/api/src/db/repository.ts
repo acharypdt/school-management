@@ -167,6 +167,7 @@ function toLead(row: LeadRow): AdmissionLead {
     whatsappNotified: row.whatsappNotified,
     whatsappMessageText: row.whatsappMessageText,
     whatsappUrl: row.whatsappUrl,
+    consentAt: row.consentAt ? row.consentAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -257,6 +258,7 @@ export class DrizzleRepository implements Repository {
           whatsappNotified: lead.whatsappNotified,
           whatsappMessageText: lead.whatsappMessageText,
           whatsappUrl: lead.whatsappUrl,
+        consentAt: lead.consentAt ? new Date(lead.consentAt) : null,
           createdAt: new Date(lead.createdAt),
           updatedAt: new Date(lead.updatedAt),
         })

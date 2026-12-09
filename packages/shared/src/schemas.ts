@@ -26,6 +26,8 @@ export const createLeadSchema = z.object({
   phone: phoneSchema,
   className: z.string().trim().min(1, 'कृपया मान्य कक्षा चुनें।').max(120),
   message: z.string().trim().max(1000).optional().default(''),
+  /** DPDP: abhibhavak ki explicit consent ke bina lead nahi banti. */
+  consent: z.literal(true, { message: 'कृपया डेटा उपयोग की सहमति दें।' }),
 });
 
 export const updateLeadSchema = z

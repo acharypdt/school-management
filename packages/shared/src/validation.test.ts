@@ -39,6 +39,7 @@ describe('request schemas', () => {
       phone: '9876543210',
       className: 'कक्षा 6 (Class 6)',
       message: ' जानकारी चाहिए ',
+      consent: true,
     });
     expect(parsed.studentName).toBe('आरव शर्मा');
     expect(parsed.parentName).toBe('राजेश शर्मा');

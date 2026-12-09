@@ -110,6 +110,7 @@ describe('public API', () => {
       postJson({
         schoolSubdomain: 'vidyamandir',
         studentName: 'आरव शर्मा',
+        consent: true,
         parentName: 'राजेश शर्मा',
         phone: '9876543210',
         className: 'कक्षा 6 (Class 6)',
@@ -146,6 +147,24 @@ describe('public API', () => {
       })
     );
     expect(wrongPhone.status).toBe(404);
+  });
+
+  it('rejects an inquiry without DPDP consent', async () => {
+    const response = await request(
+      app,
+      '/api/inquiries',
+      postJson({
+        schoolSubdomain: 'vidyamandir',
+        studentName: 'बिना सहमति',
+        parentName: 'अभिभावक',
+        phone: '9876543210',
+        className: 'कक्षा 1 (Class 1)',
+      })
+    );
+
+    expect(response.status).toBe(400);
+    const body = (await response.json()) as { error: { code: string } };
+    expect(body.error.code).toBe('VALIDATION_ERROR');
   });
 
   it('does not allow reference lookup to cross tenants', async () => {
@@ -263,6 +282,7 @@ describe('admin authentication and tenant isolation', () => {
         postJson({
           schoolSubdomain: 'vidyamandir',
           studentName: name,
+          consent: true,
           parentName: 'Pagination Parent',
           phone: '9876543210',
           className: 'कक्षा 1 (Class 1)',
@@ -646,6 +666,7 @@ describe('whatsapp delivery', () => {
     phone: '9876543210',
     className: 'कक्षा 1 (Class 1)',
     message: 'फीस जानकारी चाहिए',
+    consent: true,
   };
 
   it('marks the lead notified when the Cloud API accepts the message', async () => {
