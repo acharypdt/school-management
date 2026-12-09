@@ -10,12 +10,24 @@ export const APP_ORIGIN = (configured || 'https://school.nasven.com').replace(/\
 /** Host only, e.g. `school.nasven.com` — UI labels ke liye. */
 export const APP_HOST = APP_ORIGIN.replace(/^https?:\/\//, '');
 
-/** Working public link for a school (subdomain routing se pehle query param). */
-export function schoolUrl(subdomain: string): string {
-  return `${APP_ORIGIN}/?school=${encodeURIComponent(subdomain)}`;
+/** localhost ya IP par subdomain routing possible nahi hoti. */
+function supportsSubdomains(): boolean {
+  const host = APP_HOST.split(':')[0];
+  return !(host === 'localhost' || /^\d+\.\d+\.\d+\.\d+$/.test(host));
 }
 
-/** Short label shown next to the active school, e.g. `school.nasven.com/?school=sunrise`. */
+/** Working public link for a school: production me `sub.domain`, warna `?school=`. */
+export function schoolUrl(subdomain: string): string {
+  if (!supportsSubdomains()) {
+    return `${APP_ORIGIN}/?school=${encodeURIComponent(subdomain)}`;
+  }
+  return `${APP_ORIGIN.replace('://', `://${subdomain}.`)}/`;
+}
+
+/** Short label shown next to the active school. */
 export function schoolLabel(subdomain: string): string {
-  return `${APP_HOST}/?school=${subdomain}`;
+  if (!supportsSubdomains()) {
+    return `${APP_HOST}/?school=${subdomain}`;
+  }
+  return `${subdomain}.${APP_HOST}`;
 }

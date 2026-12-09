@@ -11,7 +11,7 @@ SESSION_COOKIE_DOMAIN = ".school.nasven.com"
 RATE_LIMIT_WINDOW_MS = "60000"
 RATE_LIMIT_MAX = "30"
 # Comma-separated list of allowed browser origins. Set to your Pages domain(s).
-ALLOWED_ORIGINS = "https://school.nasven.com,http://localhost:3000"
+ALLOWED_ORIGINS = "https://school.nasven.com,https://*.school.nasven.com,http://localhost:3000"
 
 # Public API hostname. `custom_domain = true` makes `wrangler deploy` create the
 # DNS record and the TLS certificate for this hostname automatically.

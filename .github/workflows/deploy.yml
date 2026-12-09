@@ -247,6 +247,13 @@ jobs:
             --branch main \
             --commit-dirty=true
 
+      # Tenant subdomains: *.school.nasven.com ko Pages par forward karne wala proxy.
+      - name: Deploy tenant subdomain proxy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm --filter @pragya/api exec wrangler deploy --config apps/web-proxy/wrangler.toml
+
       # Pages project se custom domain jodna (DNS + TLS Cloudflare khud manage karta hai).
       # Domain pehle se juda ho to API 4xx deta hai; step non-fatal rakha gaya hai.
       - name: Attach Pages custom domain

@@ -1,0 +1,15 @@
+name = "pragya-mitra-web-proxy"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+
+[vars]
+PAGES_ORIGIN = "https://pragya-mitra-web.pages.dev"
+RESERVED_HOSTS = "api"
+
+# Har school ka apna subdomain: vidyamandir.school.nasven.com
+[[routes]]
+pattern = "*.school.nasven.com/*"
+zone_name = "nasven.com"
+
+[observability]
+enabled = true

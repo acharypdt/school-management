@@ -1,6 +1,9 @@
 packages:
   - 'apps/*'
   - 'packages/*'
+  # Tenant subdomain proxy: alag install ki zaroorat nahi, api package ka
+  # wrangler hi `--config apps/web-proxy/wrangler.toml` se deploy karta hai.
+  - '!apps/web-proxy'
 
 # pnpm 12 build-script approvals. workerd has no Android prebuilt binary, so it
 # is skipped locally; CI/Cloudflare build runners install it normally.
