@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import type {
   AdmissionLead,
+  AuditEntry,
   FormFieldsConfig,
   LeadStatus,
   SchoolConfig,
@@ -28,17 +29,6 @@ export interface SchoolRecord {
   lockedUntil: string | null;
 }
 
-/** Ek audit entry (school-scoped). */
-export interface AuditEntry {
-  id: string;
-  schoolSubdomain: string;
-  actor: string;
-  action: string;
-  entityType: string;
-  entityId: string;
-  details: Record<string, unknown>;
-  createdAt: string;
-}
 
 export interface NewAuditEntry {
   schoolSubdomain: string;

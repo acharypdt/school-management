@@ -1,5 +1,6 @@
 import type {
   AdmissionLead,
+  AuditEntry,
   FormFieldsConfig,
   LeadStatus,
   SchoolConfig,
@@ -7,7 +8,6 @@ import type {
 } from '@pragya/shared';
 import { normalizeSubdomain } from '@pragya/shared';
 import type {
-  AuditEntry,
   CreateSchoolRecordInput,
   NewAuditEntry,
   Repository,

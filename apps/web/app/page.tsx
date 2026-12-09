@@ -35,10 +35,17 @@ import { AdminDashboard } from '../components/admin-dashboard';
 import { SchoolSettingsPanel } from '../components/school-settings-panel';
 import { NewSchoolConfigPanel } from '../components/new-school-config-panel';
 import { SchoolSignupPanel } from '../components/school-signup-panel';
+import { AuditTrailPanel } from '../components/audit-trail-panel';
 import { Globe, Loader2, Shield } from 'lucide-react';
 import { schoolLabel, schoolUrl } from '../lib/app-config';
 
-type ActiveTab = 'public_form' | 'admin_leads' | 'school_settings' | 'new_school' | 'signup';
+type ActiveTab =
+  | 'public_form'
+  | 'admin_leads'
+  | 'school_settings'
+  | 'new_school'
+  | 'signup'
+  | 'activity';
 
 const STORAGE_KEYS = {
   ACTIVE_SUBDOMAIN: 'pragya_mitra_active_subdomain_v2',
@@ -285,6 +292,11 @@ export default function PragyaMitraApp() {
             label={t.navSchoolSettings}
           />
           <NavButton
+            active={activeTab === 'activity'}
+            onClick={() => setActiveTab('activity')}
+            label={t.navActivity}
+          />
+          <NavButton
             active={activeTab === 'new_school'}
             onClick={() => setActiveTab('new_school')}
             label={t.navNewSchoolConfig}
@@ -407,6 +419,15 @@ export default function PragyaMitraApp() {
             }}
           />
         )}
+        {activeTab === 'activity' && (
+          <AuditTrailPanel
+            key={`${activeSchool.subdomain}-${sessionSchool?.subdomain ?? 'guest'}`}
+            school={activeSchool}
+            isAuthenticated={sessionSchool?.subdomain === activeSchool.subdomain}
+            lang={lang}
+          />
+        )}
+
         {activeTab === 'signup' && (
           <SchoolSignupPanel
             lang={lang}

@@ -30,3 +30,19 @@ export interface AdminLeadsResponse {
   offset: number;
   hasMore: boolean;
 }
+
+/** Ek audit entry — school-scoped activity log. */
+export interface AuditEntry {
+  id: string;
+  schoolSubdomain: string;
+  actor: string;
+  action: string;
+  entityType: string;
+  entityId: string;
+  details: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface AdminAuditResponse {
+  entries: AuditEntry[];
+}

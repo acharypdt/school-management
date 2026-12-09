@@ -1,5 +1,6 @@
 import type {
   AdmissionLead,
+  AuditEntry,
   AdminLeadsResponse,
   CreateLeadInput,
   LeadQueryInput,
@@ -148,6 +149,11 @@ export async function createSchool(
     body: JSON.stringify(input),
   });
   return data.school;
+}
+
+export async function listAudit(limit = 50): Promise<AuditEntry[]> {
+  const data = await request<{ entries: AuditEntry[] }>(`/admin/audit?limit=${limit}`);
+  return data.entries;
 }
 
 export async function signupSchool(input: SignupApiInput): Promise<PublicSchool> {
