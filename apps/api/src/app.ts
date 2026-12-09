@@ -81,6 +81,28 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
 
   const whatsapp = options?.whatsapp === undefined ? createWhatsAppClient(env) : options.whatsapp;
 
+  /** Audit trail me entry likho; failure se user ka kaam na ruke. */
+  async function audit(
+    subdomain: string,
+    action: string,
+    entityType: string,
+    entityId: string,
+    details: Record<string, unknown> = {}
+  ): Promise<void> {
+    try {
+      await repository.recordAudit({
+        schoolSubdomain: subdomain,
+        actor: `admin:${subdomain}`,
+        action,
+        entityType,
+        entityId,
+        details,
+      });
+    } catch (error) {
+      console.error('Audit write failed', error);
+    }
+  }
+
   /**
    * Lead banne ke baad school ko WhatsApp bhejta hai. Delivery fail ho to lead
    * phir bhi bachti hai — sirf `whatsappNotified` false reh jata hai.
@@ -180,6 +202,7 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
     }
 
     const created = await createTenant(input);
+    await audit(created.subdomain, 'school.created', 'school', created.id, { via: 'self_signup' });
     const token = await createSessionToken(
       { sub: created.id, subdomain: created.subdomain, role: 'school_admin' },
       env.SESSION_SECRET
@@ -274,6 +297,11 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
     });
     if (!updated) throw new AppError(404, 'SCHOOL_NOT_FOUND', 'यह स्कूल नहीं मिला।');
 
+    await audit(session.subdomain, 'school.settings_updated', 'school', session.subdomain, {
+      classes: input.classes.length,
+      features: input.features,
+    });
+
     return c.json({ school: toPublicSchool(toSchoolConfig(updated)) });
   });
 
@@ -320,6 +348,7 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
     }
 
     await repository.resetLoginFailures(record.subdomain);
+    await audit(record.subdomain, 'auth.login', 'school', record.id);
 
     const token = await createSessionToken(
       { sub: record.id, subdomain: record.subdomain, role: 'school_admin' },
@@ -352,6 +381,7 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
 
     await repository.updateAdminPin(record.subdomain, await hashPin(input.newPin));
     await repository.resetLoginFailures(record.subdomain);
+    await audit(record.subdomain, 'auth.pin_changed', 'school', record.id);
 
     return c.json({ ok: true });
   });
@@ -449,6 +479,14 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
 
   app.use('/api/admin/*', requireSession);
 
+  app.get('/api/admin/audit', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+    const limit = clampPageSize(c.req.query('limit'));
+    const entries = await repository.listAudit(session.subdomain, limit);
+    return c.json({ entries });
+  });
+
   app.get('/api/admin/leads', async (c) => {
     const session = c.get('session');
     const school = await requireSessionSchool(repository, session.sub, session.subdomain);
@@ -488,6 +526,11 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
       updatedAt: new Date().toISOString(),
     });
     if (!updated) throw new AppError(404, 'LEAD_NOT_FOUND', 'लीड नहीं मिली।');
+
+    await audit(session.subdomain, 'lead.updated', 'lead', leadId, {
+      status: input.status ?? null,
+      notesChanged: input.notes !== undefined,
+    });
 
     return c.json({ lead: updated });
   });

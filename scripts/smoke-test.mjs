@@ -168,6 +168,12 @@ async function main() {
     return 'PIN change guarded';
   });
 
+  await check('GET /api/admin/audit requires a session', async () => {
+    const { response } = await json('/api/admin/audit');
+    assert(response.status === 401, `expected 401, got ${response.status}`);
+    return 'audit trail guarded';
+  });
+
   await check('GET /api/unknown returns structured 404', async () => {
     const { response, body } = await json('/api/unknown-route');
     assert(response.status === 404, `expected 404, got ${response.status}`);

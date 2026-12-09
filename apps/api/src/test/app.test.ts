@@ -297,6 +297,36 @@ describe('admin authentication and tenant isolation', () => {
     expect(lastBody.hasMore).toBe(false);
   });
 
+  it('records an audit trail for logins and lead changes', async () => {
+    const { cookie } = await login(app, 'vidyamandir', '1234');
+
+    const leadsResponse = await request(app, '/api/admin/leads', { headers: { cookie } });
+    const { leads } = (await leadsResponse.json()) as { leads: Array<{ id: string }> };
+
+    const updated = await request(app, `/api/admin/leads/${leads[0].id}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json', cookie },
+      body: JSON.stringify({ status: 'CONTACTED' }),
+    });
+    expect(updated.status).toBe(200);
+
+    const auditResponse = await request(app, '/api/admin/audit', { headers: { cookie } });
+    expect(auditResponse.status).toBe(200);
+    const body = (await auditResponse.json()) as {
+      entries: Array<{ action: string; entityType: string; actor: string }>;
+    };
+
+    const actions = body.entries.map((entry) => entry.action);
+    expect(actions).toContain('auth.login');
+    expect(actions).toContain('lead.updated');
+    expect(body.entries.every((entry) => entry.actor.startsWith('admin:'))).toBe(true);
+  });
+
+  it('requires a session to read the audit trail', async () => {
+    const response = await request(app, '/api/admin/audit');
+    expect(response.status).toBe(401);
+  });
+
   it('exports tenant-scoped CSV', async () => {
     const { cookie } = await login(app, 'vidyamandir', '1234');
     const response = await request(app, '/api/admin/leads/export.csv?lang=hi', {

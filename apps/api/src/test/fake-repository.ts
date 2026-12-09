@@ -7,7 +7,9 @@ import type {
 } from '@pragya/shared';
 import { normalizeSubdomain } from '@pragya/shared';
 import type {
+  AuditEntry,
   CreateSchoolRecordInput,
+  NewAuditEntry,
   Repository,
   SchoolRecord,
   UpdateSchoolPatch,
@@ -17,6 +19,7 @@ import { DuplicateReferenceError } from '../db/repository';
 export class FakeRepository implements Repository {
   schools: SchoolRecord[] = [];
   leads: AdmissionLead[] = [];
+  audit: AuditEntry[] = [];
 
   async listSchools(): Promise<SchoolRecord[]> {
     return [...this.schools].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
@@ -148,6 +151,27 @@ export class FakeRepository implements Repository {
 
   async ping(): Promise<boolean> {
     return true;
+  }
+
+  async recordAudit(entry: NewAuditEntry): Promise<void> {
+    this.audit.push({
+      id: crypto.randomUUID(),
+      schoolSubdomain: normalizeSubdomain(entry.schoolSubdomain),
+      actor: entry.actor,
+      action: entry.action,
+      entityType: entry.entityType,
+      entityId: entry.entityId,
+      details: entry.details ?? {},
+      createdAt: new Date().toISOString(),
+    });
+  }
+
+  async listAudit(schoolSubdomain: string, limit: number): Promise<AuditEntry[]> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    return this.audit
+      .filter((entry) => entry.schoolSubdomain === target)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, Math.max(1, Math.min(limit, 200)));
   }
 
   async markWhatsAppNotified(

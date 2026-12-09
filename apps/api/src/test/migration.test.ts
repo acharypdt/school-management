@@ -41,7 +41,7 @@ describe('database migrations', () => {
       `SELECT table_name FROM information_schema.tables
        WHERE table_schema = 'public' ORDER BY table_name`
     );
-    expect(tables.rows.map((row) => row.table_name)).toEqual(['leads', 'schools']);
+    expect(tables.rows.map((row) => row.table_name)).toEqual(['audit_logs', 'leads', 'schools']);
 
     const indexes = await db.query<{ indexname: string }>(
       `SELECT indexname FROM pg_indexes WHERE schemaname = 'public' ORDER BY indexname`

@@ -8,7 +8,7 @@ import type {
 } from '@pragya/shared';
 import { normalizeSubdomain } from '@pragya/shared';
 import type { Database } from './client';
-import { leads, schools, type LeadRow, type SchoolRow } from './schema';
+import { auditLogs, leads, schools, type LeadRow, type SchoolRow } from './schema';
 
 export interface SchoolRecord {
   id: string;
@@ -26,6 +26,27 @@ export interface SchoolRecord {
   createdAt: string;
   failedLoginAttempts: number;
   lockedUntil: string | null;
+}
+
+/** Ek audit entry (school-scoped). */
+export interface AuditEntry {
+  id: string;
+  schoolSubdomain: string;
+  actor: string;
+  action: string;
+  entityType: string;
+  entityId: string;
+  details: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface NewAuditEntry {
+  schoolSubdomain: string;
+  actor: string;
+  action: string;
+  entityType: string;
+  entityId: string;
+  details?: Record<string, unknown>;
 }
 
 export interface CreateSchoolRecordInput {
@@ -83,6 +104,10 @@ export interface Repository {
   updateAdminPin(subdomain: string, adminPinHash: string): Promise<boolean>;
   /** DB connectivity check (health endpoint ke liye). */
   ping(): Promise<boolean>;
+  /** Audit trail me ek entry likho. */
+  recordAudit(entry: NewAuditEntry): Promise<void>;
+  /** School ki recent activity (newest first). */
+  listAudit(schoolSubdomain: string, limit: number): Promise<AuditEntry[]>;
   /** WhatsApp delivery ka asli natija lead par likho. */
   markWhatsAppNotified(
     schoolSubdomain: string,
@@ -366,6 +391,37 @@ export class DrizzleRepository implements Repository {
       )
       .returning();
     return rows[0] ? toLead(rows[0]) : null;
+  }
+
+  async recordAudit(entry: NewAuditEntry): Promise<void> {
+    await this.db.insert(auditLogs).values({
+      schoolSubdomain: normalizeSubdomain(entry.schoolSubdomain),
+      actor: entry.actor,
+      action: entry.action,
+      entityType: entry.entityType,
+      entityId: entry.entityId,
+      details: entry.details ?? {},
+    });
+  }
+
+  async listAudit(schoolSubdomain: string, limit: number): Promise<AuditEntry[]> {
+    const rows = await this.db
+      .select()
+      .from(auditLogs)
+      .where(eq(auditLogs.schoolSubdomain, normalizeSubdomain(schoolSubdomain)))
+      .orderBy(desc(auditLogs.createdAt))
+      .limit(Math.max(1, Math.min(limit, 200)));
+
+    return rows.map((row) => ({
+      id: row.id,
+      schoolSubdomain: row.schoolSubdomain,
+      actor: row.actor,
+      action: row.action,
+      entityType: row.entityType,
+      entityId: row.entityId,
+      details: row.details,
+      createdAt: row.createdAt.toISOString(),
+    }));
   }
 
   async updateAdminPin(subdomain: string, adminPinHash: string): Promise<boolean> {
