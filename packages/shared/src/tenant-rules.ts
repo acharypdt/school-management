@@ -59,7 +59,7 @@ export interface SchoolFeatureFlags {
 }
 
 export interface SchoolConfig {
-  subdomain: string; // e.g., "vidyamandir", "sunrise"
+  subdomain: string; // e.g., "nalanda", "gurukul"
   displayNameHi: string;
   displayNameEn: string;
   cityHi: string;

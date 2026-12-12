@@ -9,14 +9,14 @@ import {
 
 describe('PIN hashing', () => {
   it('hashes and verifies a PIN, rejects a wrong one', async () => {
-    const hash = await hashPin('1234');
+    const hash = await hashPin('test-pin-1234');
     expect(hash).toMatch(/^pbkdf2_sha256\$150000\$/);
-    expect(await verifyPin('1234', hash)).toBe(true);
-    expect(await verifyPin('9999', hash)).toBe(false);
+    expect(await verifyPin('test-pin-1234', hash)).toBe(true);
+    expect(await verifyPin('wrong-pin-9', hash)).toBe(false);
   });
 
   it('uses a random salt for equal PINs', async () => {
-    expect(await hashPin('1234')).not.toBe(await hashPin('1234'));
+    expect(await hashPin('test-pin-1234')).not.toBe(await hashPin('test-pin-1234'));
   });
 });
 
@@ -26,7 +26,7 @@ describe('session tokens', () => {
   it('signs and verifies a token', async () => {
     const now = Math.floor(Date.now() / 1000);
     const token = await createSessionToken(
-      { sub: 'school_1', subdomain: 'vidyamandir', role: 'school_admin' },
+      { sub: 'school_1', subdomain: 'testalpha', role: 'school_admin' },
       secret,
       3600,
       now
@@ -34,7 +34,7 @@ describe('session tokens', () => {
     const session = await verifySessionToken(token, secret);
     expect(session).toMatchObject({
       sub: 'school_1',
-      subdomain: 'vidyamandir',
+      subdomain: 'testalpha',
       role: 'school_admin',
       exp: now + 3600,
     });
@@ -42,7 +42,7 @@ describe('session tokens', () => {
 
   it('rejects tampered and expired tokens', async () => {
     const token = await createSessionToken(
-      { sub: 'school_1', subdomain: 'vidyamandir', role: 'school_admin' },
+      { sub: 'school_1', subdomain: 'testalpha', role: 'school_admin' },
       secret,
       -10
     );

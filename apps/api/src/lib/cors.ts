@@ -14,8 +14,9 @@ export function corsMiddleware(allowedOrigins: string): MiddlewareHandler {
 
   return async (c, next) => {
     const origin = c.req.header('origin');
-    const isAllowed =
-      !origin || patterns.length === 0 || patterns.some((pattern) => pattern.test(origin));
+    // Fail-closed: when ALLOWED_ORIGINS is unset/empty, browser origins are
+    // NOT reflected. Non-browser clients (no Origin header) still work.
+    const isAllowed = !origin || patterns.some((pattern) => pattern.test(origin));
 
     if (origin && isAllowed) {
       c.header('Access-Control-Allow-Origin', origin);
@@ -65,7 +66,6 @@ export function originGuard(allowedOrigins: string): MiddlewareHandler {
 
     if (
       origin &&
-      patterns.length > 0 &&
       STATE_CHANGING_METHODS.has(method) &&
       !patterns.some((pattern) => pattern.test(origin))
     ) {

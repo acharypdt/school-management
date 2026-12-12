@@ -74,18 +74,11 @@ Worker local secrets के लिए `apps/api/.dev.vars` भी बना स�
 ```bash
 pnpm db:generate     # schema बदलने पर migration generate करें
 pnpm db:migrate      # migrations apply करें
-pnpm db:seed         # optional demo schools + leads
 ```
 
-Demo seed के बाद उपलब्ध स्कूल:
-
-| Subdomain | Demo PIN |
-| --- | --- |
-| `vidyamandir` | `1234` |
-| `sunrise` | `5678` |
-| `takshashila` | `9012` |
-
-> Production में seed न चलाएँ। नया स्कूल प्लेटफ़ॉर्म टोकन के साथ UI/API से बनाएँ।
+> Production में कोई demo data seed नहीं होता। नया स्कूल platform token के
+> साथ UI/API से बनाएँ, या self-signup चालू हो तो स्कूल खुद अपना tenant
+> बना सकता है (अपना PIN चुनकर)।
 
 ### 5. Run
 

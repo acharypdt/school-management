@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
-  getInitialLeads,
-  getInitialSchools,
+  getTestLeads,
+  getTestSchools,
   hashPin,
   type PublicSchool,
 } from '@pragya/shared';
@@ -58,13 +58,13 @@ async function login(
 
 async function seededRepository(): Promise<FakeRepository> {
   const repo = new FakeRepository();
-  const schools = getInitialSchools();
+  const schools = getTestSchools();
   for (const [index, school] of schools.entries()) {
     repo.schools.push(
       makeSchoolRecord(school, `school-${index + 1}`, await hashPin(school.adminPin))
     );
   }
-  for (const lead of getInitialLeads(new Date('2026-12-03T10:00:00.000Z'))) {
+  for (const lead of getTestLeads(new Date('2026-12-03T10:00:00.000Z'))) {
     repo.leads.push(lead);
   }
   return repo;
@@ -108,7 +108,7 @@ describe('public API', () => {
     const createResponse = await request(app, 
       '/api/inquiries',
       postJson({
-        schoolSubdomain: 'vidyamandir',
+        schoolSubdomain: 'testalpha',
         studentName: 'आरव शर्मा',
         consent: true,
         parentName: 'राजेश शर्मा',
@@ -121,14 +121,14 @@ describe('public API', () => {
     const created = (await createResponse.json()) as {
       lead: { referenceNumber: string; schoolSubdomain: string; status: string };
     };
-    expect(created.lead.referenceNumber).toMatch(/^PM-VIDY-\d{6}-\d{4}$/);
-    expect(created.lead.schoolSubdomain).toBe('vidyamandir');
+    expect(created.lead.referenceNumber).toMatch(/^PM-TEST-\d{6}-\d{4}$/);
+    expect(created.lead.schoolSubdomain).toBe('testalpha');
     expect(created.lead.status).toBe('NEW');
 
     const lookup = await request(app, 
       '/api/reference-lookup',
       postJson({
-        schoolSubdomain: 'vidyamandir',
+        schoolSubdomain: 'testalpha',
         referenceNumber: created.lead.referenceNumber,
         phone: '9876543210',
       })
@@ -141,7 +141,7 @@ describe('public API', () => {
     const wrongPhone = await request(app, 
       '/api/reference-lookup',
       postJson({
-        schoolSubdomain: 'vidyamandir',
+        schoolSubdomain: 'testalpha',
         referenceNumber: created.lead.referenceNumber,
         phone: '9999999999',
       })
@@ -154,7 +154,7 @@ describe('public API', () => {
       app,
       '/api/inquiries',
       postJson({
-        schoolSubdomain: 'vidyamandir',
+        schoolSubdomain: 'testalpha',
         studentName: 'बिना सहमति',
         parentName: 'अभिभावक',
         phone: '9876543210',
@@ -168,13 +168,13 @@ describe('public API', () => {
   });
 
   it('does not allow reference lookup to cross tenants', async () => {
-    const sunriseLead = repo.leads.find((lead) => lead.schoolSubdomain === 'sunrise')!;
+    const betaLead = repo.leads.find((lead) => lead.schoolSubdomain === 'testbeta')!;
     const response = await request(app, 
       '/api/reference-lookup',
       postJson({
-        schoolSubdomain: 'vidyamandir',
-        referenceNumber: sunriseLead.referenceNumber,
-        phone: sunriseLead.phone,
+        schoolSubdomain: 'testalpha',
+        referenceNumber: betaLead.referenceNumber,
+        phone: betaLead.phone,
       })
     );
     expect(response.status).toBe(404);
@@ -191,24 +191,24 @@ describe('admin authentication and tenant isolation', () => {
   });
 
   it('rejects a wrong PIN and accepts the seeded PIN', async () => {
-    const wrong = await login(app, 'vidyamandir', '0000');
+    const wrong = await login(app, 'testalpha', '0000');
     expect(wrong.response.status).toBe(401);
 
-    const valid = await login(app, 'vidyamandir', '1234');
+    const valid = await login(app, 'testalpha', 'alpha-test-pin');
     expect(valid.response.status).toBe(200);
     expect(valid.cookie).toContain('pm_session=');
     const body = (await valid.response.json()) as { school: PublicSchool };
-    expect(body.school.subdomain).toBe('vidyamandir');
+    expect(body.school.subdomain).toBe('testalpha');
     expect(body.school).not.toHaveProperty('adminPin');
   });
 
   it('locks the school account after repeated wrong PINs', async () => {
     for (let attempt = 0; attempt < 5; attempt += 1) {
-      const wrong = await login(app, 'vidyamandir', '0000');
+      const wrong = await login(app, 'testalpha', '0000');
       expect([401, 429]).toContain(wrong.response.status);
     }
 
-    const locked = await login(app, 'vidyamandir', '1234');
+    const locked = await login(app, 'testalpha', 'alpha-test-pin');
     expect(locked.response.status).toBe(429);
     expect(locked.response.headers.get('retry-after')).toBeTruthy();
     const body = (await locked.response.json()) as { error: { code: string } };
@@ -216,19 +216,19 @@ describe('admin authentication and tenant isolation', () => {
   });
 
   it('resets the failure counter after a successful login', async () => {
-    await login(app, 'vidyamandir', '0000');
-    await login(app, 'vidyamandir', '0000');
+    await login(app, 'testalpha', '0000');
+    await login(app, 'testalpha', '0000');
 
-    const ok = await login(app, 'vidyamandir', '1234');
+    const ok = await login(app, 'testalpha', 'alpha-test-pin');
     expect(ok.response.status).toBe(200);
 
-    const record = await repo.getSchool('vidyamandir');
+    const record = await repo.getSchool('testalpha');
     expect(record?.failedLoginAttempts).toBe(0);
     expect(record?.lockedUntil).toBeNull();
   });
 
   it('returns only the logged-in school leads', async () => {
-    const { cookie } = await login(app, 'vidyamandir', '1234');
+    const { cookie } = await login(app, 'testalpha', 'alpha-test-pin');
     const response = await request(app, '/api/admin/leads', {
       headers: { cookie },
     });
@@ -238,27 +238,27 @@ describe('admin authentication and tenant isolation', () => {
       totalCount: number;
     };
     expect(payload.leads.length).toBeGreaterThan(0);
-    expect(payload.leads.every((lead) => lead.schoolSubdomain === 'vidyamandir')).toBe(true);
+    expect(payload.leads.every((lead) => lead.schoolSubdomain === 'testalpha')).toBe(true);
     expect(payload.totalCount).toBe(5);
   });
 
   it('blocks cross-tenant lead updates', async () => {
-    const { cookie } = await login(app, 'vidyamandir', '1234');
-    const sunriseLead = repo.leads.find((lead) => lead.schoolSubdomain === 'sunrise')!;
+    const { cookie } = await login(app, 'testalpha', 'alpha-test-pin');
+    const betaLead = repo.leads.find((lead) => lead.schoolSubdomain === 'testbeta')!;
 
     const response = await request(app, 
-      `/api/admin/leads/${sunriseLead.id}`,
+      `/api/admin/leads/${betaLead.id}`,
       patchJson({ status: 'CONTACTED', notes: 'unauthorized' }, { cookie })
     );
     expect(response.status).toBe(404);
-    expect(repo.leads.find((lead) => lead.id === sunriseLead.id)?.status).toBe(
-      sunriseLead.status
+    expect(repo.leads.find((lead) => lead.id === betaLead.id)?.status).toBe(
+      betaLead.status
     );
   });
 
   it('updates a lead status and note', async () => {
-    const { cookie } = await login(app, 'vidyamandir', '1234');
-    const lead = repo.leads.find((item) => item.schoolSubdomain === 'vidyamandir')!;
+    const { cookie } = await login(app, 'testalpha', 'alpha-test-pin');
+    const lead = repo.leads.find((item) => item.schoolSubdomain === 'testalpha')!;
 
     const response = await request(app, 
       `/api/admin/leads/${lead.id}`,
@@ -273,14 +273,14 @@ describe('admin authentication and tenant isolation', () => {
   });
 
   it('paginates the leads list and reports totals', async () => {
-    const { cookie } = await login(app, 'vidyamandir', '1234');
+    const { cookie } = await login(app, 'testalpha', 'alpha-test-pin');
 
     for (const name of ['Pagination One', 'Pagination Two', 'Pagination Three']) {
       await request(
         app,
         '/api/inquiries',
         postJson({
-          schoolSubdomain: 'vidyamandir',
+          schoolSubdomain: 'testalpha',
           studentName: name,
           consent: true,
           parentName: 'Pagination Parent',
@@ -318,7 +318,7 @@ describe('admin authentication and tenant isolation', () => {
   });
 
   it('records an audit trail for logins and lead changes', async () => {
-    const { cookie } = await login(app, 'vidyamandir', '1234');
+    const { cookie } = await login(app, 'testalpha', 'alpha-test-pin');
 
     const leadsResponse = await request(app, '/api/admin/leads', { headers: { cookie } });
     const { leads } = (await leadsResponse.json()) as { leads: Array<{ id: string }> };
@@ -348,7 +348,7 @@ describe('admin authentication and tenant isolation', () => {
   });
 
   it('exports tenant-scoped CSV', async () => {
-    const { cookie } = await login(app, 'vidyamandir', '1234');
+    const { cookie } = await login(app, 'testalpha', 'alpha-test-pin');
     const response = await request(app, '/api/admin/leads/export.csv?lang=hi', {
       headers: { cookie },
     });
@@ -358,16 +358,16 @@ describe('admin authentication and tenant isolation', () => {
     expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
     const csv = new TextDecoder().decode(bytes);
     expect(csv).toContain('रेफरेंस नंबर');
-    expect(csv).toContain('vidyamandir');
+    expect(csv).toContain('testalpha');
   });
 
   it('updates settings only for the session school', async () => {
-    const { cookie } = await login(app, 'vidyamandir', '1234');
+    const { cookie } = await login(app, 'testalpha', 'alpha-test-pin');
     const payload = {
-      displayNameHi: 'विद्या मंदिर सीनियर सेकेंडरी स्कूल',
-      displayNameEn: 'Vidya Mandir Senior Secondary School',
-      cityHi: 'जयपुर, राजस्थान',
-      whatsappNumber: '919829011223',
+      displayNameHi: 'टेस्ट अल्फा पब्लिक स्कूल',
+      displayNameEn: 'Test Alpha Public School',
+      cityHi: 'इंदौर, मध्य प्रदेश',
+      whatsappNumber: '919900000001',
       classes: ['कक्षा 6 (Class 6)', 'कक्षा 7 (Class 7)'],
       visibleFields: {
         studentName: true,
@@ -383,10 +383,10 @@ describe('admin authentication and tenant isolation', () => {
       },
     };
 
-    const own = await request(app, '/api/schools/vidyamandir', patchJson(payload, { cookie }));
+    const own = await request(app, '/api/schools/testalpha', patchJson(payload, { cookie }));
     expect(own.status).toBe(200);
 
-    const cross = await request(app, '/api/schools/sunrise', patchJson(payload, { cookie }));
+    const cross = await request(app, '/api/schools/testbeta', patchJson(payload, { cookie }));
     expect(cross.status).toBe(403);
   });
 });
@@ -401,13 +401,13 @@ describe('platform school onboarding', () => {
   });
 
   const newSchool = {
-    subdomain: 'nalanda',
-    displayNameHi: 'नालंदा पब्लिक स्कूल',
-    displayNameEn: 'Nalanda Public School',
+    subdomain: 'testdelta',
+    displayNameHi: 'टेस्ट डेल्टा पब्लिक स्कूल',
+    displayNameEn: 'Test Delta Public School',
     cityHi: 'पटना, बिहार',
     cityEn: 'Patna, Bihar',
     whatsappNumber: '919123456789',
-    adminPin: '432100',
+    adminPin: 'delta-test-pin',
     adminEmail: '',
     classes: ['नर्सरी (Nursery)', 'कक्षा 1 (Class 1)'],
     visibleFields: { parentName: true, message: true },
@@ -430,10 +430,10 @@ describe('platform school onboarding', () => {
     );
     expect(created.status).toBe(201);
     const body = (await created.json()) as { school: PublicSchool };
-    expect(body.school.subdomain).toBe('nalanda');
+    expect(body.school.subdomain).toBe('testdelta');
     expect(body.school).not.toHaveProperty('adminPin');
 
-    const auth = await login(app, 'nalanda', '432100');
+    const auth = await login(app, 'testdelta', 'delta-test-pin');
     expect(auth.response.status).toBe(200);
   });
 
@@ -441,7 +441,7 @@ describe('platform school onboarding', () => {
     const response = await request(app, 
       '/api/schools',
       postJson(
-        { ...newSchool, subdomain: 'vidyamandir' },
+        { ...newSchool, subdomain: 'testalpha' },
         { 'x-platform-admin-token': env.PLATFORM_SETUP_TOKEN }
       )
     );
@@ -482,7 +482,7 @@ describe('edge behaviour', () => {
 
     const denied = await app.request(
       '/api/auth/login',
-      postJson({ subdomain: 'vidyamandir', pin: '1234' }, { origin: 'https://evil.example' }),
+      postJson({ subdomain: 'testalpha', pin: 'alpha-test-pin' }, { origin: 'https://evil.example' }),
       env
     );
     expect(denied.status).toBe(403);
@@ -491,7 +491,7 @@ describe('edge behaviour', () => {
 
     const allowed = await app.request(
       '/api/auth/login',
-      postJson({ subdomain: 'vidyamandir', pin: '1234' }, { origin: 'http://localhost:3000' }),
+      postJson({ subdomain: 'testalpha', pin: 'alpha-test-pin' }, { origin: 'http://localhost:3000' }),
       env
     );
     expect(allowed.status).toBe(200);
@@ -503,7 +503,7 @@ describe('edge behaviour', () => {
     const attempt = () =>
       app.request(
         '/api/auth/login',
-        postJson({ subdomain: 'vidyamandir', pin: '0000' }),
+        postJson({ subdomain: 'testalpha', pin: '0000' }),
         limitedEnv
       );
 
@@ -521,7 +521,7 @@ describe('edge behaviour', () => {
 
     const response = await app.request(
       '/api/auth/login',
-      postJson({ subdomain: 'vidyamandir', pin: '1234' }),
+      postJson({ subdomain: 'testalpha', pin: 'alpha-test-pin' }),
       bindingEnv
     );
 
@@ -551,7 +551,7 @@ describe('edge behaviour', () => {
 
     const login = await app.request(
       '/api/auth/login',
-      postJson({ subdomain: 'vidyamandir', pin: '1234' }),
+      postJson({ subdomain: 'testalpha', pin: 'alpha-test-pin' }),
       bindingEnv
     );
     expect(login.status).toBe(200);
@@ -660,7 +660,7 @@ describe('self-service school setup', () => {
 
 describe('whatsapp delivery', () => {
   const inquiry = {
-    schoolSubdomain: 'vidyamandir',
+    schoolSubdomain: 'testalpha',
     studentName: 'आरव शर्मा',
     parentName: 'राजेश शर्मा',
     phone: '9876543210',
@@ -687,7 +687,7 @@ describe('whatsapp delivery', () => {
     const body = (await response.json()) as { lead: { whatsappNotified: boolean } };
     expect(body.lead.whatsappNotified).toBe(true);
     expect(sent).toHaveLength(1);
-    expect(sent[0].to).toBe('919829011223');
+    expect(sent[0].to).toBe('919900000001');
     expect(sent[0].body).toContain('आरव शर्मा');
   });
 
@@ -713,8 +713,8 @@ describe('whatsapp delivery', () => {
 
     const body = (await response.json()) as { lead: { whatsappNotified: boolean; id: string } };
     expect(body.lead.whatsappNotified).toBe(false);
-    expect(await repo.listLeads('vidyamandir')).toHaveLength(
-      (await repo.listLeads('vidyamandir')).length
+    expect(await repo.listLeads('testalpha')).toHaveLength(
+      (await repo.listLeads('testalpha')).length
     );
   });
 });

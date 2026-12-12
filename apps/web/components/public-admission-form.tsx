@@ -139,7 +139,7 @@ export function PublicAdmissionForm({
 
   if (!school.features.admissionInquiry) {
     return (
-      <section className="max-w-3xl mx-auto my-8 bg-white border border-slate-200 rounded-xl p-8">
+      <section className="max-w-3xl mx-auto my-8 pm-card p-8">
         <div className="flex items-start gap-4">
           <ShieldAlert className="w-6 h-6 text-amber-600 shrink-0 mt-1" />
           <div>
@@ -162,8 +162,8 @@ export function PublicAdmissionForm({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
       {/* बायां कॉलम: मुख्य पब्लिक एडमिशन फॉर्म या सबमिशन कन्फर्मेशन */}
-      <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-6 sm:p-8">
-        <div className="text-xs font-medium text-amber-700 mb-2">
+      <div className="lg:col-span-7 pm-card p-6 sm:p-8">
+        <div className="inline-flex items-center rounded-full bg-brand-100 px-3 py-1 text-xs font-bold text-brand-700 mb-3">
           {t.parentPortalKicker} · {schoolLabel(school.subdomain)}
         </div>
         <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight text-balance">
@@ -299,7 +299,7 @@ export function PublicAdmissionForm({
                 value={studentName}
                 onChange={(e) => setStudentName(e.target.value)}
                 placeholder={t.studentNamePlaceholder}
-                className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-600 focus:border-amber-600"
+                className="pm-input"
               />
             </div>
 
@@ -318,7 +318,7 @@ export function PublicAdmissionForm({
                   value={parentName}
                   onChange={(e) => setParentName(e.target.value)}
                   placeholder={t.parentNamePlaceholder}
-                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-600 focus:border-amber-600"
+                  className="pm-input"
                 />
               </div>
             )}
@@ -338,7 +338,7 @@ export function PublicAdmissionForm({
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder={t.phonePlaceholder}
-                  className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-600 focus:border-amber-600"
+                  className="pm-input font-mono tabular-nums"
                 />
               </div>
 
@@ -353,7 +353,7 @@ export function PublicAdmissionForm({
                   id="class-select"
                   value={className}
                   onChange={(e) => setClassName(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-600 focus:border-amber-600"
+                  className="pm-input"
                 >
                   {school.classes.map((cls) => (
                     <option key={cls} value={cls}>
@@ -378,7 +378,7 @@ export function PublicAdmissionForm({
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
                   placeholder={t.messagePlaceholder}
-                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-600 focus:border-amber-600"
+                  className="pm-input"
                 />
               </div>
             )}
@@ -407,7 +407,7 @@ export function PublicAdmissionForm({
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-60 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="pm-btn-amber w-full sm:w-auto px-6 py-3 whitespace-nowrap cursor-pointer"
               >
                 <Send className="w-4 h-4" />
                 <span>{submitting ? 'भेजा जा रहा है...' : t.submitButton}</span>
@@ -419,8 +419,8 @@ export function PublicAdmissionForm({
 
       {/* दायां कॉलम: स्कूल विवरण, उपलब्ध कक्षाएं और रेफरेंस नंबर स्टेटस ट्रैकर */}
       <div className="lg:col-span-5 space-y-6">
-        <div className="bg-white border border-slate-200 rounded-xl p-6">
-          <h2 className="text-base font-bold text-slate-900">
+        <div className="pm-card p-6">
+          <h2 className="text-base font-bold text-navy-950">
             स्कूल प्रवेश जानकारी (School Admission Details)
           </h2>
           <div className="mt-3 space-y-2.5 text-xs text-slate-600">
@@ -455,8 +455,8 @@ export function PublicAdmissionForm({
         </div>
 
         {school.features.referenceStatusLookup && (
-          <div className="bg-white border border-slate-200 rounded-xl p-6">
-            <h2 className="text-base font-bold text-slate-900">
+          <div className="pm-card p-6">
+            <h2 className="text-base font-bold text-navy-950">
               {t.lookupRefHeading}
             </h2>
             <p className="mt-1 text-xs text-slate-500">
@@ -483,7 +483,7 @@ export function PublicAdmissionForm({
                 <button
                   type="submit"
                   disabled={lookupLoading}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-amber-700 hover:bg-amber-800 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="pm-btn-primary px-3.5 py-2 text-xs whitespace-nowrap cursor-pointer"
                 >
                   <Search className="w-3.5 h-3.5" />
                   <span>{lookupLoading ? 'खोज रहे हैं...' : t.lookupRefBtn}</span>

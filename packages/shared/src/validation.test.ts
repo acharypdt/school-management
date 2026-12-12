@@ -9,8 +9,8 @@ import {
 
 describe('tenant identifiers', () => {
   it('normalizes and validates subdomains', () => {
-    expect(normalizeSubdomain(' Vidya-Mandir ')).toBe('vidya-mandir');
-    expect(isValidSubdomain('vidya-mandir')).toBe(true);
+    expect(normalizeSubdomain(' Test-Alpha ')).toBe('test-alpha');
+    expect(isValidSubdomain('test-alpha')).toBe(true);
     expect(isValidSubdomain('a')).toBe(false);
     expect(isValidSubdomain('bad_subdomain')).toBe(true);
     expect(normalizeSubdomain('bad_subdomain')).toBe('badsubdomain');
@@ -33,7 +33,7 @@ describe('tenant identifiers', () => {
 describe('request schemas', () => {
   it('accepts a valid inquiry and trims text', () => {
     const parsed = createLeadSchema.parse({
-      schoolSubdomain: 'vidyamandir',
+      schoolSubdomain: 'testalpha',
       studentName: '  आरव शर्मा  ',
       parentName: ' राजेश शर्मा ',
       phone: '9876543210',
@@ -48,12 +48,12 @@ describe('request schemas', () => {
 
   it('rejects reserved or invalid school subdomains during onboarding', () => {
     const base = {
-      displayNameHi: 'नालंदा पब्लिक स्कूल',
-      whatsappNumber: '919123456789',
-      adminPin: '432100',
+      displayNameHi: 'टेस्ट डेल्टा पब्लिक स्कूल',
+      whatsappNumber: '919900000099',
+      adminPin: 'delta-test-pin',
       classes: ['कक्षा 1 (Class 1)'],
     };
     expect(() => registerSchoolSchema.parse({ ...base, subdomain: 'api' })).toThrow();
-    expect(() => registerSchoolSchema.parse({ ...base, subdomain: 'nalanda' })).not.toThrow();
+    expect(() => registerSchoolSchema.parse({ ...base, subdomain: 'testdelta' })).not.toThrow();
   });
 });

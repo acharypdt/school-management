@@ -59,7 +59,7 @@ export function SchoolSettingsPanel({
 
   if (!isAuthenticated) {
     return (
-      <div className="max-w-xl mx-auto my-6 bg-white border border-slate-200 rounded-xl p-6 sm:p-8">
+      <div className="max-w-xl mx-auto my-6 pm-card p-6 sm:p-8">
         <div className="flex items-center gap-2 text-amber-800 text-xs font-semibold mb-2">
           <Lock className="w-4 h-4" />
           <span>स्कूल-लेवल सेटिंग्स सुरक्षा गेट · {schoolLabel(school.subdomain)}</span>
@@ -189,7 +189,7 @@ export function SchoolSettingsPanel({
   return (
     <>
     <form onSubmit={handleSaveAll} className="space-y-6">
-      <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="pm-card p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="text-xs font-semibold text-amber-800">
             स्कूल-लेवल कॉन्फ़िगरेशन · {schoolLabel(school.subdomain)}
@@ -212,7 +212,7 @@ export function SchoolSettingsPanel({
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="pm-btn-primary px-5 py-2.5 text-xs whitespace-nowrap cursor-pointer"
           >
             <Save className="w-4 h-4" />
             <span>{saving ? 'सेव हो रहा है...' : 'स्कूल सेटिंग्स सेव करें'}</span>
@@ -231,7 +231,7 @@ export function SchoolSettingsPanel({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* 1. स्कूल पहचान और व्हाट्सएप नंबर */}
-        <div className="lg:col-span-6 bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+        <div className="lg:col-span-6 pm-card p-6 space-y-4">
           <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
             <Sliders className="w-4 h-4 text-slate-700" />
             <span>1. डिस्प्ले नेम और व्हाट्सएप नंबर</span>
@@ -305,7 +305,7 @@ export function SchoolSettingsPanel({
         </div>
 
         {/* 2. पब्लिक फॉर्म फील्ड्स और प्रति-स्कूल फीचर ऑन/ऑफ */}
-        <div className="lg:col-span-6 bg-white border border-slate-200 rounded-xl p-6 space-y-5">
+        <div className="lg:col-span-6 pm-card p-6 space-y-5">
           <div>
             <h2 className="text-base font-bold text-slate-900">
               2. कौन से पब्लिक फॉर्म फील्ड दिखाने हैं (Form Field Visibility)
@@ -513,8 +513,8 @@ export function SchoolSettingsPanel({
       </div>
 
       {/* 3. स्कूल क्लास लिस्ट कॉन्फ़िगरेशन */}
-      <div className="bg-white border border-slate-200 rounded-xl p-6">
-        <h2 className="text-base font-bold text-slate-900">
+      <div className="pm-card p-6">
+        <h2 className="text-base font-bold text-navy-950">
           4. स्कूल क्लास लिस्ट (Configured Class List)
         </h2>
         <p className="text-xs text-slate-500 mt-0.5">
@@ -554,7 +554,7 @@ export function SchoolSettingsPanel({
           <button
             type="button"
             onClick={handleAddClass}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-900 bg-amber-100 hover:bg-amber-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="pm-btn-amber px-4 py-2 text-xs whitespace-nowrap cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>नई कक्षा जोड़ें</span>
@@ -563,7 +563,7 @@ export function SchoolSettingsPanel({
       </div>
     </form>
 
-    <section className="mt-6 bg-white border border-slate-200 rounded-xl p-6">
+    <section className="mt-6 pm-card p-6">
       <div className="flex items-center gap-2 text-xs font-semibold text-amber-800">
         <KeyRound className="w-4 h-4" />
         <span>एडमिन पिन बदलें</span>
@@ -615,7 +615,7 @@ export function SchoolSettingsPanel({
         type="button"
         onClick={handleChangePin}
         disabled={pinSaving}
-        className="mt-4 inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-900 bg-amber-100 hover:bg-amber-200 disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
+        className="pm-btn-amber mt-4 px-4 py-2 text-xs cursor-pointer"
       >
         <KeyRound className="w-3.5 h-3.5" />
         <span>{pinSaving ? 'बदला जा रहा है...' : 'पिन अपडेट करें'}</span>

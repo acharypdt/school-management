@@ -38,6 +38,7 @@ import { SchoolSignupPanel } from '../components/school-signup-panel';
 import { AuditTrailPanel } from '../components/audit-trail-panel';
 import { Globe, Loader2, Shield } from 'lucide-react';
 import { schoolLabel, schoolUrl } from '../lib/app-config';
+import { BrandLogo } from '../components/brand-logo';
 
 type ActiveTab =
   | 'public_form'
@@ -224,9 +225,10 @@ export default function PragyaMitraApp() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
-        <div className="inline-flex items-center gap-2 text-sm font-medium text-slate-600">
-          <Loader2 className="w-4 h-4 animate-spin" />
+      <div className="min-h-screen flex items-center justify-center pm-hero">
+        <div className="inline-flex items-center gap-3 text-sm font-medium text-white/85">
+          <BrandLogo size={36} />
+          <Loader2 className="w-4 h-4 animate-spin text-brand-400" />
           <span>प्रज्ञा मित्र लोड हो रहा है...</span>
         </div>
       </div>
@@ -235,7 +237,7 @@ export default function PragyaMitraApp() {
 
   if (!activeSchool) {
     return (
-      <div className="min-h-screen bg-slate-50">
+      <div className="min-h-screen bg-navy-50">
         {globalError && (
           <div className="max-w-3xl mx-auto pt-6 px-4">
             <p className="text-xs font-medium text-red-800 bg-red-50 border border-red-200 rounded-lg p-3">
@@ -259,22 +261,26 @@ export default function PragyaMitraApp() {
   const t = UI_TEXT[lang];
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
-      <header className="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between gap-8">
+    <div className="min-h-screen flex flex-col bg-navy-50 text-navy-950">
+      <header className="pm-hero text-white px-6 py-4 flex items-center justify-between gap-8 shadow-[0_10px_30px_-15px_rgba(11,22,38,0.6)]">
         <a
           href="#top"
           onClick={(event) => {
             event.preventDefault();
             setActiveTab('public_form');
           }}
-          className="text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-3 whitespace-nowrap shrink-0 group"
         >
-          प्रज्ञा मित्र · Pragya Mitra
+          <BrandLogo size={42} />
+          <span className="leading-tight">
+            <span className="block font-[family-name:var(--font-fraunces)] text-xl font-bold tracking-tight text-white group-hover:text-brand-100 transition-colors">प्रज्ञा मित्र</span>
+            <span className="block text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-400">Pragya Mitra</span>
+          </span>
         </a>
 
         <nav
           aria-label="मुख्य नेविगेशन"
-          className="flex items-center gap-6 text-sm font-medium text-slate-600 overflow-x-auto"
+          className="flex items-center gap-6 text-sm font-medium text-white/70 overflow-x-auto"
         >
           <NavButton
             active={activeTab === 'public_form'}
@@ -312,24 +318,24 @@ export default function PragyaMitraApp() {
           <button
             type="button"
             onClick={handleToggleLang}
-            className="px-4 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="px-4 py-2 text-xs font-bold text-navy-950 bg-brand-500 hover:bg-brand-400 rounded-xl shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             {t.langToggleLabel}
           </button>
         </div>
       </header>
 
-      <div className="bg-slate-900 text-slate-100 px-6 py-3 border-b border-slate-800">
+      <div className="bg-navy-800 text-navy-100 px-6 py-3 border-b border-navy-700/60">
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3 text-xs">
-            <span className="inline-flex items-center gap-1.5 text-amber-400 font-semibold">
+            <span className="inline-flex items-center gap-1.5 text-brand-400 font-semibold">
               <Globe className="w-3.5 h-3.5" />
               <span>{t.activeSubdomainLabel}:</span>
             </span>
             <span className="font-mono font-bold text-white" data-testid="active-subdomain-host">
               {schoolUrl(activeSchool.subdomain)}
             </span>
-            <span aria-hidden="true" className="text-slate-500">
+            <span aria-hidden="true" className="text-white/50">
               ·
             </span>
             <span className="text-slate-300">
@@ -338,7 +344,7 @@ export default function PragyaMitraApp() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs text-slate-400 mr-1">{t.switchSchoolLabel}:</span>
+            <span className="text-xs text-brand-400 mr-1">{t.switchSchoolLabel}:</span>
             {schools.map((school) => {
               const isCurrent = school.subdomain === activeSchool.subdomain;
               return (
@@ -348,8 +354,8 @@ export default function PragyaMitraApp() {
                   onClick={() => handleSwitchSubdomain(school.subdomain)}
                   className={`px-3 py-1 text-xs font-mono rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     isCurrent
-                      ? 'bg-amber-500 text-slate-950 font-bold'
-                      : 'bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white'
+                      ? 'bg-brand-500 text-navy-950 font-bold shadow-sm'
+                      : 'bg-white/10 text-white/80 hover:bg-white/20 hover:text-white'
                   }`}
                 >
                   {schoolLabel(school.subdomain)}
@@ -441,10 +447,10 @@ export default function PragyaMitraApp() {
         )}
       </main>
 
-      <footer className="bg-white border-t border-slate-200 px-6 py-4 text-xs text-slate-500">
+      <footer className="bg-navy-950 text-white/60 px-6 py-4 text-xs border-t border-white/10">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Shield className="w-3.5 h-3.5 text-slate-400" />
+            <Shield className="w-3.5 h-3.5 text-brand-400" />
             <span>
               प्रज्ञा मित्र (Pragya Mitra) — मल्टी-टेनेंट स्कूल एडमिशन इन्क्वायरी सिस्टम · प्रत्येक
               स्कूल का सबडोमेन और डेटा पूर्णतः स्वतंत्र है
@@ -474,8 +480,8 @@ function NavButton({
       onClick={onClick}
       className={`py-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
         active
-          ? 'text-slate-900 font-bold underline underline-offset-8 decoration-2 decoration-amber-600'
-          : 'hover:text-slate-900'
+          ? 'text-white font-bold underline underline-offset-8 decoration-2 decoration-brand-400'
+          : 'hover:text-white'
       }`}
     >
       {label}

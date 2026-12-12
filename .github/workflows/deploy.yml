@@ -2,11 +2,6 @@ name: Deploy
 
 on:
   workflow_dispatch:
-    inputs:
-      seed_demo:
-        description: 'Demo schools aur sample leads seed karo (pehli deploy par true)'
-        type: boolean
-        default: false
   workflow_run:
     workflows: [CI]
     types: [completed]
@@ -76,15 +71,6 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: pnpm db:migrate
-
-      # Demo tenants + sample leads. `db:seed` khud hi ruk jata hai agar DB me
-      # pehle se school maujood hain. Production me default OFF hai - sirf manual
-      # run par seed_demo tick karne se chalta hai.
-      - name: Seed demo data (first deploy only)
-        if: ${{ inputs.seed_demo == true }}
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-        run: pnpm db:seed
 
   deploy-api:
     needs: [preflight, migrate-db]

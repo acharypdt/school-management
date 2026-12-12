@@ -19,14 +19,14 @@ export function NewSchoolConfigPanel({
   onCreateSchoolByConfig,
   onSelectSchoolSubdomain,
 }: NewSchoolConfigPanelProps) {
-  const [subdomain, setSubdomain] = useState('nalanda');
-  const [displayNameHi, setDisplayNameHi] = useState('नालंदा पब्लिक स्कूल');
-  const [displayNameEn, setDisplayNameEn] = useState('Nalanda Public School');
-  const [cityHi, setCityHi] = useState('पटना, बिहार');
-  const [whatsappNumber, setWhatsappNumber] = useState('919123456789');
+  const [subdomain, setSubdomain] = useState('');
+  const [displayNameHi, setDisplayNameHi] = useState('');
+  const [displayNameEn, setDisplayNameEn] = useState('');
+  const [cityHi, setCityHi] = useState('');
+  const [whatsappNumber, setWhatsappNumber] = useState('');
   const [adminPin, setAdminPin] = useState('');
   const [classesText, setClassesText] = useState(
-    'नर्सरी (Nursery), केजी (KG), कक्षा 1 (Class 1), कक्षा 5 (Class 5), कक्षा 9 (Class 9)'
+    'नर्सरी (Nursery), कक्षा 1 (Class 1), कक्षा 6 (Class 6), कक्षा 9 (Class 9)'
   );
   const [showParentName, setShowParentName] = useState(true);
   const [showMessage, setShowMessage] = useState(true);
@@ -117,7 +117,7 @@ export function NewSchoolConfigPanel({
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-      <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-6 sm:p-8">
+      <div className="lg:col-span-7 pm-card p-6 sm:p-8">
         <div className="text-xs font-semibold text-amber-800 mb-1">
           ज़ीरो-कोड मल्टी-टेनेंट ऑनबोर्डिंग · Zero-Code School Setup
         </div>
@@ -179,7 +179,7 @@ export function NewSchoolConfigPanel({
                   required
                   value={subdomain}
                   onChange={(e) => setSubdomain(e.target.value)}
-                  placeholder="nalanda"
+                  placeholder="your-school"
                   className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-l-lg focus:outline-none focus:ring-2 focus:ring-amber-600"
                 />
                 <span className="px-2.5 py-2 text-xs font-mono text-slate-500 bg-slate-100 border border-l-0 border-slate-300 rounded-r-lg">
@@ -201,7 +201,7 @@ export function NewSchoolConfigPanel({
                 required
                 value={whatsappNumber}
                 onChange={(e) => setWhatsappNumber(e.target.value)}
-                placeholder="919123456789"
+                placeholder="91XXXXXXXXXX"
                 className="w-full px-3.5 py-2 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-lg"
               />
             </div>
@@ -221,7 +221,7 @@ export function NewSchoolConfigPanel({
                 required
                 value={displayNameHi}
                 onChange={(e) => setDisplayNameHi(e.target.value)}
-                placeholder="नालंदा पब्लिक स्कूल"
+                placeholder="आपके स्कूल का नाम (हिंदी)"
                 className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg"
               />
             </div>
@@ -238,7 +238,7 @@ export function NewSchoolConfigPanel({
                 type="text"
                 value={displayNameEn}
                 onChange={(e) => setDisplayNameEn(e.target.value)}
-                placeholder="Nalanda Public School"
+                placeholder="School name (English)"
                 className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg"
               />
             </div>
@@ -257,7 +257,7 @@ export function NewSchoolConfigPanel({
                 type="text"
                 value={cityHi}
                 onChange={(e) => setCityHi(e.target.value)}
-                placeholder="पटना, बिहार"
+                placeholder="शहर, राज्य"
                 className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg"
               />
             </div>
@@ -277,7 +277,7 @@ export function NewSchoolConfigPanel({
                 maxLength={64}
                 value={adminPin}
                 onChange={(e) => setAdminPin(e.target.value)}
-                placeholder="432100"
+                placeholder="कम से कम 6 अक्षर"
                 className="w-full px-3.5 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg"
               />
               <p className="mt-1 text-[11px] text-slate-500">
@@ -357,7 +357,7 @@ export function NewSchoolConfigPanel({
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex items-center gap-2 px-6 py-3 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
+              className="pm-btn-primary px-6 py-3 text-xs cursor-pointer"
             >
               <PlusCircle className="w-4 h-4" />
               <span>{submitting ? 'स्कूल बन रहा है...' : 'कॉन्फ़िगरेशन द्वारा नया स्कूल सक्रिय करें'}</span>
@@ -368,8 +368,8 @@ export function NewSchoolConfigPanel({
 
       {/* दायां कॉलम: लाइव कॉन्फ़िग JSON प्रीव्यू और पंजीकृत स्कूल सबडोमेन */}
       <div className="lg:col-span-5 space-y-6">
-        <div className="bg-white border border-slate-200 rounded-xl p-6">
-          <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+        <div className="pm-card p-6">
+          <h2 className="text-sm font-bold text-navy-950 flex items-center gap-2">
             <Building2 className="w-4 h-4 text-slate-700" />
             <span>पंजीकृत आइसोलेटेड स्कूल ({existingSchools.length})</span>
           </h2>
@@ -402,8 +402,8 @@ export function NewSchoolConfigPanel({
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-6">
-          <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+        <div className="pm-card p-6">
+          <h2 className="text-sm font-bold text-navy-950 flex items-center gap-2">
             <FileJson className="w-4 h-4 text-slate-700" />
             <span>लाइव स्कूल कॉन्फ़िगरेशन पेलोड (No-Code Config JSON)</span>
           </h2>
