@@ -1,0 +1,47 @@
+name: TEMP enable Total TLS (one-time)
+
+# One-time manual job: enables Cloudflare Total TLS on the nasven.com zone so
+# every *.school.nasven.com tenant subdomain gets its own edge certificate.
+# Also prints the current certificate packs for verification. This workflow
+# is deleted right after the verified run — do not reuse.
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: temp-total-tls
+  cancel-in-progress: false
+
+jobs:
+  enable:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Inspect zone + enable Total TLS
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          auth="Authorization: Bearer ${CLOUDFLARE_API_TOKEN}"
+          echo "== zones =="
+          curl -sS "https://api.cloudflare.com/client/v4/zones?name=nasven.com" -H "$auth" \
+            | python3 -c "import sys,json; d=json.load(sys.stdin); print('success:', d.get('success')); [print('zone:', z['id'], z['name'], z.get('status')) for z in d.get('result',[])]"
+          ZONE_ID=$(curl -sS "https://api.cloudflare.com/client/v4/zones?name=nasven.com" -H "$auth" \
+            | python3 -c "import sys,json; d=json.load(sys.stdin); print(d['result'][0]['id'] if d.get('result') else '')")
+          if [ -z "$ZONE_ID" ]; then echo "::error::zone nasven.com not found for this token"; exit 1; fi
+          echo "ZONE_ID=$ZONE_ID"
+          echo "== current certificate packs =="
+          curl -sS "https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/ssl/certificate_packs?status=all" -H "$auth" \
+            | python3 -c "import sys,json; d=json.load(sys.stdin); print('success:', d.get('success')); [print('pack:', p.get('type'), p.get('status'), p.get('hosts')) for p in d.get('result',[])]"
+          echo "== ACM total_tls current =="
+          curl -sS "https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/acm/total_tls" -H "$auth" || true
+          echo
+          echo "== enabling Total TLS =="
+          curl -sS -X PATCH "https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/acm/total_tls" -H "$auth" -H 'Content-Type: application/json' \
+            --data '{"enabled":true}' | tee /tmp/total-tls.json
+          echo
+          grep -q '"success":true' /tmp/total-tls.json && echo "Total TLS enabled" || echo "::warning::Total TLS enable response was not success (see above)"
+          echo "== ACM total_tls after =="
+          curl -sS "https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/acm/total_tls" -H "$auth" || true
+          echo
