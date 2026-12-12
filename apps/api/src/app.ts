@@ -163,6 +163,62 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
   app.onError((error, c) => handleError(c, error));
   app.notFound((c) => jsonError(c, 404, 'NOT_FOUND', 'अनुरोधित रास्ता नहीं मिला।'));
 
+  // TEMP DIAGNOSTIC (remove after signup-500 root cause found): reports which
+  // signup step throws in production, without leaking secrets.
+  app.post('/api/_diag/signup', async (c) => {
+    const steps: Array<{ step: string; ok?: boolean; error?: string }> = [];
+    const run = async (name: string, fn: () => Promise<unknown>) => {
+      try {
+        const value = await fn();
+        steps.push({ step: name, ok: true });
+        return value;
+      } catch (e) {
+        steps.push({
+          step: name,
+          ok: false,
+          error: e instanceof Error ? `${e.name}: ${e.message}` : String(e),
+        });
+        throw e;
+      }
+    };
+    try {
+      const body = (await run('readJson', () => readJson(c))) as Record<string, unknown>;
+      const input = (await run('parseSignup', async () =>
+        signupSchema.parse(body)
+      )) as ReturnType<typeof signupSchema.parse>;
+      const existing = await run('listSchools', () => repository.listSchools());
+      const created = await run('createTenant', () => createTenant(input));
+      await run('audit', () =>
+        repository.recordAudit({
+          schoolSubdomain: created.subdomain,
+          actor: `admin:${created.subdomain}`,
+          action: 'school.created',
+          entityType: 'school',
+          entityId: created.id,
+          details: { via: 'diag' },
+        })
+      );
+      await run('sessionToken', () =>
+        createSessionToken(
+          { sub: created.id, subdomain: created.subdomain, role: 'school_admin' },
+          env.SESSION_SECRET
+        )
+      );
+      return c.json({ steps, envChecks: {
+        hasDb: Boolean(env.DATABASE_URL),
+        secretLen: env.SESSION_SECRET?.length ?? 0,
+        hasPlatform: Boolean(env.PLATFORM_SETUP_TOKEN),
+        existingCount: existing.length,
+      } });
+    } catch {
+      return c.json({ steps, envChecks: {
+        hasDb: Boolean(env.DATABASE_URL),
+        secretLen: env.SESSION_SECRET?.length ?? 0,
+        hasPlatform: Boolean(env.PLATFORM_SETUP_TOKEN),
+      } }, 500);
+    }
+  });
+
   // Liveness probe: sasta aur DB-free, uptime monitors ke liye.
   app.get('/health', (c) => c.json({ ok: true, service: 'pragya-mitra-api' }));
 
