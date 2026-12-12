@@ -21,7 +21,7 @@ const preview = await db.execute(sql`
   order by s.subdomain
 `);
 console.log('Demo tenants to remove:');
-for (const row of preview) {
+for (const row of preview.rows) {
   console.log(`  ${row.subdomain}: ${row.leads} lead(s), ${row.audit_rows} audit row(s)`);
 }
 
@@ -33,7 +33,11 @@ const removed = await db.execute(sql`
   where subdomain in (${sql.join(DEMO_SUBDOMAINS.map((d) => sql`${d}`), sql`, `)})
   returning subdomain
 `);
-console.log(`Removed ${removed.length} demo school(s): ${removed.map((r) => r.subdomain).join(', ') || '(none)'}`);
+console.log(
+  `Removed ${removed.rows.length} demo school(s): ${removed.rows.map((r) => r.subdomain).join(', ') || '(none)'}`
+);
 
 const remaining = await db.execute(sql`select subdomain from schools order by subdomain`);
-console.log(`Remaining schools (${remaining.length}): ${remaining.map((r) => r.subdomain).join(', ') || '(none)'}`);
+console.log(
+  `Remaining schools (${remaining.rows.length}): ${remaining.rows.map((r) => r.subdomain).join(', ') || '(none)'}`
+);
