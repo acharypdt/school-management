@@ -186,7 +186,7 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
       const input = (await run('parseSignup', async () =>
         signupSchema.parse(body)
       )) as ReturnType<typeof signupSchema.parse>;
-      const existing = await run('listSchools', () => repository.listSchools());
+      const existing = (await run('listSchools', () => repository.listSchools())) as SchoolRecord[];
       const created = await run('createTenant', () => createTenant(input));
       await run('audit', () =>
         repository.recordAudit({
