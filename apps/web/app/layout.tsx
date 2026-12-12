@@ -26,6 +26,18 @@ const jetbrainsMono = JetBrains_Mono({
   variable: '--font-mono',
 });
 
+// API origin ko pehle se garam karo: browser TLS/handshake pehle hi kar lega,
+// isliye pehli data call par connection delay nahi hoga (instant feel).
+const apiOrigin = (() => {
+  const raw = process.env.NEXT_PUBLIC_API_URL?.trim() ?? '';
+  if (!raw) return null;
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return null;
+  }
+})();
+
 export const metadata: Metadata = {
   title: 'प्रज्ञा मित्र (Pragya Mitra) - स्कूल एडमिशन इन्क्वायरी सिस्टम',
   description:
@@ -50,6 +62,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       lang="hi"
       className={`${plusJakarta.variable} ${notoDevanagari.variable} ${jetbrainsMono.variable} ${fraunces.variable}`}
     >
+      <head>
+        {apiOrigin && (
+          <>
+            <link rel="preconnect" href={apiOrigin} />
+            <link rel="dns-prefetch" href={apiOrigin} />
+          </>
+        )}
+      </head>
       <body
         suppressHydrationWarning
         className="bg-navy-50 text-navy-950 antialiased selection:bg-brand-600 selection:text-white"
