@@ -131,15 +131,15 @@ async function main() {
     return 'validation works';
   });
 
-  await check('POST /api/auth/login rejects unknown school without locking anyone', async () => {
+  await check('POST /api/auth/login rejects unknown email without locking anyone', async () => {
     const { response, body } = await json('/api/auth/login', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ subdomain: 'smoke-test-does-not-exist', pin: '000000' }),
+      body: JSON.stringify({ email: 'smoke-test-does-not-exist@example.com', password: 'WrongPass123' }),
     });
     assert(response.status === 401, `expected 401, got ${response.status}`);
     assert(body?.error?.code === 'INVALID_CREDENTIALS', `error code: ${body?.error?.code}`);
-    return 'auth rejects unknown tenant';
+    return 'auth rejects unknown account';
   });
 
   await check('GET /api/admin/leads without session returns 401', async () => {
@@ -159,14 +159,25 @@ async function main() {
     return 'self-service signup route live';
   });
 
-  await check('POST /api/auth/change-pin requires a session', async () => {
-    const { response } = await json('/api/auth/change-pin', {
+  await check('POST /api/auth/change-password requires a session', async () => {
+    const { response } = await json('/api/auth/change-password', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ currentPin: '000000', newPin: '135791' }),
+      body: JSON.stringify({ currentPassword: 'WrongPass123', newPassword: 'NewPass12345' }),
     });
     assert(response.status === 401, `expected 401, got ${response.status}`);
-    return 'PIN change guarded';
+    return 'password change guarded';
+  });
+
+  await check('POST /api/auth/forgot-password returns generic success for unknown email', async () => {
+    const { response, body } = await json('/api/auth/forgot-password', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'smoke-test-does-not-exist@example.com' }),
+    });
+    assert(response.status === 200, `expected 200, got ${response.status}`);
+    assert(body?.ok === true, 'ok flag missing');
+    return 'forgot-password enumeration-safe';
   });
 
   await check('GET /api/admin/audit requires a session', async () => {
