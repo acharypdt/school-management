@@ -84,7 +84,7 @@ export function AuditTrailPanel({ school, isAuthenticated, lang }: AuditTrailPan
 
   if (!isAuthenticated) {
     return (
-      <div className="max-w-xl mx-auto my-6 bg-white border border-slate-200 rounded-xl p-6 sm:p-8">
+      <div className="max-w-xl mx-auto my-6 pm-card p-6 sm:p-8">
         <div className="flex items-center gap-2 text-amber-800 text-xs font-semibold mb-2">
           <Lock className="w-4 h-4" />
           <span>गतिविधि लॉग · {school.subdomain}</span>
@@ -99,7 +99,7 @@ export function AuditTrailPanel({ school, isAuthenticated, lang }: AuditTrailPan
   }
 
   return (
-    <section className="max-w-4xl mx-auto my-6 bg-white border border-slate-200 rounded-xl p-6">
+    <section className="max-w-4xl mx-auto my-6 pm-card p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2 text-xs font-semibold text-amber-800">

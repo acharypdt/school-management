@@ -173,7 +173,7 @@ export function AdminDashboard({
 
   if (!isAuthenticatedForThisSchool) {
     return (
-      <div className="max-w-xl mx-auto my-6 bg-white border border-slate-200 rounded-xl p-6 sm:p-8">
+      <div className="max-w-xl mx-auto my-6 pm-card p-6 sm:p-8">
         <div className="flex items-center gap-2.5 text-amber-800 text-xs font-semibold mb-2">
           <Lock className="w-4 h-4" />
           <span>
@@ -227,7 +227,7 @@ export function AdminDashboard({
             <button
               type="submit"
               disabled={loginLoading}
-              className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="pm-btn-primary px-5 py-2.5 text-xs whitespace-nowrap cursor-pointer"
             >
               <KeyRound className="w-3.5 h-3.5" />
               <span>{loginLoading ? 'लॉगिन हो रहा है...' : t.adminLoginBtn}</span>
@@ -245,7 +245,7 @@ export function AdminDashboard({
   return (
     <div className="space-y-6">
       {/* टेनेंट आइसोलेशन और स्कूल हेडर बार */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="pm-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 text-xs text-emerald-800 font-medium">
             <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0" />
@@ -264,7 +264,7 @@ export function AdminDashboard({
             type="button"
             onClick={() => void handleExportCsv()}
             disabled={csvLoading}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="pm-btn-primary px-4 py-2 text-xs whitespace-nowrap cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
             <span>{csvLoading ? 'एक्सपोर्ट हो रहा है...' : t.exportCsvBtn}</span>
@@ -272,7 +272,7 @@ export function AdminDashboard({
           <button
             type="button"
             onClick={onLogoutAdmin}
-            className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="pm-btn-ghost px-3.5 py-2 whitespace-nowrap cursor-pointer"
           >
             {t.adminLogoutBtn}
           </button>
@@ -299,8 +299,8 @@ export function AdminDashboard({
 
       {/* डैशबोर्ड काउंट्स: आज, इस सप्ताह, कुल, प्रवेश पूर्ण */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-slate-200 rounded-xl p-5">
-          <div className="text-xs font-medium text-slate-500">{t.kpiToday}</div>
+        <div className="pm-card pm-kpi-accent p-5">
+          <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">{t.kpiToday}</div>
           <div
             className="text-3xl font-bold font-mono tabular-nums text-slate-900 mt-2"
             data-testid="count-today"
@@ -312,8 +312,8 @@ export function AdminDashboard({
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-5">
-          <div className="text-xs font-medium text-slate-500">{t.kpiThisWeek}</div>
+        <div className="pm-card pm-kpi-accent p-5">
+          <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">{t.kpiThisWeek}</div>
           <div
             className="text-3xl font-bold font-mono tabular-nums text-slate-900 mt-2"
             data-testid="count-this-week"
@@ -325,8 +325,8 @@ export function AdminDashboard({
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-5">
-          <div className="text-xs font-medium text-slate-500">{t.kpiTotal}</div>
+        <div className="pm-card pm-kpi-accent p-5">
+          <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">{t.kpiTotal}</div>
           <div
             className="text-3xl font-bold font-mono tabular-nums text-slate-900 mt-2"
             data-testid="count-total"
@@ -338,8 +338,8 @@ export function AdminDashboard({
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-5">
-          <div className="text-xs font-medium text-slate-500">{t.kpiAdmitted}</div>
+        <div className="pm-card pm-kpi-accent p-5">
+          <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">{t.kpiAdmitted}</div>
           <div
             className="text-3xl font-bold font-mono tabular-nums text-emerald-700 mt-2"
             data-testid="count-admitted"
@@ -375,7 +375,7 @@ export function AdminDashboard({
                   }
                   className={`p-3 rounded-lg border text-left transition-colors cursor-pointer ${
                     isSelected
-                      ? 'bg-slate-900 text-white border-slate-900'
+                      ? 'bg-navy-900 text-white border-navy-900 shadow-sm'
                       : 'bg-slate-50/70 hover:bg-slate-100 text-slate-900 border-slate-200'
                   }`}
                 >
@@ -418,7 +418,7 @@ export function AdminDashboard({
                   }
                   className={`px-3 py-2.5 rounded-lg border text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                     isSelected
-                      ? 'bg-slate-900 text-white border-slate-900'
+                      ? 'bg-navy-900 text-white border-navy-900 shadow-sm'
                       : 'bg-slate-50/70 hover:bg-slate-100 text-slate-800 border-slate-200'
                   }`}
                 >
@@ -434,7 +434,7 @@ export function AdminDashboard({
       </div>
 
       {/* एडमिन फ़िल्टर बार: नाम या फोन से सर्च; क्लास, स्टेटस, डेट के अनुसार फ़िल्टर */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+      <div className="pm-card p-5 space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
           <div className="md:col-span-4 relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -527,7 +527,7 @@ export function AdminDashboard({
       </div>
 
       {/* लीड्स की मुख्य तालिका (Leads Pipeline Table) */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+      <div className="pm-card overflow-hidden">
         <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
           <div className="text-sm font-bold text-slate-900">
             सभी एडमिशन लीड्स ({filteredLeads.length} / {isolatedLeads.length})

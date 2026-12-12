@@ -1,11 +1,17 @@
 import type { Metadata } from 'next';
-import { Plus_Jakarta_Sans, Noto_Sans_Devanagari, JetBrains_Mono } from 'next/font/google';
+import { Plus_Jakarta_Sans, Noto_Sans_Devanagari, JetBrains_Mono, Fraunces } from 'next/font/google';
 import './globals.css';
 
 const plusJakarta = Plus_Jakarta_Sans({
   subsets: ['latin'],
   weight: ['400', '500', '600', '700'],
   variable: '--font-jakarta',
+});
+
+const fraunces = Fraunces({
+  subsets: ['latin'],
+  weight: ['600', '700'],
+  variable: '--font-fraunces',
 });
 
 const notoDevanagari = Noto_Sans_Devanagari({
@@ -42,11 +48,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html
       lang="hi"
-      className={`${plusJakarta.variable} ${notoDevanagari.variable} ${jetbrainsMono.variable}`}
+      className={`${plusJakarta.variable} ${notoDevanagari.variable} ${jetbrainsMono.variable} ${fraunces.variable}`}
     >
       <body
         suppressHydrationWarning
-        className="bg-slate-50 text-slate-900 antialiased selection:bg-amber-600 selection:text-white"
+        className="bg-navy-50 text-navy-950 antialiased selection:bg-brand-600 selection:text-white"
         style={{
           fontFamily: 'var(--font-devanagari), var(--font-jakarta), sans-serif',
         }}

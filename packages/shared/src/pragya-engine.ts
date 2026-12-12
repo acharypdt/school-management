@@ -463,7 +463,10 @@ export function registerSchoolByConfig(
     cityHi: (configInput.cityHi || 'भारत').trim(),
     cityEn: (configInput.cityEn || 'India').trim(),
     whatsappNumber: sanitizePhone(configInput.whatsappNumber),
-    adminPin: (configInput.adminPin || '1234').trim(),
+    // Never fall back to a default PIN: the API always hashes the PIN the
+    // school chose during signup/onboarding. An empty marker here only keeps
+    // the domain shape valid until the real hash is created by the caller.
+    adminPin: (configInput.adminPin || '').trim(),
     adminEmail: (configInput.adminEmail || `principal@${subdomain}.edu.in`).trim(),
     classes: cleanedClasses,
     visibleFields: {

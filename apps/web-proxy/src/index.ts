@@ -1,5 +1,5 @@
 /**
- * Tenant subdomain proxy: `vidyamandir.school.nasven.com` jaisi har school ko
+ * Tenant subdomain proxy: `yourschool.school.nasven.com` jaisi har school ko
  * apna address deta hai.
  *
  * Cloudflare Pages wildcard custom domains support nahi karta, isliye ye chhota

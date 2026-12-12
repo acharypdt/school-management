@@ -258,7 +258,7 @@ export class DrizzleRepository implements Repository {
           whatsappNotified: lead.whatsappNotified,
           whatsappMessageText: lead.whatsappMessageText,
           whatsappUrl: lead.whatsappUrl,
-        consentAt: lead.consentAt ? new Date(lead.consentAt) : null,
+          consentAt: lead.consentAt ? new Date(lead.consentAt) : null,
           createdAt: new Date(lead.createdAt),
           updatedAt: new Date(lead.updatedAt),
         })

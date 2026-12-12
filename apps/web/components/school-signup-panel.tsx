@@ -99,7 +99,7 @@ export function SchoolSignupPanel({
 
   if (created) {
     return (
-      <div className="max-w-xl mx-auto my-6 bg-white border border-emerald-200 rounded-xl p-6 sm:p-8">
+      <div className="max-w-xl mx-auto my-6 pm-card border-emerald-200 p-6 sm:p-8">
         <div className="flex items-center gap-2 text-emerald-700 text-xs font-semibold mb-2">
           <ShieldCheck className="w-4 h-4" />
           <span>स्कूल सेटअप पूरा हुआ</span>
@@ -141,7 +141,7 @@ export function SchoolSignupPanel({
   return (
     <form
       onSubmit={handleSubmit}
-      className="max-w-3xl mx-auto my-6 bg-white border border-slate-200 rounded-xl p-6 sm:p-8"
+      className="max-w-3xl mx-auto my-6 pm-card p-6 sm:p-8"
     >
       <div className="flex items-center gap-2 text-amber-800 text-xs font-semibold mb-2">
         <Building2 className="w-4 h-4" />
@@ -164,7 +164,7 @@ export function SchoolSignupPanel({
             required
             value={subdomain}
             onChange={(event) => setSubdomain(event.target.value)}
-            placeholder="vidyamandir"
+            placeholder="मेरे-स्कूल-का-नाम-english-me"
             className="w-full px-3.5 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg"
           />
           <p className="mt-1 text-[11px] text-slate-500">
@@ -183,7 +183,7 @@ export function SchoolSignupPanel({
             required
             value={displayNameHi}
             onChange={(event) => setDisplayNameHi(event.target.value)}
-            placeholder="विद्या मंदिर सीनियर सेकेंडरी स्कूल"
+            placeholder="आपके स्कूल का पूरा नाम"
             className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg"
           />
         </div>
@@ -197,7 +197,7 @@ export function SchoolSignupPanel({
             type="text"
             value={cityHi}
             onChange={(event) => setCityHi(event.target.value)}
-            placeholder="जयपुर, राजस्थान"
+            placeholder="शहर, राज्य (उदा. लखनऊ, उत्तर प्रदेश)"
             className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg"
           />
         </div>
@@ -212,7 +212,7 @@ export function SchoolSignupPanel({
             required
             value={whatsappNumber}
             onChange={(event) => setWhatsappNumber(event.target.value)}
-            placeholder="919829011223"
+            placeholder="91XXXXXXXXXX (देश कोड सहित)"
             className="w-full px-3.5 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg"
           />
           <p className="mt-1 text-[11px] text-slate-500">देश कोड के साथ 10-12 अंक</p>
