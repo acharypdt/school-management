@@ -156,7 +156,7 @@ export function SchoolSignupPanel({
       <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
           <label htmlFor="signup-subdomain" className="block text-xs font-semibold text-slate-800 mb-1">
-            स्कूल सबडोमेन
+            स्कूल हैंडल (@username)
           </label>
           <input
             id="signup-subdomain"
