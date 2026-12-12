@@ -36,6 +36,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Remove demo tenants (vidyamandir, sunrise, takshashila)
+        working-directory: apps/api
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-        run: pnpm exec tsx --env-file-if-exists=.env apps/api/scripts/cleanup-demo.ts
+        run: pnpm exec tsx scripts/cleanup-demo.ts
