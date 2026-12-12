@@ -106,6 +106,8 @@ export function createWhatsAppClient(env: WhatsAppEnv): WhatsAppClient | null {
               'content-type': 'application/json',
             },
             body: JSON.stringify(body),
+            // Never let a slow Meta response stall the inquiry request.
+            signal: AbortSignal.timeout(5000),
           }
         );
 

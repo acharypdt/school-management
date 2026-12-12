@@ -36,3 +36,15 @@ export function validateEnv(env: Env): string[] {
   }
   return problems;
 }
+
+/**
+ * Production me invalid config par fail-fast: Worker boot hi ruk jayega taaki
+ * misconfigured deploy silently "database down" jaisi degraded state na de.
+ * Dev/tests me `createApp` isse nahi bulata, sirf warn karta hai.
+ */
+export function assertEnv(env: Env): void {
+  const problems = validateEnv(env);
+  if (problems.length > 0) {
+    throw new Error(`Invalid API environment: ${problems.join('; ')}`);
+  }
+}
