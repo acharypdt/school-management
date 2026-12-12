@@ -11,7 +11,7 @@ import type {
 } from '@pragya/shared';
 import { normalizeSubdomain } from '@pragya/shared';
 import type { Database } from './client';
-import { auditLogs, leads, schools, type LeadRow, type SchoolRow } from './schema';
+import { auditLogs, leads, passwordResets, schools, type LeadRow, type SchoolRow } from './schema';
 
 export interface SchoolRecord {
   id: string;
@@ -21,7 +21,8 @@ export interface SchoolRecord {
   cityHi: string;
   cityEn: string;
   whatsappNumber: string;
-  adminPinHash: string;
+  adminPinHash: string | null;
+  adminPasswordHash: string | null;
   adminEmail: string;
   classes: string[];
   visibleFields: FormFieldsConfig;
@@ -48,7 +49,8 @@ export interface CreateSchoolRecordInput {
   cityHi: string;
   cityEn: string;
   whatsappNumber: string;
-  adminPinHash: string;
+  adminPinHash?: string | null;
+  adminPasswordHash?: string | null;
   adminEmail: string;
   classes: string[];
   visibleFields: FormFieldsConfig;
@@ -115,8 +117,24 @@ export interface Repository {
   ): Promise<{ attempts: number; lockedUntil: string | null }>;
   /** Successful login par counter aur lock clear karo. */
   resetLoginFailures(subdomain: string): Promise<void>;
-  /** School ka admin PIN hash badlo (self-service PIN change). */
+  /** School ka admin PIN hash badlo (legacy; kept for migration window). */
   updateAdminPin(subdomain: string, adminPinHash: string): Promise<boolean>;
+  /** Email se school dhundo (login/forgot). Email case-insensitive compare hota hai. */
+  getSchoolByEmail(email: string): Promise<SchoolRecord | null>;
+  /** Admin password hash set karo (signup, change-password, reset). */
+  updateAdminPassword(subdomain: string, adminPasswordHash: string): Promise<boolean>;
+  /** Forgot-password token banao (purane unused tokens invalidate karke). */
+  createPasswordReset(
+    subdomain: string,
+    tokenHash: string,
+    expiresAt: Date
+  ): Promise<void>;
+  /** Token hash se school subdomain lao (expiry/used check caller karta hai). */
+  findPasswordReset(tokenHash: string): Promise<{ subdomain: string; expiresAt: string; usedAt: string | null } | null>;
+  /** Token ko single-use mark karo. */
+  consumePasswordReset(tokenHash: string): Promise<boolean>;
+  /** School ke saare pending reset tokens invalidate karo (password change par). */
+  invalidatePasswordResets(subdomain: string): Promise<void>;
   /** DB connectivity check (health endpoint ke liye). */
   ping(): Promise<boolean>;
   /** Audit trail me ek entry likho. */
@@ -148,7 +166,8 @@ export function toSchoolConfig(record: SchoolRecord): SchoolConfig {
     cityEn: record.cityEn,
     whatsappNumber: record.whatsappNumber,
     // The domain model never exposes this value; it only needs a non-empty marker.
-    adminPin: record.adminPinHash,
+    // (Legacy PIN field kept for shape compatibility; real auth uses password.)
+    adminPin: record.adminPinHash ?? '',
     adminEmail: record.adminEmail,
     classes: record.classes,
     visibleFields: record.visibleFields,
@@ -166,7 +185,8 @@ function toSchoolRecord(row: SchoolRow): SchoolRecord {
     cityHi: row.cityHi,
     cityEn: row.cityEn,
     whatsappNumber: row.whatsappNumber,
-    adminPinHash: row.adminPinHash,
+    adminPinHash: row.adminPinHash ?? null,
+    adminPasswordHash: row.adminPasswordHash ?? null,
     adminEmail: row.adminEmail,
     classes: row.classes,
     visibleFields: row.visibleFields,
@@ -226,8 +246,9 @@ export class DrizzleRepository implements Repository {
         cityHi: input.cityHi,
         cityEn: input.cityEn,
         whatsappNumber: input.whatsappNumber,
-        adminPinHash: input.adminPinHash,
-        adminEmail: input.adminEmail,
+        adminPinHash: input.adminPinHash ?? null,
+        adminPasswordHash: input.adminPasswordHash ?? null,
+        adminEmail: input.adminEmail.trim().toLowerCase(),
         classes: input.classes,
         visibleFields: input.visibleFields,
         features: input.features,
@@ -569,6 +590,82 @@ export class DrizzleRepository implements Repository {
       .where(eq(schools.subdomain, normalizeSubdomain(subdomain)))
       .returning({ id: schools.id });
     return rows.length > 0;
+  }
+
+  async getSchoolByEmail(email: string): Promise<SchoolRecord | null> {
+    const normalized = email.trim().toLowerCase();
+    const rows = await this.db
+      .select()
+      .from(schools)
+      .where(sql`lower(${schools.adminEmail}) = ${normalized}`)
+      .limit(1);
+    return rows[0] ? toSchoolRecord(rows[0]) : null;
+  }
+
+  async updateAdminPassword(subdomain: string, adminPasswordHash: string): Promise<boolean> {
+    const rows = await this.db
+      .update(schools)
+      .set({ adminPasswordHash, updatedAt: new Date() })
+      .where(eq(schools.subdomain, normalizeSubdomain(subdomain)))
+      .returning({ id: schools.id });
+    return rows.length > 0;
+  }
+
+  async createPasswordReset(subdomain: string, tokenHash: string, expiresAt: Date): Promise<void> {
+    const target = normalizeSubdomain(subdomain);
+    // Purane pending tokens invalidate karo taaki sirf latest link chale.
+    await this.db
+      .update(passwordResets)
+      .set({ usedAt: new Date() })
+      .where(
+        and(
+          eq(passwordResets.schoolSubdomain, target),
+          sql`${passwordResets.usedAt} is null`
+        )
+      );
+    await this.db.insert(passwordResets).values({
+      schoolSubdomain: target,
+      tokenHash,
+      expiresAt,
+    });
+  }
+
+  async findPasswordReset(
+    tokenHash: string
+  ): Promise<{ subdomain: string; expiresAt: string; usedAt: string | null } | null> {
+    const rows = await this.db
+      .select()
+      .from(passwordResets)
+      .where(eq(passwordResets.tokenHash, tokenHash))
+      .limit(1);
+    const row = rows[0];
+    if (!row) return null;
+    return {
+      subdomain: row.schoolSubdomain,
+      expiresAt: row.expiresAt.toISOString(),
+      usedAt: row.usedAt ? row.usedAt.toISOString() : null,
+    };
+  }
+
+  async consumePasswordReset(tokenHash: string): Promise<boolean> {
+    const rows = await this.db
+      .update(passwordResets)
+      .set({ usedAt: new Date() })
+      .where(and(eq(passwordResets.tokenHash, tokenHash), sql`${passwordResets.usedAt} is null`))
+      .returning({ id: passwordResets.id });
+    return rows.length > 0;
+  }
+
+  async invalidatePasswordResets(subdomain: string): Promise<void> {
+    await this.db
+      .update(passwordResets)
+      .set({ usedAt: new Date() })
+      .where(
+        and(
+          eq(passwordResets.schoolSubdomain, normalizeSubdomain(subdomain)),
+          sql`${passwordResets.usedAt} is null`
+        )
+      );
   }
 }
 

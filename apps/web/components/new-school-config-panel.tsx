@@ -24,7 +24,8 @@ export function NewSchoolConfigPanel({
   const [displayNameEn, setDisplayNameEn] = useState('');
   const [cityHi, setCityHi] = useState('');
   const [whatsappNumber, setWhatsappNumber] = useState('');
-  const [adminPin, setAdminPin] = useState('');
+  const [adminEmail, setAdminEmail] = useState('');
+  const [adminPassword, setAdminPassword] = useState('');
   const [classesText, setClassesText] = useState(
     'नर्सरी (Nursery), कक्षा 1 (Class 1), कक्षा 6 (Class 6), कक्षा 9 (Class 9)'
   );
@@ -55,8 +56,8 @@ export function NewSchoolConfigPanel({
           cityHi,
           cityEn: cityHi,
           whatsappNumber,
-          adminPin,
-          adminEmail: '',
+          adminEmail: adminEmail.trim().toLowerCase(),
+          adminPassword,
           classes: classesList,
           visibleFields: {
             parentName: showParentName,
@@ -75,7 +76,7 @@ export function NewSchoolConfigPanel({
       setSubdomain('');
       setDisplayNameHi('');
       setDisplayNameEn('');
-      setAdminPin('');
+      setAdminPassword('');
       setPlatformToken('');
     } catch (err: unknown) {
       if (err instanceof Error) {
@@ -264,24 +265,47 @@ export function NewSchoolConfigPanel({
 
             <div>
               <label
-                htmlFor="config-pin"
+                htmlFor="config-email"
                 className="block text-xs font-semibold text-slate-800 mb-1"
               >
-                प्रिंसिपल / एडमिन लॉगिन पिन (Admin PIN)
+                एडमिन ईमेल (Login ID) *
               </label>
               <input
-                id="config-pin"
-                type="password"
+                id="config-email"
+                type="email"
                 required
-                minLength={6}
-                maxLength={64}
-                value={adminPin}
-                onChange={(e) => setAdminPin(e.target.value)}
-                placeholder="कम से कम 6 अक्षर"
-                className="w-full px-3.5 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg"
+                autoComplete="email"
+                value={adminEmail}
+                onChange={(e) => setAdminEmail(e.target.value)}
+                placeholder="principal@school.edu.in"
+                className="pm-input"
               />
               <p className="mt-1 text-[11px] text-slate-500">
-                कम से कम 6 अंकों का पिन रखें। 5 गलत प्रयासों पर खाता 15 मिनट के लिए लॉक हो जाता है।
+                यही ईमेल login के लिए use होगा।
+              </p>
+            </div>
+
+            <div>
+              <label
+                htmlFor="config-password"
+                className="block text-xs font-semibold text-slate-800 mb-1"
+              >
+                प्रिंसिपल / एडमिन पासवर्ड *
+              </label>
+              <input
+                id="config-password"
+                type="password"
+                required
+                minLength={8}
+                maxLength={128}
+                autoComplete="new-password"
+                value={adminPassword}
+                onChange={(e) => setAdminPassword(e.target.value)}
+                placeholder="कम से कम 8 अक्षर (अक्षर + अंक)"
+                className="pm-input font-mono"
+              />
+              <p className="mt-1 text-[11px] text-slate-500">
+                एक अक्षर (A-Z) और एक अंक (0-9) ज़रूरी है। 5 गलत प्रयासों पर खाता 15 मिनट के लिए लॉक हो जाता है।
               </p>
             </div>
           </div>

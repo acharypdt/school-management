@@ -23,6 +23,12 @@ export class FakeRepository implements Repository {
   schools: SchoolRecord[] = [];
   leads: AdmissionLead[] = [];
   audit: AuditEntry[] = [];
+  passwordResets: Array<{
+    subdomain: string;
+    tokenHash: string;
+    expiresAt: string;
+    usedAt: string | null;
+  }> = [];
 
   async listSchools(): Promise<SchoolRecord[]> {
     return [...this.schools].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
@@ -38,6 +44,9 @@ export class FakeRepository implements Repository {
       id: crypto.randomUUID(),
       ...input,
       subdomain: normalizeSubdomain(input.subdomain),
+      adminPinHash: input.adminPinHash ?? null,
+      adminPasswordHash: input.adminPasswordHash ?? null,
+      adminEmail: input.adminEmail.trim().toLowerCase(),
       failedLoginAttempts: 0,
       lockedUntil: null,
     };
@@ -231,12 +240,60 @@ export class FakeRepository implements Repository {
     this.schools[index] = { ...this.schools[index], adminPinHash };
     return true;
   }
+
+  async getSchoolByEmail(email: string): Promise<SchoolRecord | null> {
+    const normalized = email.trim().toLowerCase();
+    return this.schools.find((s) => s.adminEmail.toLowerCase() === normalized) ?? null;
+  }
+
+  async updateAdminPassword(subdomain: string, adminPasswordHash: string): Promise<boolean> {
+    const target = normalizeSubdomain(subdomain);
+    const index = this.schools.findIndex((school) => school.subdomain === target);
+    if (index === -1) return false;
+    this.schools[index] = { ...this.schools[index], adminPasswordHash };
+    return true;
+  }
+
+  async createPasswordReset(subdomain: string, tokenHash: string, expiresAt: Date): Promise<void> {
+    const target = normalizeSubdomain(subdomain);
+    for (const row of this.passwordResets) {
+      if (row.subdomain === target && row.usedAt === null) row.usedAt = new Date().toISOString();
+    }
+    this.passwordResets.push({
+      subdomain: target,
+      tokenHash,
+      expiresAt: expiresAt.toISOString(),
+      usedAt: null,
+    });
+  }
+
+  async findPasswordReset(
+    tokenHash: string
+  ): Promise<{ subdomain: string; expiresAt: string; usedAt: string | null } | null> {
+    const row = this.passwordResets.find((r) => r.tokenHash === tokenHash);
+    return row ? { subdomain: row.subdomain, expiresAt: row.expiresAt, usedAt: row.usedAt } : null;
+  }
+
+  async consumePasswordReset(tokenHash: string): Promise<boolean> {
+    const row = this.passwordResets.find((r) => r.tokenHash === tokenHash && r.usedAt === null);
+    if (!row) return false;
+    row.usedAt = new Date().toISOString();
+    return true;
+  }
+
+  async invalidatePasswordResets(subdomain: string): Promise<void> {
+    const target = normalizeSubdomain(subdomain);
+    for (const row of this.passwordResets) {
+      if (row.subdomain === target && row.usedAt === null) row.usedAt = new Date().toISOString();
+    }
+  }
 }
 
 export function makeSchoolRecord(
   config: SchoolConfig,
   id: string,
-  adminPinHash: string
+  adminPasswordHash: string | null,
+  adminPinHash: string | null = null
 ): SchoolRecord {
   return {
     id,
@@ -247,6 +304,7 @@ export function makeSchoolRecord(
     cityEn: config.cityEn,
     whatsappNumber: config.whatsappNumber,
     adminPinHash,
+    adminPasswordHash,
     adminEmail: config.adminEmail,
     classes: config.classes,
     visibleFields: config.visibleFields as FormFieldsConfig,

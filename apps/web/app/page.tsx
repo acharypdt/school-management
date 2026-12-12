@@ -16,6 +16,8 @@ import {
 import {
   ApiError,
   changeAdminPin,
+  forgotPassword as apiForgotPassword,
+  resetPassword as apiResetPassword,
   currentSession,
   invalidateSchoolsCache,
   createInquiry,
@@ -66,6 +68,7 @@ export default function PragyaMitraApp() {
   const [lang, setLang] = useState<LanguageMode>('hi');
   const [loading, setLoading] = useState(true);
   const [globalError, setGlobalError] = useState<string | null>(null);
+  const [resetToken, setResetToken] = useState<string>('');
 
   const refreshLeads = useCallback(async () => {
     try {
@@ -125,6 +128,13 @@ export default function PragyaMitraApp() {
         setSchools(loadedSchools);
 
         const params = new URLSearchParams(window.location.search);
+        const resetTokenParam = params.get('reset_token') ?? '';
+        if (resetTokenParam) {
+          setResetToken(resetTokenParam);
+          // Email link se seedha password-set screen par le jao (Settings ka
+          // password section reset-mode me khulega).
+          setActiveTab('school_settings');
+        }
         const pathSchool = schoolFromPath(window.location.pathname);
         const querySchool = normalizeSubdomain(params.get('school') || '');
         const savedSubdomain = localStorage.getItem(STORAGE_KEYS.ACTIVE_SUBDOMAIN) || '';
@@ -195,9 +205,9 @@ export default function PragyaMitraApp() {
     return createInquiry({ ...input, schoolSubdomain: activeSchool.subdomain });
   };
 
-  const handleLoginAdmin = async (subdomain: string, pin: string): Promise<boolean> => {
+  const handleLoginAdmin = async (email: string, password: string): Promise<boolean> => {
     try {
-      const authenticated = await login(subdomain, pin);
+      const authenticated = await login(email, password);
       setSessionSchool(authenticated);
       setActiveSubdomain(authenticated.subdomain);
       localStorage.setItem(STORAGE_KEYS.ACTIVE_SUBDOMAIN, authenticated.subdomain);
@@ -261,8 +271,18 @@ export default function PragyaMitraApp() {
     return created;
   };
 
-  const handleChangeAdminPin = async (currentPin: string, newPin: string): Promise<void> => {
-    await changeAdminPin(currentPin, newPin);
+  const handleChangeAdminPin = async (currentPassword: string, newPassword: string): Promise<void> => {
+    await changeAdminPin(currentPassword, newPassword);
+  };
+
+  const handleForgotPassword = async (email: string): Promise<void> => {
+    await apiForgotPassword(email);
+  };
+
+  const handleResetPassword = async (newPassword: string): Promise<void> => {
+    if (!resetToken) throw new Error('Reset link नहीं मिला।');
+    await apiResetPassword(resetToken, newPassword);
+    setResetToken('');
   };
 
   if (loading) {
@@ -440,6 +460,8 @@ export default function PragyaMitraApp() {
             lang={lang}
             onLoginAdmin={handleLoginAdmin}
             onLogoutAdmin={handleLogoutAdmin}
+            resetToken={resetToken}
+            onResetPassword={handleResetPassword}
             onUpdateLead={handleUpdateLead}
             onExportCsv={async (query: LeadQueryInput) => exportLeadsCsv(query, lang)}
             hasMoreLeads={leadsHasMore}
@@ -456,6 +478,8 @@ export default function PragyaMitraApp() {
             lang={lang}
             onLoginAdmin={handleLoginAdmin}
             onSaveSchoolSettings={handleSaveSchoolSettings}
+            resetToken={resetToken}
+            onResetPassword={handleResetPassword}
             onChangePin={handleChangeAdminPin}
           />
         )}

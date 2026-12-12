@@ -6,12 +6,14 @@ import {
   createSessionToken,
   exportLeadsToCsv,
   filterSchoolLeads,
-  hashPin,
+  generateResetToken,
+  hashPassword,
+  hashResetToken,
   normalizeSubdomain,
   registerSchoolByConfig,
   toPublicSchool,
   toDateKey,
-  verifyPin,
+  verifyPassword,
   type AdmissionLead,
   type CreateLeadInput,
   type NewSchoolConfigInput,
@@ -19,12 +21,14 @@ import {
   type SchoolConfig,
 } from '@pragya/shared';
 import {
-  changePinSchema,
+  changePasswordSchema,
   createLeadSchema,
+  forgotPasswordSchema,
   leadQuerySchema,
   loginSchema,
   referenceLookupSchema,
   registerSchoolSchema,
+  resetPasswordSchema,
   signupSchema,
   updateLeadSchema,
   updateSchoolSchema,
@@ -44,6 +48,12 @@ import { AppError, handleError, jsonError } from './lib/errors';
 import { createRateLimiter, clientKey } from './lib/rate-limit';
 import { corsMiddleware, originGuard } from './lib/cors';
 import { createWhatsAppClient, type WhatsAppClient } from './lib/whatsapp';
+import {
+  buildResetUrl,
+  createConsoleEmailClient,
+  createEmailClient,
+  type EmailClient,
+} from './lib/email';
 import type { RateLimitBinding } from './lib/rate-limit';
 import {
   deleteSessionCookie,
@@ -54,14 +64,18 @@ import {
 
 const MAX_REFERENCE_ATTEMPTS = 6;
 
-// Valid-format PBKDF2 hash that never matches any PIN. Used only to burn the
-// same CPU time on unknown-subdomain logins (timing side-channel defense).
-const DUMMY_PIN_HASH =
-  'pbkdf2_sha256$150000$AAECAwQFBgcICQoLDA0ODw$AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8';
+// Valid-format PBKDF2 hash that never matches any password. Used only to burn
+// the same CPU time on unknown-email logins (timing side-channel defense).
+const DUMMY_PASSWORD_HASH =
+  'pbkdf2_sha256$100000$AAECAwQFBgcICQoLDA0ODw$AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8';
+
+const PASSWORD_RESET_TTL_MS = 60 * 60 * 1000;
 
 export interface AppOptions {
   /** Tests ya custom transport ke liye override; null = WhatsApp band. */
   whatsapp?: WhatsAppClient | null;
+  /** Tests ke liye override; undefined = env se banao (Zoho ya console stub). */
+  email?: EmailClient;
 }
 
 export function createApp(env: Env, injectedRepository?: Repository, options?: AppOptions) {
@@ -84,6 +98,10 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
   const loginLockMs = numericEnv(env.LOGIN_LOCK_MINUTES, 15) * 60_000;
 
   const whatsapp = options?.whatsapp === undefined ? createWhatsAppClient(env) : options.whatsapp;
+
+  // Zoho configured ho to asli mail, warna console stub (dev/tests).
+  const emailClient: EmailClient =
+    options?.email ?? createEmailClient(env) ?? createConsoleEmailClient();
 
   async function auditLogExport(subdomain: string): Promise<void> {
     await audit(subdomain, 'school.data_exported', 'school', subdomain, { format: 'json' });
@@ -239,6 +257,10 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
     if (existing.some((record) => record.subdomain === normalizeSubdomain(input.subdomain))) {
       throw new AppError(409, 'DUPLICATE_SUBDOMAIN', `सबडोमेन '${input.subdomain}' पहले से पंजीकृत है।`);
     }
+    const normalizedEmail = input.adminEmail.trim().toLowerCase();
+    if (existing.some((record) => record.adminEmail.trim().toLowerCase() === normalizedEmail)) {
+      throw new AppError(409, 'DUPLICATE_EMAIL', 'यह ईमेल पहले से किसी स्कूल के नाम पर पंजीकृत है।');
+    }
 
     const configInput: NewSchoolConfigInput = {
       subdomain: input.subdomain,
@@ -247,8 +269,8 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
       cityHi: input.cityHi || 'भारत',
       cityEn: input.cityEn || input.cityHi || 'India',
       whatsappNumber: input.whatsappNumber,
-      adminPin: 'placeholder',
-      adminEmail: input.adminEmail || `principal@${normalizeSubdomain(input.subdomain)}.edu.in`,
+      adminPin: '',
+      adminEmail: normalizedEmail,
       classes: input.classes,
       visibleFields: input.visibleFields,
       features: input.features,
@@ -259,7 +281,7 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
       configInput
     );
     const createdConfig = nextSchools[nextSchools.length - 1];
-    const adminPinHash = await hashPin(input.adminPin);
+    const adminPasswordHash = await hashPassword(input.adminPassword);
 
     let created: SchoolRecord;
     try {
@@ -270,7 +292,8 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
         cityHi: createdConfig.cityHi,
         cityEn: createdConfig.cityEn,
         whatsappNumber: createdConfig.whatsappNumber,
-        adminPinHash,
+        adminPinHash: null,
+        adminPasswordHash,
         adminEmail: createdConfig.adminEmail,
         classes: createdConfig.classes,
         visibleFields: createdConfig.visibleFields,
@@ -330,12 +353,20 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
   app.post('/api/auth/login', async (c) => {
     await enforceRateLimit(rateLimiter, c, 'login', env.RATE_LIMITER);
     const input = loginSchema.parse(await readJson(c));
-    const record = await repository.getSchool(input.subdomain);
+    const record = await repository.getSchoolByEmail(input.email);
     if (!record) {
-      // Timing equalization: unknown subdomain par bhi ek PBKDF2 verify
-      // chalao taaki response time se school ki maujudgi na pata chale.
-      await verifyPin(input.pin, DUMMY_PIN_HASH).catch(() => false);
-      throw new AppError(401, 'INVALID_CREDENTIALS', 'सबडोमेन या पिन गलत है।');
+      // Timing equalization: unknown email par bhi ek PBKDF2 verify chalao.
+      await verifyPassword(input.password, DUMMY_PASSWORD_HASH).catch(() => false);
+      throw new AppError(401, 'INVALID_CREDENTIALS', 'ईमेल या पासवर्ड गलत है।');
+    }
+
+    if (!record.adminPasswordHash) {
+      // Password abhi set nahi hai (purani PIN-era school) — forgot link se set karo.
+      throw new AppError(
+        401,
+        'PASSWORD_NOT_SET',
+        'इस स्कूल का पासवर्ड अभी सेट नहीं है। "पासवर्ड भूल गए?" से email पर reset link मंगाएँ।'
+      );
     }
 
     const lockedUntilMs = record.lockedUntil ? new Date(record.lockedUntil).getTime() : 0;
@@ -349,7 +380,7 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
       );
     }
 
-    const valid = await verifyPin(input.pin, record.adminPinHash);
+    const valid = await verifyPassword(input.password, record.adminPasswordHash);
     if (!valid) {
       const outcome = await repository.recordLoginFailure(
         record.subdomain,
@@ -368,7 +399,7 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
       throw new AppError(
         401,
         'INVALID_CREDENTIALS',
-        `सबडोमेन या पिन गलत है। ${remaining} प्रयास शेष हैं।`
+        `ईमेल या पासवर्ड गलत है। ${remaining} प्रयास शेष हैं।`
       );
     }
 
@@ -384,29 +415,91 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
     return c.json({ school: toPublicSchool(toSchoolConfig(record)) });
   });
 
+  /**
+   * Forgot password: hamesha generic 200 (email enumeration rokne ke liye).
+   * Token banta hai, sirf hash DB me jata hai; asli link Zoho email se jayega
+   * (abhi console stub — Zoho secrets set hote hi auto-live).
+   */
+  app.post('/api/auth/forgot-password', async (c) => {
+    await enforceRateLimit(rateLimiter, c, 'forgot', env.RATE_LIMITER);
+    const input = forgotPasswordSchema.parse(await readJson(c));
+    const record = await repository.getSchoolByEmail(input.email);
+    if (record) {
+      const token = generateResetToken();
+      const tokenHash = await hashResetToken(token);
+      await repository.createPasswordReset(
+        record.subdomain,
+        tokenHash,
+        new Date(Date.now() + PASSWORD_RESET_TTL_MS)
+      );
+      const resetUrl = buildResetUrl(env.APP_ORIGIN, token);
+      const execCtx = safeExecutionCtx(c);
+      const send = () =>
+        emailClient
+          .sendPasswordReset({
+            to: record.adminEmail,
+            schoolName: record.displayNameHi,
+            resetUrl,
+          })
+          .catch((e) => console.warn('Password reset mail failed:', e));
+      if (execCtx) execCtx.waitUntil(send());
+      else void send();
+      await audit(record.subdomain, 'auth.password_reset_requested', 'school', record.id);
+    }
+    return c.json({ ok: true });
+  });
+
+  /** Reset password using the emailed token (single-use, 1h expiry). */
+  app.post('/api/auth/reset-password', async (c) => {
+    await enforceRateLimit(rateLimiter, c, 'reset', env.RATE_LIMITER);
+    const input = resetPasswordSchema.parse(await readJson(c));
+    const tokenHash = await hashResetToken(input.token);
+    const reset = await repository.findPasswordReset(tokenHash);
+    if (!reset || reset.usedAt || new Date(reset.expiresAt).getTime() <= Date.now()) {
+      throw new AppError(400, 'INVALID_RESET_TOKEN', 'लिंक अमान्य या समाप्त हो गया है। कृपया नया लिंक मंगाएँ।');
+    }
+    const record = await repository.getSchool(reset.subdomain);
+    if (!record) {
+      throw new AppError(400, 'INVALID_RESET_TOKEN', 'लिंक अमान्य या समाप्त हो गया है। कृपया नया लिंक मंगाएँ।');
+    }
+    const consumed = await repository.consumePasswordReset(tokenHash);
+    if (!consumed) {
+      throw new AppError(400, 'INVALID_RESET_TOKEN', 'लिंक अमान्य या समाप्त हो गया है। कृपया नया लिंक मंगाएँ।');
+    }
+    await repository.updateAdminPassword(record.subdomain, await hashPassword(input.newPassword));
+    await repository.resetLoginFailures(record.subdomain);
+    await repository.invalidatePasswordResets(record.subdomain);
+    await audit(record.subdomain, 'auth.password_reset', 'school', record.id);
+    return c.json({ ok: true });
+  });
+
   app.post('/api/auth/logout', (c) => {
     deleteSessionCookie(c, env);
     return c.json({ ok: true });
   });
 
-  /** School apna admin PIN khud badal sakta hai (current PIN verify karke). */
-  app.post('/api/auth/change-pin', requireSession, async (c) => {
+  /** Logged-in admin apna password badal sakta hai (current password verify karke). */
+  app.post('/api/auth/change-password', requireSession, async (c) => {
     const session = c.get('session');
-    const input = changePinSchema.parse(await readJson(c));
+    const input = changePasswordSchema.parse(await readJson(c));
 
     const record = await repository.getSchool(session.subdomain);
     if (!record || record.id !== session.sub) {
       throw new AppError(401, 'INVALID_SESSION', 'सेशन अमान्य है। कृपया पुनः लॉगिन करें।');
     }
-
-    const valid = await verifyPin(input.currentPin, record.adminPinHash);
-    if (!valid) {
-      throw new AppError(401, 'INVALID_CURRENT_PIN', 'वर्तमान पिन गलत है।');
+    if (!record.adminPasswordHash) {
+      throw new AppError(401, 'PASSWORD_NOT_SET', 'पासवर्ड अभी सेट नहीं है। "पासवर्ड भूल गए?" से सेट करें।');
     }
 
-    await repository.updateAdminPin(record.subdomain, await hashPin(input.newPin));
+    const valid = await verifyPassword(input.currentPassword, record.adminPasswordHash);
+    if (!valid) {
+      throw new AppError(401, 'INVALID_CURRENT_PASSWORD', 'वर्तमान पासवर्ड गलत है।');
+    }
+
+    await repository.updateAdminPassword(record.subdomain, await hashPassword(input.newPassword));
+    await repository.invalidatePasswordResets(record.subdomain);
     await repository.resetLoginFailures(record.subdomain);
-    await audit(record.subdomain, 'auth.pin_changed', 'school', record.id);
+    await audit(record.subdomain, 'auth.password_changed', 'school', record.id);
 
     return c.json({ ok: true });
   });
@@ -620,6 +713,14 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
   });
 
   return app;
+}
+
+function safeExecutionCtx(c: Context<AppEnv>): { waitUntil(p: Promise<unknown>): void } | undefined {
+  try {
+    return c.executionCtx;
+  } catch {
+    return undefined;
+  }
 }
 
 async function requireSessionSchool(

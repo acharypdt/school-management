@@ -14,10 +14,56 @@ export const phoneSchema = z.string().refine((value) => isValidPhone(value), {
   message: 'कृपया 10 अंकों का मान्य फ़ोन नंबर दर्ज करें।',
 });
 
+export const emailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(254)
+  .refine((value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value), {
+    message: 'कृपया मान्य ईमेल दर्ज करें।',
+  });
+
+const passwordField = (label: string) =>
+  z
+    .string()
+    .min(8, `${label} कम से कम 8 अक्षरों का होना चाहिए।`)
+    .max(128, `${label} 128 अक्षरों से ज़्यादा नहीं हो सकता।`)
+    .refine((value) => /[A-Za-z]/.test(value) && /\d/.test(value), {
+      message: `${label} में कम से कम एक अक्षर (A-Z) और एक अंक (0-9) होना चाहिए।`,
+    });
+
 export const loginSchema = z.object({
-  subdomain: subdomainSchema,
-  pin: z.string().trim().min(4, 'कृपया वैध एडमिन पिन दर्ज करें।').max(32),
+  email: emailSchema,
+  password: z.string().min(1, 'कृपया पासवर्ड दर्ज करें।').max(128),
 });
+
+// Legacy PIN login (ab band): schema rakha hai taaki purane clients ko
+// clear 410/400 mile, asal verify email+password se hota hai.
+export const loginPinSchema = z.object({
+  subdomain: subdomainSchema,
+  pin: z.string().trim().min(4).max(32),
+});
+
+export const forgotPasswordSchema = z.object({
+  email: emailSchema,
+});
+
+export const resetPasswordSchema = z
+  .object({
+    token: z.string().trim().min(20).max(200),
+    newPassword: passwordField('नया पासवर्ड'),
+  })
+  .strict();
+
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1).max(128),
+    newPassword: passwordField('नया पासवर्ड'),
+  })
+  .refine((value) => value.currentPassword !== value.newPassword, {
+    message: 'नया पासवर्ड वर्तमान पासवर्ड से अलग होना चाहिए।',
+    path: ['newPassword'],
+  });
 
 export const createLeadSchema = z.object({
   schoolSubdomain: subdomainSchema,
@@ -66,12 +112,9 @@ export const registerSchoolSchema = z.object({
   cityHi: z.string().trim().max(120).optional().default(''),
   cityEn: z.string().trim().max(120).optional().default(''),
   whatsappNumber: phoneSchema,
-  adminPin: z
-    .string()
-    .trim()
-    .min(6, 'नए स्कूल के लिए कम से कम 6 अंकों का एडमिन पिन चुनें।')
-    .max(64, 'एडमिन पिन 64 अक्षरों से ज़्यादा नहीं हो सकता।'),
-  adminEmail: z.union([z.email(), z.literal('')]).optional().default(''),
+  // Email + password is the primary identity now. PIN field removed.
+  adminEmail: emailSchema,
+  adminPassword: passwordField('पासवर्ड'),
   classes: z.array(z.string().trim().min(1).max(120)).min(1).max(80),
   visibleFields: visibleFieldsSchema.optional().default({}),
   features: featuresSchema.optional().default({}),
@@ -134,6 +177,9 @@ export const leadQuerySchema = z.object({
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;
+export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
 export type CreateLeadApiInput = z.infer<typeof createLeadSchema>;
 export type UpdateLeadApiInput = z.infer<typeof updateLeadSchema>;
 export type ReferenceLookupInput = z.infer<typeof referenceLookupSchema>;

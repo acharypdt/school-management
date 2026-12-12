@@ -23,6 +23,12 @@ export interface Env {
   ALLOWED_ORIGINS?: string;
   /** Cloudflare Rate Limiting binding (optional); na ho to in-memory limiter chalta hai. */
   RATE_LIMITER?: RateLimitBinding;
+  /** Zoho CPaaS (optional): API key + from set hon tab hi forgot-password email jayega. */
+  ZOHO_CPAAS_API_KEY?: string;
+  ZOHO_FROM?: string;
+  ZOHO_CPAAS_BASE?: string;
+  /** Public web origin for reset links; defaults to school.nasven.com. */
+  APP_ORIGIN?: string;
 }
 
 export function validateEnv(env: Env): string[] {

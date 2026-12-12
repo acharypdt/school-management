@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   getTestLeads,
   getTestSchools,
-  hashPin,
+  hashPassword,
   type PublicSchool,
 } from '@pragya/shared';
 import { createApp } from '../app';
@@ -43,14 +43,27 @@ function patchJson(body: unknown, headers: Record<string, string> = {}) {
   };
 }
 
+// Tests historically called login(app, subdomain, secret). The secret is now
+// the account password and identity is email — resolve subdomain -> email.
+const EMAIL_BY_SUBDOMAIN: Record<string, { email: string; password: string }> = {
+  testalpha: { email: 'principal@testalpha.example.com', password: 'AlphaPass123' },
+  testbeta: { email: 'admin@testbeta.example.com', password: 'BetaPass123' },
+  testgamma: { email: 'principal@testgamma.example.com', password: 'GammaPass123' },
+  testdelta: { email: 'principal@testdelta.example.com', password: 'DeltaPass123' },
+  gurukul: { email: 'principal@gurukul.example.com', password: 'GurukulPass123' },
+};
+
 async function login(
   app: ReturnType<typeof appFor>,
   subdomain: string,
-  pin: string
+  secret: string
 ): Promise<{ response: Response; cookie: string }> {
-  const response = await request(app, 
+  const known = EMAIL_BY_SUBDOMAIN[subdomain];
+  const email = known?.email ?? `${subdomain}@example.com`;
+  const response = await request(
+    app,
     '/api/auth/login',
-    postJson({ subdomain, pin })
+    postJson({ email, password: secret })
   );
   const setCookie = response.headers.get('set-cookie') ?? '';
   return { response, cookie: setCookie.split(';')[0] };
@@ -61,7 +74,7 @@ async function seededRepository(): Promise<FakeRepository> {
   const schools = getTestSchools();
   for (const [index, school] of schools.entries()) {
     repo.schools.push(
-      makeSchoolRecord(school, `school-${index + 1}`, await hashPin(school.adminPin))
+      makeSchoolRecord(school, `school-${index + 1}`, await hashPassword(EMAIL_BY_SUBDOMAIN[school.subdomain].password))
     );
   }
   for (const lead of getTestLeads(new Date('2026-12-03T10:00:00.000Z'))) {
@@ -191,10 +204,10 @@ describe('admin authentication and tenant isolation', () => {
   });
 
   it('rejects a wrong PIN and accepts the seeded PIN', async () => {
-    const wrong = await login(app, 'testalpha', '0000');
+    const wrong = await login(app, 'testalpha', 'WrongPass999');
     expect(wrong.response.status).toBe(401);
 
-    const valid = await login(app, 'testalpha', 'alpha-test-pin');
+    const valid = await login(app, 'testalpha', 'AlphaPass123');
     expect(valid.response.status).toBe(200);
     expect(valid.cookie).toContain('pm_session=');
     const body = (await valid.response.json()) as { school: PublicSchool };
@@ -204,11 +217,11 @@ describe('admin authentication and tenant isolation', () => {
 
   it('locks the school account after repeated wrong PINs', async () => {
     for (let attempt = 0; attempt < 5; attempt += 1) {
-      const wrong = await login(app, 'testalpha', '0000');
+      const wrong = await login(app, 'testalpha', 'WrongPass999');
       expect([401, 429]).toContain(wrong.response.status);
     }
 
-    const locked = await login(app, 'testalpha', 'alpha-test-pin');
+    const locked = await login(app, 'testalpha', 'AlphaPass123');
     expect(locked.response.status).toBe(429);
     expect(locked.response.headers.get('retry-after')).toBeTruthy();
     const body = (await locked.response.json()) as { error: { code: string } };
@@ -216,10 +229,10 @@ describe('admin authentication and tenant isolation', () => {
   });
 
   it('resets the failure counter after a successful login', async () => {
-    await login(app, 'testalpha', '0000');
-    await login(app, 'testalpha', '0000');
+    await login(app, 'testalpha', 'WrongPass999');
+    await login(app, 'testalpha', 'WrongPass999');
 
-    const ok = await login(app, 'testalpha', 'alpha-test-pin');
+    const ok = await login(app, 'testalpha', 'AlphaPass123');
     expect(ok.response.status).toBe(200);
 
     const record = await repo.getSchool('testalpha');
@@ -228,7 +241,7 @@ describe('admin authentication and tenant isolation', () => {
   });
 
   it('returns only the logged-in school leads', async () => {
-    const { cookie } = await login(app, 'testalpha', 'alpha-test-pin');
+    const { cookie } = await login(app, 'testalpha', 'AlphaPass123');
     const response = await request(app, '/api/admin/leads', {
       headers: { cookie },
     });
@@ -243,7 +256,7 @@ describe('admin authentication and tenant isolation', () => {
   });
 
   it('blocks cross-tenant lead updates', async () => {
-    const { cookie } = await login(app, 'testalpha', 'alpha-test-pin');
+    const { cookie } = await login(app, 'testalpha', 'AlphaPass123');
     const betaLead = repo.leads.find((lead) => lead.schoolSubdomain === 'testbeta')!;
 
     const response = await request(app, 
@@ -257,7 +270,7 @@ describe('admin authentication and tenant isolation', () => {
   });
 
   it('updates a lead status and note', async () => {
-    const { cookie } = await login(app, 'testalpha', 'alpha-test-pin');
+    const { cookie } = await login(app, 'testalpha', 'AlphaPass123');
     const lead = repo.leads.find((item) => item.schoolSubdomain === 'testalpha')!;
 
     const response = await request(app, 
@@ -273,7 +286,7 @@ describe('admin authentication and tenant isolation', () => {
   });
 
   it('paginates the leads list and reports totals', async () => {
-    const { cookie } = await login(app, 'testalpha', 'alpha-test-pin');
+    const { cookie } = await login(app, 'testalpha', 'AlphaPass123');
 
     for (const name of ['Pagination One', 'Pagination Two', 'Pagination Three']) {
       await request(
@@ -318,7 +331,7 @@ describe('admin authentication and tenant isolation', () => {
   });
 
   it('records an audit trail for logins and lead changes', async () => {
-    const { cookie } = await login(app, 'testalpha', 'alpha-test-pin');
+    const { cookie } = await login(app, 'testalpha', 'AlphaPass123');
 
     const leadsResponse = await request(app, '/api/admin/leads', { headers: { cookie } });
     const { leads } = (await leadsResponse.json()) as { leads: Array<{ id: string }> };
@@ -348,7 +361,7 @@ describe('admin authentication and tenant isolation', () => {
   });
 
   it('exports tenant-scoped CSV', async () => {
-    const { cookie } = await login(app, 'testalpha', 'alpha-test-pin');
+    const { cookie } = await login(app, 'testalpha', 'AlphaPass123');
     const response = await request(app, '/api/admin/leads/export.csv?lang=hi', {
       headers: { cookie },
     });
@@ -362,7 +375,7 @@ describe('admin authentication and tenant isolation', () => {
   });
 
   it('updates settings only for the session school', async () => {
-    const { cookie } = await login(app, 'testalpha', 'alpha-test-pin');
+    const { cookie } = await login(app, 'testalpha', 'AlphaPass123');
     const payload = {
       displayNameHi: 'टेस्ट अल्फा पब्लिक स्कूल',
       displayNameEn: 'Test Alpha Public School',
@@ -407,8 +420,8 @@ describe('platform school onboarding', () => {
     cityHi: 'पटना, बिहार',
     cityEn: 'Patna, Bihar',
     whatsappNumber: '919123456789',
-    adminPin: 'delta-test-pin',
-    adminEmail: '',
+    adminEmail: 'principal@testdelta.example.com',
+    adminPassword: 'DeltaPass123',
     classes: ['नर्सरी (Nursery)', 'कक्षा 1 (Class 1)'],
     visibleFields: { parentName: true, message: true },
     features: {
@@ -433,7 +446,7 @@ describe('platform school onboarding', () => {
     expect(body.school.subdomain).toBe('testdelta');
     expect(body.school).not.toHaveProperty('adminPin');
 
-    const auth = await login(app, 'testdelta', 'delta-test-pin');
+    const auth = await login(app, 'testdelta', 'DeltaPass123');
     expect(auth.response.status).toBe(200);
   });
 
@@ -482,7 +495,7 @@ describe('edge behaviour', () => {
 
     const denied = await app.request(
       '/api/auth/login',
-      postJson({ subdomain: 'testalpha', pin: 'alpha-test-pin' }, { origin: 'https://evil.example' }),
+      postJson({ email: 'principal@testalpha.example.com', password: 'AlphaPass123' }, { origin: 'https://evil.example' }),
       env
     );
     expect(denied.status).toBe(403);
@@ -491,7 +504,7 @@ describe('edge behaviour', () => {
 
     const allowed = await app.request(
       '/api/auth/login',
-      postJson({ subdomain: 'testalpha', pin: 'alpha-test-pin' }, { origin: 'http://localhost:3000' }),
+      postJson({ email: 'principal@testalpha.example.com', password: 'AlphaPass123' }, { origin: 'http://localhost:3000' }),
       env
     );
     expect(allowed.status).toBe(200);
@@ -503,7 +516,7 @@ describe('edge behaviour', () => {
     const attempt = () =>
       app.request(
         '/api/auth/login',
-        postJson({ subdomain: 'testalpha', pin: '0000' }),
+        postJson({ email: 'principal@testalpha.example.com', password: 'WrongPass999' }),
         limitedEnv
       );
 
@@ -521,7 +534,7 @@ describe('edge behaviour', () => {
 
     const response = await app.request(
       '/api/auth/login',
-      postJson({ subdomain: 'testalpha', pin: 'alpha-test-pin' }),
+      postJson({ email: 'principal@testalpha.example.com', password: 'AlphaPass123' }),
       bindingEnv
     );
 
@@ -551,7 +564,7 @@ describe('edge behaviour', () => {
 
     const login = await app.request(
       '/api/auth/login',
-      postJson({ subdomain: 'testalpha', pin: 'alpha-test-pin' }),
+      postJson({ email: 'principal@testalpha.example.com', password: 'AlphaPass123' }),
       bindingEnv
     );
     expect(login.status).toBe(200);
@@ -569,7 +582,8 @@ describe('self-service school setup', () => {
     subdomain: 'gurukul',
     displayNameHi: 'गुरुकुल पब्लिक स्कूल',
     whatsappNumber: '919123456780',
-    adminPin: '246810',
+    adminEmail: 'principal@gurukul.example.com',
+    adminPassword: 'GurukulPass123',
     classes: ['कक्षा 1 (Class 1)'],
   };
 
@@ -623,36 +637,36 @@ describe('self-service school setup', () => {
   it('lets a logged-in school change its own PIN', async () => {
     const app = appFor(repo);
     await request(app, '/api/schools/signup', postJson(signupBody));
-    const session = await login(app, 'gurukul', '246810');
+    const session = await login(app, 'gurukul', 'GurukulPass123');
     expect(session.response.status).toBe(200);
 
-    const changed = await request(app, '/api/auth/change-pin', {
+    const changed = await request(app, '/api/auth/change-password', {
       method: 'POST',
       headers: { 'content-type': 'application/json', cookie: session.cookie },
-      body: JSON.stringify({ currentPin: '246810', newPin: '135791' }),
+      body: JSON.stringify({ currentPassword: 'GurukulPass123', newPassword: 'NewPass45678' }),
     });
     expect(changed.status).toBe(200);
 
-    expect((await login(app, 'gurukul', '246810')).response.status).toBe(401);
-    expect((await login(app, 'gurukul', '135791')).response.status).toBe(200);
+    expect((await login(app, 'gurukul', 'GurukulPass123')).response.status).toBe(401);
+    expect((await login(app, 'gurukul', 'NewPass45678')).response.status).toBe(200);
   });
 
   it('rejects a wrong current PIN and a too-short new PIN', async () => {
     const app = appFor(repo);
     await request(app, '/api/schools/signup', postJson(signupBody));
-    const session = await login(app, 'gurukul', '246810');
+    const session = await login(app, 'gurukul', 'GurukulPass123');
 
-    const wrong = await request(app, '/api/auth/change-pin', {
+    const wrong = await request(app, '/api/auth/change-password', {
       method: 'POST',
       headers: { 'content-type': 'application/json', cookie: session.cookie },
-      body: JSON.stringify({ currentPin: '000000', newPin: '135791' }),
+      body: JSON.stringify({ currentPassword: 'WrongPass999', newPassword: 'NewPass45678' }),
     });
     expect(wrong.status).toBe(401);
 
-    const short = await request(app, '/api/auth/change-pin', {
+    const short = await request(app, '/api/auth/change-password', {
       method: 'POST',
       headers: { 'content-type': 'application/json', cookie: session.cookie },
-      body: JSON.stringify({ currentPin: '246810', newPin: '123' }),
+      body: JSON.stringify({ currentPassword: 'GurukulPass123', newPassword: '123' }),
     });
     expect(short.status).toBe(400);
   });
@@ -767,14 +781,14 @@ describe('hardening: body limits, timing, pagination', () => {
   });
 
   it('returns the same 401 shape for an unknown subdomain (timing-equalized path)', async () => {
-    const unknown = await login(app, 'nosuchschool', '0000');
+    const unknown = await login(app, 'nosuchschool', 'WrongPass999');
     expect(unknown.response.status).toBe(401);
     const body = (await unknown.response.json()) as { error: { code: string } };
     expect(body.error.code).toBe('INVALID_CREDENTIALS');
   });
 
   it('paginates admin leads consistently across pages (SQL page path)', async () => {
-    const { cookie } = await login(app, 'testalpha', 'alpha-test-pin');
+    const { cookie } = await login(app, 'testalpha', 'AlphaPass123');
     const seen = new Set<string>();
     let offset = 0;
     let guard = 0;
@@ -795,5 +809,117 @@ describe('hardening: body limits, timing, pagination', () => {
       offset += payload.leads.length;
     }
     expect(seen.size).toBe(5);
+  });
+});
+
+describe('email + password auth: forgot / reset', () => {
+  it('always returns generic success for forgot (no email enumeration)', async () => {
+    const repo = await seededRepository();
+    const sent: string[] = [];
+    const app = createApp(env, repo, {
+      email: {
+        sendPasswordReset: async (mail) => {
+          sent.push(mail.resetUrl);
+          return { sent: true };
+        },
+      },
+    });
+
+    const known = await request(
+      app,
+      '/api/auth/forgot-password',
+      postJson({ email: 'principal@testalpha.example.com' })
+    );
+    expect(known.status).toBe(200);
+
+    const unknown = await request(
+      app,
+      '/api/auth/forgot-password',
+      postJson({ email: 'nobody@example.com' })
+    );
+    expect(unknown.status).toBe(200);
+    expect(sent).toHaveLength(1); // sirf asli account par mail gaya
+  });
+
+  it('resets password via emailed token, token is single-use', async () => {
+    const repo = await seededRepository();
+    let resetUrl = '';
+    const app = createApp(env, repo, {
+      email: {
+        sendPasswordReset: async (mail) => {
+          resetUrl = mail.resetUrl;
+          return { sent: true };
+        },
+      },
+    });
+
+    await request(
+      app,
+      '/api/auth/forgot-password',
+      postJson({ email: 'principal@testalpha.example.com' })
+    );
+    const token = new URL(resetUrl).searchParams.get('reset_token') ?? '';
+    expect(token.length).toBeGreaterThanOrEqual(20);
+
+    const reset = await request(
+      app,
+      '/api/auth/reset-password',
+      postJson({ token, newPassword: 'ResetPass789' })
+    );
+    expect(reset.status).toBe(200);
+
+    // Purana password ab fail, naya pass hoga.
+    expect((await login(app, 'testalpha', 'AlphaPass123')).response.status).toBe(401);
+    expect((await login(app, 'testalpha', 'ResetPass789')).response.status).toBe(200);
+
+    // Token dobara use nahi hoga.
+    const reuse = await request(
+      app,
+      '/api/auth/reset-password',
+      postJson({ token, newPassword: 'ReusePass000' })
+    );
+    expect(reuse.status).toBe(400);
+  });
+
+  it('lets a password-less (legacy PIN-only) school set password via forgot link', async () => {
+    const repo = new FakeRepository();
+    const school = getTestSchools()[0];
+    repo.schools.push({
+      ...makeSchoolRecord(school, 'legacy-1', null, 'legacy-pin-hash'),
+      adminPasswordHash: null,
+    });
+    let resetUrl = '';
+    const app = createApp(env, repo, {
+      email: {
+        sendPasswordReset: async (mail) => {
+          resetUrl = mail.resetUrl;
+          return { sent: true };
+        },
+      },
+    });
+
+    // Pehle login PASSWORD_NOT_SET dega.
+    const before = await request(
+      app,
+      '/api/auth/login',
+      postJson({ email: 'principal@testalpha.example.com', password: 'whatever1' })
+    );
+    expect(before.status).toBe(401);
+    const beforeBody = (await before.json()) as { error: { code: string } };
+    expect(beforeBody.error.code).toBe('PASSWORD_NOT_SET');
+
+    await request(
+      app,
+      '/api/auth/forgot-password',
+      postJson({ email: 'principal@testalpha.example.com' })
+    );
+    const token = new URL(resetUrl).searchParams.get('reset_token') ?? '';
+    const reset = await request(
+      app,
+      '/api/auth/reset-password',
+      postJson({ token, newPassword: 'LegacyNewPass1' })
+    );
+    expect(reset.status).toBe(200);
+    expect((await login(app, 'testalpha', 'LegacyNewPass1')).response.status).toBe(200);
   });
 });

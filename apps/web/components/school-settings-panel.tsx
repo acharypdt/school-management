@@ -15,14 +15,17 @@ import {
   Trash2,
 } from 'lucide-react';
 import { schoolLabel } from '../lib/app-config';
+import { AdminAuthGate } from './admin-auth-gate';
 
 interface SchoolSettingsPanelProps {
   school: PublicSchool;
   authenticatedSchoolSubdomain: string | null;
   lang: LanguageMode;
-  onLoginAdmin: (subdomain: string, pin: string) => Promise<boolean>;
+  onLoginAdmin: (email: string, password: string) => Promise<boolean>;
+  resetToken?: string;
+  onResetPassword?: (newPassword: string) => Promise<void>;
   onSaveSchoolSettings: (input: UpdateSchoolApiInput) => Promise<void>;
-  onChangePin: (currentPin: string, newPin: string) => Promise<void>;
+  onChangePin: (currentPassword: string, newPassword: string) => Promise<void>;
 }
 
 export function SchoolSettingsPanel({
@@ -31,12 +34,11 @@ export function SchoolSettingsPanel({
   lang,
   onLoginAdmin,
   onSaveSchoolSettings,
+  resetToken,
+  onResetPassword,
   onChangePin,
 }: SchoolSettingsPanelProps) {
   const isAuthenticated = authenticatedSchoolSubdomain === school.subdomain;
-  const [gatePin, setGatePin] = useState('');
-  const [gateError, setGateError] = useState<string | null>(null);
-  const [gateLoading, setGateLoading] = useState(false);
 
   const [displayNameHi, setDisplayNameHi] = useState(school.displayNameHi);
   const [displayNameEn, setDisplayNameEn] = useState(school.displayNameEn);
@@ -50,66 +52,21 @@ export function SchoolSettingsPanel({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const [currentPin, setCurrentPin] = useState('');
-  const [newPin, setNewPin] = useState('');
-  const [confirmPin, setConfirmPin] = useState('');
-  const [pinSaving, setPinSaving] = useState(false);
-  const [pinError, setPinError] = useState<string | null>(null);
-  const [pinSuccess, setPinSuccess] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordSaving, setPasswordSaving] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [passwordSuccess, setPasswordSuccess] = useState(false);
 
   if (!isAuthenticated) {
     return (
-      <div className="max-w-xl mx-auto my-6 pm-card p-6 sm:p-8">
-        <div className="flex items-center gap-2 text-amber-800 text-xs font-semibold mb-2">
-          <Lock className="w-4 h-4" />
-          <span>स्कूल-लेवल सेटिंग्स सुरक्षा गेट · {schoolLabel(school.subdomain)}</span>
-        </div>
-        <h1 className="text-xl font-bold text-slate-900">
-          {school.displayNameHi} — सेटिंग्स बदलने के लिए एडमिन लॉगिन करें
-        </h1>
-        <p className="mt-2 text-sm text-slate-600">
-          प्रत्येक स्कूल केवल अपनी क्लास लिस्ट, व्हाट्सएप नंबर, फॉर्म फील्ड्स और फीचर टॉगल बदल सकता है।
-        </p>
-        <form
-          onSubmit={async (event) => {
-            event.preventDefault();
-            setGateError(null);
-            setGateLoading(true);
-            try {
-              const ok = await onLoginAdmin(school.subdomain, gatePin.trim());
-              if (!ok) setGateError('अमान्य पिन। कृपया पुनः प्रयास करें।');
-              else setGatePin('');
-            } catch (err) {
-              setGateError(err instanceof Error ? err.message : 'लॉगिन नहीं हो सका।');
-            } finally {
-              setGateLoading(false);
-            }
-          }}
-          className="mt-5 flex flex-col sm:flex-row gap-2 max-w-md"
-        >
-          <input
-            type="password"
-            value={gatePin}
-            onChange={(event) => setGatePin(event.target.value)}
-            placeholder="एडमिन पिन दर्ज करें"
-            aria-label="एडमिन पिन"
-            className="flex-1 px-3.5 py-2.5 text-sm font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-600"
-          />
-          <button
-            type="submit"
-            disabled={gateLoading}
-            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
-          >
-            <KeyRound className="w-3.5 h-3.5" />
-            <span>{gateLoading ? 'लॉगिन हो रहा है...' : 'लॉगिन करें'}</span>
-          </button>
-        </form>
-        {gateError && (
-          <div className="mt-3 p-3 bg-red-50 border border-red-200 rounded-lg text-xs font-medium text-red-800">
-            {gateError}
-          </div>
-        )}
-      </div>
+      <AdminAuthGate
+        school={school}
+        authenticatedSchoolSubdomain={authenticatedSchoolSubdomain}
+        onLoginAdmin={onLoginAdmin}
+        onRequestForgot={() => undefined}
+      />
     );
   }
 
@@ -160,29 +117,53 @@ export function SchoolSettingsPanel({
   };
 
   const handleChangePin = async () => {
-    setPinError(null);
-    setPinSuccess(false);
+    setPasswordError(null);
+    setPasswordSuccess(false);
 
-    if (newPin.length < 6) {
-      setPinError('नया पिन कम से कम 6 अक्षरों का होना चाहिए।');
+    if (resetToken && onResetPassword) {
+      // Reset link se aaye hain: current password ki zaroorat nahi.
+      if (newPassword.length < 8 || !/[A-Za-z]/.test(newPassword) || !/\d/.test(newPassword)) {
+        setPasswordError('नया पासवर्ड कम से कम 8 अक्षरों का हो, एक अक्षर (A-Z) और एक अंक (0-9) ज़रूरी है।');
+        return;
+      }
+      if (newPassword !== confirmPassword) {
+        setPasswordError('नया पासवर्ड और उसका दोहराव मेल नहीं खाते।');
+        return;
+      }
+      setPasswordSaving(true);
+      try {
+        await onResetPassword(newPassword);
+        setPasswordSuccess(true);
+        setCurrentPassword('');
+        setNewPassword('');
+        setConfirmPassword('');
+      } catch (error) {
+        setPasswordError(error instanceof Error ? error.message : 'पासवर्ड सेट नहीं हो सका।');
+      } finally {
+        setPasswordSaving(false);
+      }
       return;
     }
-    if (newPin !== confirmPin) {
-      setPinError('नया पिन और उसका दोहराव मेल नहीं खाते।');
+    if (newPassword.length < 8 || !/[A-Za-z]/.test(newPassword) || !/\d/.test(newPassword)) {
+      setPasswordError('नया पासवर्ड कम से कम 8 अक्षरों का हो, एक अक्षर (A-Z) और एक अंक (0-9) ज़रूरी है।');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError('नया पासवर्ड और उसका दोहराव मेल नहीं खाते।');
       return;
     }
 
-    setPinSaving(true);
+    setPasswordSaving(true);
     try {
-      await onChangePin(currentPin, newPin);
-      setPinSuccess(true);
-      setCurrentPin('');
-      setNewPin('');
-      setConfirmPin('');
+      await onChangePin(currentPassword, newPassword);
+      setPasswordSuccess(true);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
     } catch (error) {
-      setPinError(error instanceof Error ? error.message : 'पिन नहीं बदला जा सका।');
+      setPasswordError(error instanceof Error ? error.message : 'पासवर्ड नहीं बदला जा सका।');
     } finally {
-      setPinSaving(false);
+      setPasswordSaving(false);
     }
   };
 
@@ -566,59 +547,65 @@ export function SchoolSettingsPanel({
     <section className="mt-6 pm-card p-6">
       <div className="flex items-center gap-2 text-xs font-semibold text-amber-800">
         <KeyRound className="w-4 h-4" />
-        <span>एडमिन पिन बदलें</span>
+        <span>{resetToken ? 'पासवर्ड रीसेट करें' : 'एडमिन पासवर्ड बदलें'}</span>
       </div>
-      <h2 className="text-lg font-bold text-slate-900 mt-1">अपना पिन खुद बदलें</h2>
+      <h2 className="text-lg font-bold text-slate-900 mt-1">
+        {resetToken ? 'नया पासवर्ड सेट करें' : 'अपना पासवर्ड खुद बदलें'}
+      </h2>
       <p className="text-xs text-slate-500 mt-0.5">
-        वर्तमान पिन डालकर नया पिन सेट करें। नया पिन कम से कम 6 अक्षरों का होना चाहिए।
+        {resetToken
+          ? 'ईमेल लिंक से आए हैं — बस नया पासवर्ड डालें। कम से कम 8 अक्षर, एक अक्षर (A-Z) और एक अंक (0-9) ज़रूरी है।'
+          : 'वर्तमान पासवर्ड डालकर नया पासवर्ड सेट करें। नया पासवर्ड कम से कम 8 अक्षरों का हो, एक अक्षर (A-Z) और एक अंक (0-9) ज़रूरी है।'}
       </p>
 
       <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-2xl">
+        {!resetToken && (
         <input
           type="password"
-          aria-label="वर्तमान पिन"
-          value={currentPin}
-          onChange={(event) => setCurrentPin(event.target.value)}
-          placeholder="वर्तमान पिन"
+          aria-label="वर्तमान पासवर्ड"
+          value={currentPassword}
+          onChange={(event) => setCurrentPassword(event.target.value)}
+          placeholder="वर्तमान पासवर्ड"
+          className="px-3.5 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg"
+        />
+        )}
+        <input
+          type="password"
+          aria-label="नया पासवर्ड"
+          value={newPassword}
+          onChange={(event) => setNewPassword(event.target.value)}
+          placeholder="नया पासवर्ड (8+ अक्षर)"
           className="px-3.5 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg"
         />
         <input
           type="password"
-          aria-label="नया पिन"
-          value={newPin}
-          onChange={(event) => setNewPin(event.target.value)}
-          placeholder="नया पिन (6+ अक्षर)"
-          className="px-3.5 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg"
-        />
-        <input
-          type="password"
-          aria-label="नया पिन दोबारा"
-          value={confirmPin}
-          onChange={(event) => setConfirmPin(event.target.value)}
-          placeholder="नया पिन दोबारा"
+          aria-label="नया पासवर्ड दोबारा"
+          value={confirmPassword}
+          onChange={(event) => setConfirmPassword(event.target.value)}
+          placeholder="नया पासवर्ड दोबारा"
           className="px-3.5 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg"
         />
       </div>
 
-      {pinError && (
+      {passwordError && (
         <p role="alert" className="mt-3 text-xs font-medium text-red-800 bg-red-50 border border-red-200 rounded-lg p-3 max-w-2xl">
-          {pinError}
+          {passwordError}
         </p>
       )}
-      {pinSuccess && (
+      {passwordSuccess && (
         <p className="mt-3 text-xs font-semibold text-emerald-700">
-          पिन बदल दिया गया। अगली बार नए पिन से लॉगिन करें।
+          पासवर्ड बदल दिया गया। अगली बार नए पासवर्ड से लॉगिन करें।
         </p>
       )}
 
       <button
         type="button"
         onClick={handleChangePin}
-        disabled={pinSaving}
+        disabled={passwordSaving}
         className="pm-btn-amber mt-4 px-4 py-2 text-xs cursor-pointer"
       >
         <KeyRound className="w-3.5 h-3.5" />
-        <span>{pinSaving ? 'बदला जा रहा है...' : 'पिन अपडेट करें'}</span>
+        <span>{passwordSaving ? 'बदला जा रहा है...' : 'पासवर्ड अपडेट करें'}</span>
       </button>
     </section>
     </>

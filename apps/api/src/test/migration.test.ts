@@ -41,13 +41,20 @@ describe('database migrations', () => {
       `SELECT table_name FROM information_schema.tables
        WHERE table_schema = 'public' ORDER BY table_name`
     );
-    expect(tables.rows.map((row) => row.table_name)).toEqual(['audit_logs', 'leads', 'schools']);
+    expect(tables.rows.map((row) => row.table_name)).toEqual([
+      'audit_logs',
+      'leads',
+      'password_resets',
+      'schools',
+    ]);
 
     const indexes = await db.query<{ indexname: string }>(
       `SELECT indexname FROM pg_indexes WHERE schemaname = 'public' ORDER BY indexname`
     );
     const indexNames = indexes.rows.map((row) => row.indexname);
     expect(indexNames).toContain('schools_subdomain_key');
+    expect(indexNames).toContain('schools_admin_email_key');
+    expect(indexNames).toContain('password_resets_token_hash_key');
     expect(indexNames).toContain('leads_reference_number_key');
     expect(indexNames).toContain('leads_school_created_idx');
     expect(indexNames).toContain('leads_school_status_idx');
