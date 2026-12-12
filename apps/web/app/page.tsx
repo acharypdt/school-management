@@ -38,7 +38,7 @@ import { NewSchoolConfigPanel } from '../components/new-school-config-panel';
 import { SchoolSignupPanel } from '../components/school-signup-panel';
 import { AuditTrailPanel } from '../components/audit-trail-panel';
 import { Globe, Loader2, Shield } from 'lucide-react';
-import { schoolLabel, schoolUrl } from '../lib/app-config';
+import { schoolFromPath, schoolLabel, schoolUrl } from '../lib/app-config';
 import { BrandLogo } from '../components/brand-logo';
 
 type ActiveTab =
@@ -125,10 +125,13 @@ export default function PragyaMitraApp() {
         setSchools(loadedSchools);
 
         const params = new URLSearchParams(window.location.search);
+        const pathSchool = schoolFromPath(window.location.pathname);
         const querySchool = normalizeSubdomain(params.get('school') || '');
         const savedSubdomain = localStorage.getItem(STORAGE_KEYS.ACTIVE_SUBDOMAIN) || '';
         const hostSchool = resolveHostSchool(window.location.hostname, loadedSchools);
-        const candidate = [querySchool, hostSchool, savedSubdomain].find((value) =>
+        // Canonical: /@handle seedha. Phir legacy ?school=, phir subdomain host,
+        // phir pehle saved school. (Pehele wale dono purane links chalate rahenge.)
+        const candidate = [pathSchool, querySchool, hostSchool, savedSubdomain].find((value) =>
           loadedSchools.some((school) => school.subdomain === normalizeSubdomain(value))
         );
 

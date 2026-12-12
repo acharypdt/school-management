@@ -170,9 +170,12 @@ export function NewSchoolConfigPanel({
                 htmlFor="config-subdomain"
                 className="block text-xs font-semibold text-slate-800 mb-1"
               >
-                स्कूल सबडोमेन (Subdomain ID) *
+                स्कूल हैंडल (@username) *
               </label>
               <div className="flex items-center">
+                <span className="px-2.5 py-2 text-xs font-mono text-slate-500 bg-slate-100 border border-r-0 border-slate-300 rounded-l-lg">
+                  @{APP_HOST}/
+                </span>
                 <input
                   id="config-subdomain"
                   type="text"
@@ -180,11 +183,8 @@ export function NewSchoolConfigPanel({
                   value={subdomain}
                   onChange={(e) => setSubdomain(e.target.value)}
                   placeholder="your-school"
-                  className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-l-lg focus:outline-none focus:ring-2 focus:ring-amber-600"
+                  className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-r-lg focus:outline-none focus:ring-2 focus:ring-amber-600"
                 />
-                <span className="px-2.5 py-2 text-xs font-mono text-slate-500 bg-slate-100 border border-l-0 border-slate-300 rounded-r-lg">
-                  .{APP_HOST}
-                </span>
               </div>
             </div>
 
