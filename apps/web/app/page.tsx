@@ -17,6 +17,7 @@ import {
   ApiError,
   changeAdminPin,
   currentSession,
+  invalidateSchoolsCache,
   createInquiry,
   createSchool,
   exportLeadsCsv,
@@ -56,6 +57,8 @@ const STORAGE_KEYS = {
 export default function PragyaMitraApp() {
   const [schools, setSchools] = useState<PublicSchool[]>([]);
   const [leads, setLeads] = useState<AdmissionLead[]>([]);
+  const [leadsHasMore, setLeadsHasMore] = useState(false);
+  const [leadsLoadingMore, setLeadsLoadingMore] = useState(false);
   const [dashboardCounts, setDashboardCounts] = useState<DashboardCounts | null>(null);
   const [activeSubdomain, setActiveSubdomain] = useState<string>('');
   const [sessionSchool, setSessionSchool] = useState<PublicSchool | null>(null);
@@ -68,16 +71,42 @@ export default function PragyaMitraApp() {
     try {
       const response = await listLeads();
       setLeads(response.leads);
+      setLeadsHasMore(response.hasMore);
       setDashboardCounts(response.counts);
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
         setSessionSchool(null);
         setLeads([]);
+        setLeadsHasMore(false);
         return;
       }
       throw error;
     }
   }, []);
+
+  const handleLoadMoreLeads = useCallback(async () => {
+    if (leadsLoadingMore || !leadsHasMore) return;
+    setLeadsLoadingMore(true);
+    try {
+      const response = await listLeads({ limit: 200, offset: leads.length });
+      setLeads((previous) => {
+        const seen = new Set(previous.map((l) => l.id));
+        return [...previous, ...response.leads.filter((l) => !seen.has(l.id))];
+      });
+      setLeadsHasMore(response.hasMore);
+      setDashboardCounts(response.counts);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        setSessionSchool(null);
+        setLeads([]);
+        setLeadsHasMore(false);
+        return;
+      }
+      throw error;
+    } finally {
+      setLeadsLoadingMore(false);
+    }
+  }, [leads.length, leadsHasMore, leadsLoadingMore]);
 
   useEffect(() => {
     let cancelled = false;
@@ -87,7 +116,11 @@ export default function PragyaMitraApp() {
       if (savedLang === 'en' || savedLang === 'hi') setLang(savedLang);
 
       try {
-        const loadedSchools = await listSchools();
+        // Schools + session parallel me lao (waterfall nahi) — pehla paint jaldi.
+        const [loadedSchools, session] = await Promise.all([
+          listSchools(),
+          currentSession().catch(() => null),
+        ]);
         if (cancelled) return;
         setSchools(loadedSchools);
 
@@ -103,13 +136,16 @@ export default function PragyaMitraApp() {
           normalizeSubdomain(candidate || '') || loadedSchools[0]?.subdomain || ''
         );
 
-        const session = await currentSession();
         if (cancelled) return;
         if (session) {
           setSessionSchool(session);
           setActiveSubdomain(session.subdomain);
           const response = await listLeads();
-          if (!cancelled) setLeads(response.leads);
+          if (!cancelled) {
+            setLeads(response.leads);
+            setLeadsHasMore(response.hasMore);
+            setDashboardCounts(response.counts);
+          }
         }
       } catch (error) {
         if (!cancelled) {
@@ -174,6 +210,7 @@ export default function PragyaMitraApp() {
     await logout();
     setSessionSchool(null);
     setLeads([]);
+    setLeadsHasMore(false);
   };
 
   const handleUpdateLead = async (
@@ -205,6 +242,7 @@ export default function PragyaMitraApp() {
     platformToken: string
   ): Promise<PublicSchool> => {
     const created = await createSchool(input, platformToken);
+    invalidateSchoolsCache();
     setSchools((previous) => [...previous, created]);
     handleSwitchSubdomain(created.subdomain);
     return created;
@@ -212,6 +250,7 @@ export default function PragyaMitraApp() {
 
   const handleSignupSchool = async (input: SignupApiInput): Promise<PublicSchool> => {
     const created = await signupSchool(input);
+    invalidateSchoolsCache();
     setSchools((previous) => [...previous, created]);
     setSessionSchool(created);
     setActiveSubdomain(created.subdomain);
@@ -400,6 +439,9 @@ export default function PragyaMitraApp() {
             onLogoutAdmin={handleLogoutAdmin}
             onUpdateLead={handleUpdateLead}
             onExportCsv={async (query: LeadQueryInput) => exportLeadsCsv(query, lang)}
+            hasMoreLeads={leadsHasMore}
+            loadingMoreLeads={leadsLoadingMore}
+            onLoadMoreLeads={handleLoadMoreLeads}
           />
         )}
 

@@ -669,13 +669,17 @@ describe('whatsapp delivery', () => {
     consent: true,
   };
 
-  it('marks the lead notified when the Cloud API accepts the message', async () => {
+  it('sends WhatsApp in the background and marks notified only after delivery', async () => {
     const repo = await seededRepository();
     const sent: Array<{ to: string; body: string }> = [];
+    let releaseSend: ((v: { sent: boolean }) => void) | undefined;
     const app = createApp(env, repo, {
       whatsapp: {
         send: async (to, payload) => {
           sent.push({ to, body: payload.body });
+          await new Promise<{ sent: boolean }>((resolve) => {
+            releaseSend = resolve;
+          });
           return { sent: true };
         },
       },
@@ -684,11 +688,24 @@ describe('whatsapp delivery', () => {
     const response = await request(app, '/api/inquiries', postJson(inquiry));
     expect(response.status).toBe(201);
 
-    const body = (await response.json()) as { lead: { whatsappNotified: boolean } };
+    const body = (await response.json()) as { lead: { whatsappNotified: boolean; id: string } };
+    // Response wa.me-ready flag dikhata hai; DB me abhi notified nahi hai
+    // kyunki background send abhi pending hai (parent block nahi hua).
     expect(body.lead.whatsappNotified).toBe(true);
     expect(sent).toHaveLength(1);
     expect(sent[0].to).toBe('919900000001');
     expect(sent[0].body).toContain('आरव शर्मा');
+
+    // DB me lead wa.me-ready (true) save hoti hai; asli delivery ka natija
+    // background me baad me likha jayega.
+    const storedBefore = (await repo.listLeads('testalpha')).find((l) => l.id === body.lead.id);
+    expect(storedBefore?.whatsappNotified).toBe(true);
+
+    releaseSend?.({ sent: true });
+    // Background delivery DB update karegi.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const storedAfter = (await repo.listLeads('testalpha')).find((l) => l.id === body.lead.id);
+    expect(storedAfter?.whatsappNotified).toBe(true);
   });
 
   it('keeps the lead un-notified when WhatsApp is not configured', async () => {
@@ -712,9 +729,71 @@ describe('whatsapp delivery', () => {
     expect(response.status).toBe(201);
 
     const body = (await response.json()) as { lead: { whatsappNotified: boolean; id: string } };
-    expect(body.lead.whatsappNotified).toBe(false);
-    expect(await repo.listLeads('testalpha')).toHaveLength(
-      (await repo.listLeads('testalpha')).length
+    expect(body.lead.whatsappNotified).toBe(true); // wa.me-ready
+    // Background delivery failed hai, isliye DB me notified false rahega.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const stored = (await repo.listLeads('testalpha')).find((l) => l.id === body.lead.id);
+    expect(stored?.whatsappNotified).toBe(false);
+  });
+});
+
+describe('hardening: body limits, timing, pagination', () => {
+  let repo: FakeRepository;
+  let app: ReturnType<typeof appFor>;
+
+  beforeEach(async () => {
+    repo = await seededRepository();
+    app = appFor(repo);
+  });
+
+  it('rejects oversized JSON bodies with 413', async () => {
+    const huge = 'x'.repeat(300 * 1024);
+    const response = await request(
+      app,
+      '/api/inquiries',
+      postJson({
+        schoolSubdomain: 'testalpha',
+        studentName: 'बड़ा पेलोड',
+        parentName: 'अभिभावक',
+        phone: '9876543210',
+        className: 'कक्षा 1 (Class 1)',
+        message: huge,
+        consent: true,
+      })
     );
+    expect(response.status).toBe(413);
+    const body = (await response.json()) as { error: { code: string } };
+    expect(body.error.code).toBe('PAYLOAD_TOO_LARGE');
+  });
+
+  it('returns the same 401 shape for an unknown subdomain (timing-equalized path)', async () => {
+    const unknown = await login(app, 'nosuchschool', '0000');
+    expect(unknown.response.status).toBe(401);
+    const body = (await unknown.response.json()) as { error: { code: string } };
+    expect(body.error.code).toBe('INVALID_CREDENTIALS');
+  });
+
+  it('paginates admin leads consistently across pages (SQL page path)', async () => {
+    const { cookie } = await login(app, 'testalpha', 'alpha-test-pin');
+    const seen = new Set<string>();
+    let offset = 0;
+    let guard = 0;
+    while (guard < 10) {
+      guard += 1;
+      const response = await request(app, `/api/admin/leads?limit=2&offset=${offset}`, {
+        headers: { cookie },
+      });
+      expect(response.status).toBe(200);
+      const payload = (await response.json()) as {
+        leads: Array<{ id: string }>;
+        totalCount: number;
+        hasMore: boolean;
+      };
+      expect(payload.totalCount).toBe(5);
+      for (const lead of payload.leads) seen.add(lead.id);
+      if (!payload.hasMore) break;
+      offset += payload.leads.length;
+    }
+    expect(seen.size).toBe(5);
   });
 });

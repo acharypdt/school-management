@@ -128,6 +128,9 @@ export const leadQuerySchema = z.object({
     })
     .optional(),
   searchQuery: z.string().trim().max(120).optional(),
+  // Pagination passthrough (web "load more" ke liye). Server clamp karta hai.
+  limit: z.coerce.number().int().min(1).max(500).optional(),
+  offset: z.coerce.number().int().min(0).optional(),
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;

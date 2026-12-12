@@ -6,9 +6,12 @@ import type {
   SchoolConfig,
   SchoolFeatureFlags,
 } from '@pragya/shared';
-import { normalizeSubdomain } from '@pragya/shared';
+import { computeDashboardCounts, filterSchoolLeads, normalizeSubdomain } from '@pragya/shared';
+import type { DashboardCounts } from '@pragya/shared';
 import type {
   CreateSchoolRecordInput,
+  LeadPage,
+  LeadPageQuery,
   NewAuditEntry,
   Repository,
   SchoolRecord,
@@ -69,6 +72,34 @@ export class FakeRepository implements Repository {
     return this.leads
       .filter((lead) => lead.schoolSubdomain === target)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  async listLeadsPage(
+    schoolSubdomain: string,
+    query: LeadPageQuery
+  ): Promise<LeadPage> {
+    const all = await this.listLeads(schoolSubdomain);
+    const filtered = filterSchoolLeads(all, {
+      className: query.className,
+      status: query.status,
+      dateRange: query.dateRange,
+      searchQuery: query.searchQuery,
+      now: query.now,
+    });
+    const limit = Math.max(1, Math.min(query.limit, 500));
+    const offset = Math.max(0, query.offset);
+    return {
+      leads: filtered.slice(offset, offset + limit),
+      totalCount: filtered.length,
+    };
+  }
+
+  async getDashboardCounts(
+    schoolSubdomain: string,
+    schoolClasses: string[],
+    now: Date = new Date()
+  ): Promise<DashboardCounts> {
+    return computeDashboardCounts(await this.listLeads(schoolSubdomain), schoolClasses, now);
   }
 
   async createLead(lead: AdmissionLead): Promise<AdmissionLead> {

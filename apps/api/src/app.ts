@@ -2,7 +2,6 @@ import { Hono } from 'hono';
 import { secureHeaders } from 'hono/secure-headers';
 import type { Context } from 'hono';
 import {
-  computeDashboardCounts,
   createAdmissionLead,
   createSessionToken,
   exportLeadsToCsv,
@@ -54,6 +53,11 @@ import {
 } from './middleware/session';
 
 const MAX_REFERENCE_ATTEMPTS = 6;
+
+// Valid-format PBKDF2 hash that never matches any PIN. Used only to burn the
+// same CPU time on unknown-subdomain logins (timing side-channel defense).
+const DUMMY_PIN_HASH =
+  'pbkdf2_sha256$150000$AAECAwQFBgcICQoLDA0ODw$AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8';
 
 export interface AppOptions {
   /** Tests ya custom transport ke liye override; null = WhatsApp band. */
@@ -108,36 +112,47 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
   }
 
   /**
-   * Lead banne ke baad school ko WhatsApp bhejta hai. Delivery fail ho to lead
-   * phir bhi bachti hai — sirf `whatsappNotified` false reh jata hai.
+   * WhatsApp delivery ko background me bhejo (response block kiye bina).
+   * Lead pehle hi save ho chuki hoti hai; delivery fail ho to sirf
+   * `whatsappNotified` false reh jata hai, parent ko turant reference milta hai.
    */
-  async function deliverWhatsApp(lead: AdmissionLead, school: SchoolConfig): Promise<AdmissionLead> {
-    if (!whatsapp || !school.features.whatsappNotification) {
-      return lead.whatsappNotified
-        ? ((await repository.markWhatsAppNotified(lead.schoolSubdomain, lead.id, false)) ?? lead)
-        : lead;
-    }
-
-    const result = await whatsapp.send(school.whatsappNumber, {
-      body: lead.whatsappMessageText,
-      studentName: lead.studentName,
-      className: lead.className,
-      referenceNumber: lead.referenceNumber,
-    });
-
-    if (!result.sent) {
-      if (result.reason === 'api_error') {
-        console.warn('WhatsApp delivery failed:', result.error);
+  function scheduleWhatsApp(
+    lead: AdmissionLead,
+    school: SchoolConfig,
+    ctx?: { waitUntil(promise: Promise<unknown>): void }
+  ): void {
+    const run = async (): Promise<void> => {
+      if (!whatsapp || !school.features.whatsappNotification) {
+        if (lead.whatsappNotified) {
+          await repository.markWhatsAppNotified(lead.schoolSubdomain, lead.id, false);
+        }
+        return;
       }
-      return (await repository.markWhatsAppNotified(lead.schoolSubdomain, lead.id, false)) ?? lead;
-    }
-
-    return (
-      (await repository.markWhatsAppNotified(lead.schoolSubdomain, lead.id, true)) ?? {
-        ...lead,
-        whatsappNotified: true,
+      try {
+        const result = await whatsapp.send(school.whatsappNumber, {
+          body: lead.whatsappMessageText,
+          studentName: lead.studentName,
+          className: lead.className,
+          referenceNumber: lead.referenceNumber,
+        });
+        if (!result.sent) {
+          if (result.reason === 'api_error') {
+            console.warn('WhatsApp delivery failed:', result.error);
+          }
+          await repository.markWhatsAppNotified(lead.schoolSubdomain, lead.id, false);
+          return;
+        }
+        await repository.markWhatsAppNotified(lead.schoolSubdomain, lead.id, true);
+      } catch (error) {
+        console.warn('WhatsApp delivery crashed:', error);
+        await repository.markWhatsAppNotified(lead.schoolSubdomain, lead.id, false).catch(() => undefined);
       }
-    );
+    };
+    if (ctx) {
+      ctx.waitUntil(run());
+    } else {
+      void run();
+    }
   }
 
   const app = new Hono<AppEnv>();
@@ -314,6 +329,9 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
     const input = loginSchema.parse(await readJson(c));
     const record = await repository.getSchool(input.subdomain);
     if (!record) {
+      // Timing equalization: unknown subdomain par bhi ek PBKDF2 verify
+      // chalao taaki response time se school ki maujudgi na pata chale.
+      await verifyPin(input.pin, DUMMY_PIN_HASH).catch(() => false);
       throw new AppError(401, 'INVALID_CREDENTIALS', 'सबडोमेन या पिन गलत है।');
     }
 
@@ -428,8 +446,16 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
       const lead = createAdmissionLead(school, leadInput, randomSeed());
       try {
         const saved = await repository.createLead(lead);
-        const delivered = await deliverWhatsApp(saved, school);
-        return c.json({ lead: delivered }, 201);
+        // WhatsApp background me jayega (5s timeout ke saath); parent ko
+        // reference turant milega — delivery ka natija DB me baad me likha jayega.
+        let execCtx: { waitUntil(p: Promise<unknown>): void } | undefined;
+        try {
+          execCtx = c.executionCtx;
+        } catch {
+          execCtx = undefined; // test harness / non-Worker runtime
+        }
+        scheduleWhatsApp(saved, school, execCtx);
+        return c.json({ lead: { ...saved, whatsappNotified: whatsapp ? saved.whatsappNotified : false } }, 201);
       } catch (error) {
         if (error instanceof DuplicateReferenceError) {
           lastError = error;
@@ -495,25 +521,29 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
     const session = c.get('session');
     const school = await requireSessionSchool(repository, session.sub, session.subdomain);
     const query = parseLeadQuery(c);
-    const leads = await repository.listLeads(session.subdomain);
-    const filtered = filterSchoolLeads(leads, {
-      className: query.className,
-      status: query.status,
-      dateRange: query.dateRange,
-      searchQuery: query.searchQuery,
-    });
-    const counts = computeDashboardCounts(leads, school.classes);
     const limit = clampPageSize(c.req.query('limit'));
     const offset = clampOffset(c.req.query('offset'));
-    const page = filtered.slice(offset, offset + limit);
+    // Page + total + dashboard counts — teenon SQL se, poora dataset JS me
+    // nahi aata (bade school par bhi instant).
+    const [pageResult, counts] = await Promise.all([
+      repository.listLeadsPage(session.subdomain, {
+        className: query.className,
+        status: query.status,
+        dateRange: query.dateRange,
+        searchQuery: query.searchQuery,
+        limit,
+        offset,
+      }),
+      repository.getDashboardCounts(session.subdomain, school.classes),
+    ]);
 
     return c.json({
-      leads: page,
+      leads: pageResult.leads,
       counts,
-      totalCount: filtered.length,
+      totalCount: pageResult.totalCount,
       limit,
       offset,
-      hasMore: offset + page.length < filtered.length,
+      hasMore: offset + pageResult.leads.length < pageResult.totalCount,
     });
   });
 
@@ -609,10 +639,21 @@ function parseLeadQuery(c: Context<AppEnv>) {
   return leadQuerySchema.parse(cleaned);
 }
 
+const MAX_BODY_BYTES = 256 * 1024;
+
 async function readJson(c: Context): Promise<unknown> {
+  const contentLength = Number(c.req.header('content-length'));
+  if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) {
+    throw new AppError(413, 'PAYLOAD_TOO_LARGE', 'अनुरोध का डेटा बहुत बड़ा है।');
+  }
   try {
-    return await c.req.json();
-  } catch {
+    const text = await c.req.text();
+    if (text.length > MAX_BODY_BYTES) {
+      throw new AppError(413, 'PAYLOAD_TOO_LARGE', 'अनुरोध का डेटा बहुत बड़ा है।');
+    }
+    return text ? JSON.parse(text) : null;
+  } catch (error) {
+    if (error instanceof AppError) throw error;
     throw new AppError(400, 'INVALID_JSON', 'अनुरोध का डेटा अमान्य JSON है।');
   }
 }

@@ -1,7 +1,9 @@
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { LEAD_STATUS_ORDER } from '@pragya/shared';
 import type {
   AdmissionLead,
   AuditEntry,
+  DashboardCounts,
   FormFieldsConfig,
   LeadStatus,
   SchoolConfig,
@@ -66,12 +68,35 @@ export interface UpdateSchoolPatch {
   updatedAt: string;
 }
 
+export interface LeadPageQuery {
+  className?: string;
+  status?: LeadStatus | 'ALL';
+  dateRange?: 'ALL' | 'TODAY' | 'THIS_WEEK' | string;
+  searchQuery?: string;
+  limit: number;
+  offset: number;
+  now?: Date;
+}
+
+export interface LeadPage {
+  leads: AdmissionLead[];
+  totalCount: number;
+}
+
 export interface Repository {
   listSchools(): Promise<SchoolRecord[]>;
   getSchool(subdomain: string): Promise<SchoolRecord | null>;
   createSchool(input: CreateSchoolRecordInput): Promise<SchoolRecord>;
   updateSchool(subdomain: string, patch: UpdateSchoolPatch): Promise<SchoolRecord | null>;
   listLeads(schoolSubdomain: string): Promise<AdmissionLead[]>;
+  /** SQL-level filter + pagination; counts ke liye alag full-scan nahi karta. */
+  listLeadsPage(schoolSubdomain: string, query: LeadPageQuery): Promise<LeadPage>;
+  /** Dashboard KPI counts — SQL aggregation, poora dataset JS me nahi lata. */
+  getDashboardCounts(
+    schoolSubdomain: string,
+    schoolClasses: string[],
+    now?: Date
+  ): Promise<DashboardCounts>;
   createLead(lead: AdmissionLead): Promise<AdmissionLead>;
   updateLead(
     schoolSubdomain: string,
@@ -239,6 +264,127 @@ export class DrizzleRepository implements Repository {
       .where(eq(leads.schoolSubdomain, normalizeSubdomain(schoolSubdomain)))
       .orderBy(desc(leads.createdAt));
     return rows.map(toLead);
+  }
+
+  async listLeadsPage(schoolSubdomain: string, query: LeadPageQuery): Promise<LeadPage> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    const now = query.now ?? new Date();
+    const conditions = [eq(leads.schoolSubdomain, target)];
+
+    if (query.className && query.className !== 'ALL') {
+      conditions.push(eq(leads.className, query.className));
+    }
+    if (query.status && query.status !== 'ALL') {
+      conditions.push(eq(leads.status, query.status));
+    }
+    if (query.dateRange && query.dateRange !== 'ALL') {
+      if (query.dateRange === 'TODAY') {
+        const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
+        conditions.push(sql`${leads.createdAt} >= ${start} and ${leads.createdAt} < ${end}`);
+      } else if (query.dateRange === 'THIS_WEEK') {
+        const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
+        const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+        conditions.push(sql`${leads.createdAt} >= ${start} and ${leads.createdAt} < ${end}`);
+      } else if (/^\d{4}-\d{2}-\d{2}$/.test(query.dateRange)) {
+        const start = new Date(`${query.dateRange}T00:00:00`);
+        const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
+        if (!Number.isNaN(start.getTime())) {
+          conditions.push(sql`${leads.createdAt} >= ${start} and ${leads.createdAt} < ${end}`);
+        }
+      }
+    }
+    const needle = (query.searchQuery ?? '').trim().toLowerCase();
+
+    const whereClause = needle
+      ? and(
+          ...conditions,
+          sql`(
+            lower(${leads.studentName}) like ${`%${needle.replace(/[%_\\]/g, '\\$&')}%`} escape '\\'
+            or lower(${leads.parentName}) like ${`%${needle.replace(/[%_\\]/g, '\\$&')}%`} escape '\\'
+            or lower(${leads.phone}) like ${`%${needle.replace(/[%_\\]/g, '\\$&')}%`} escape '\\'
+            or lower(${leads.referenceNumber}) like ${`%${needle.replace(/[%_\\]/g, '\\$&')}%`} escape '\\'
+          )`
+        )
+      : and(...conditions);
+
+    const [countRows, rows] = await Promise.all([
+      this.db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(leads)
+        .where(whereClause),
+      this.db
+        .select()
+        .from(leads)
+        .where(whereClause)
+        .orderBy(desc(leads.createdAt))
+        .limit(Math.max(1, Math.min(query.limit, 500)))
+        .offset(Math.max(0, query.offset)),
+    ]);
+
+    return {
+      leads: rows.map(toLead),
+      totalCount: countRows[0]?.count ?? 0,
+    };
+  }
+
+  async getDashboardCounts(
+    schoolSubdomain: string,
+    schoolClasses: string[],
+    now: Date = new Date()
+  ): Promise<DashboardCounts> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
+    const weekEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+
+    const [byStatusRows, byClassRows, windowRows] = await Promise.all([
+      this.db
+        .select({ status: leads.status, count: sql<number>`count(*)::int` })
+        .from(leads)
+        .where(eq(leads.schoolSubdomain, target))
+        .groupBy(leads.status),
+      this.db
+        .select({ className: leads.className, count: sql<number>`count(*)::int` })
+        .from(leads)
+        .where(eq(leads.schoolSubdomain, target))
+        .groupBy(leads.className),
+      this.db
+        .select({
+          total: sql<number>`count(*)::int`,
+          today: sql<number>`count(*) filter (where ${leads.createdAt} >= ${dayStart} and ${leads.createdAt} < ${new Date(dayStart.getTime() + 24 * 60 * 60 * 1000)})::int`,
+          thisWeek: sql<number>`count(*) filter (where ${leads.createdAt} >= ${weekStart} and ${leads.createdAt} < ${weekEnd})::int`,
+        })
+        .from(leads)
+        .where(eq(leads.schoolSubdomain, target)),
+    ]);
+
+    const byStatus: Record<LeadStatus, number> = {
+      NEW: 0,
+      CONTACTED: 0,
+      VISITED: 0,
+      ADMITTED: 0,
+      LOST: 0,
+    };
+    for (const status of LEAD_STATUS_ORDER) byStatus[status] = 0;
+    for (const row of byStatusRows) {
+      if (row.status in byStatus) byStatus[row.status as LeadStatus] = row.count;
+    }
+
+    const byClass: Record<string, number> = {};
+    for (const cls of schoolClasses) byClass[cls] = 0;
+    for (const row of byClassRows) {
+      byClass[row.className] = (byClass[row.className] ?? 0) + row.count;
+    }
+
+    const windowRow = windowRows[0];
+    return {
+      totalCount: windowRow?.total ?? 0,
+      todayCount: windowRow?.today ?? 0,
+      thisWeekCount: windowRow?.thisWeek ?? 0,
+      byClass,
+      byStatus: byStatus as Record<LeadStatus, number>,
+    };
   }
 
   async createLead(lead: AdmissionLead): Promise<AdmissionLead> {

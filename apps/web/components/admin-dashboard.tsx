@@ -40,6 +40,9 @@ interface AdminDashboardProps {
     updates: { status?: LeadStatus; notes?: string }
   ) => Promise<void>;
   onExportCsv: (query: LeadQueryInput) => Promise<void>;
+  hasMoreLeads?: boolean;
+  loadingMoreLeads?: boolean;
+  onLoadMoreLeads?: () => Promise<void>;
 }
 
 export function AdminDashboard({
@@ -52,6 +55,9 @@ export function AdminDashboard({
   onLogoutAdmin,
   onUpdateLead,
   onExportCsv,
+  hasMoreLeads = false,
+  loadingMoreLeads = false,
+  onLoadMoreLeads,
 }: AdminDashboardProps) {
   const t = UI_TEXT[lang];
 
@@ -696,6 +702,21 @@ export function AdminDashboard({
                 })}
               </tbody>
             </table>
+          </div>
+        )}
+        {hasMoreLeads && onLoadMoreLeads && (
+          <div className="px-5 py-4 border-t border-navy-100 bg-navy-50/60 flex flex-col sm:flex-row items-center justify-between gap-3">
+            <p className="text-xs text-slate-500">
+              {filteredLeads.length} लीड्स लोड हैं — बाकी देखने के लिए और लोड करें।
+            </p>
+            <button
+              type="button"
+              onClick={() => void onLoadMoreLeads()}
+              disabled={loadingMoreLeads}
+              className="pm-btn-primary px-4 py-2 text-xs cursor-pointer"
+            >
+              {loadingMoreLeads ? 'लोड हो रहा है...' : 'और लोड करें'}
+            </button>
           </div>
         )}
       </div>

@@ -28,26 +28,51 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(`${API_ROOT}${path}`, {
+const REQUEST_TIMEOUT_MS = 12_000;
+
+async function fetchOnce(path: string, init: RequestInit): Promise<Response> {
+  const timeoutSignal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  const signal = init.signal && 'any' in AbortSignal ? AbortSignal.any([init.signal, timeoutSignal]) : (init.signal ?? timeoutSignal);
+  return fetch(`${API_ROOT}${path}`, {
     ...init,
+    signal,
     credentials: 'include',
     headers: {
       ...(init.body ? { 'Content-Type': 'application/json' } : {}),
       ...(init.headers ?? {}),
     },
   });
+}
 
-  const payload = await readPayload(response);
-  if (!response.ok) {
-    const error = (payload as { error?: { code?: string; message?: string } } | null)?.error;
-    throw new ApiError(
-      response.status,
-      error?.code ?? 'REQUEST_FAILED',
-      error?.message ?? 'अनुरोध पूरा नहीं हो सका। कृपया पुनः प्रयास करें।'
-    );
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const method = (init.method ?? 'GET').toUpperCase();
+  // Idempotent GETs par ek halka retry — Neon cold start / transient network
+  // par pehli call aksar slow-fail hoti hai; dusra attempt turant succeed karta hai.
+  const attempts = method === 'GET' ? 2 : 1;
+  let lastError: unknown;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      const response = await fetchOnce(path, init);
+      const payload = await readPayload(response);
+      if (!response.ok) {
+        const error = (payload as { error?: { code?: string; message?: string } } | null)?.error;
+        throw new ApiError(
+          response.status,
+          error?.code ?? 'REQUEST_FAILED',
+          error?.message ?? 'अनुरोध पूरा नहीं हो सका। कृपया पुनः प्रयास करें।'
+        );
+      }
+      return payload as T;
+    } catch (error) {
+      lastError = error;
+      const isTimeout = error instanceof DOMException && error.name === 'TimeoutError';
+      const isAbort = error instanceof DOMException && error.name === 'AbortError';
+      const retryable = isTimeout || isAbort || !(error instanceof ApiError);
+      if (attempt + 1 >= attempts || !retryable) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 350));
+    }
   }
-  return payload as T;
+  throw lastError instanceof Error ? lastError : new Error('अनुरोध पूरा नहीं हो सका।');
 }
 
 async function readPayload(response: Response): Promise<unknown> {
@@ -60,9 +85,21 @@ async function readPayload(response: Response): Promise<unknown> {
   }
 }
 
+let schoolsCache: { at: number; schools: PublicSchool[] } | null = null;
+const SCHOOLS_CACHE_MS = 30_000;
+
 export async function listSchools(): Promise<PublicSchool[]> {
+  if (schoolsCache && Date.now() - schoolsCache.at < SCHOOLS_CACHE_MS) {
+    return schoolsCache.schools;
+  }
   const data = await request<{ schools: PublicSchool[] }>('/schools');
+  schoolsCache = { at: Date.now(), schools: data.schools };
   return data.schools;
+}
+
+/** Signup/create ke baad cache invalid karo taaki naya school turant dikhe. */
+export function invalidateSchoolsCache(): void {
+  schoolsCache = null;
 }
 
 export async function login(subdomain: string, pin: string): Promise<PublicSchool> {
