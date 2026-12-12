@@ -167,7 +167,7 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
   // signup step throws in production, without leaking secrets.
   app.post('/api/_diag/signup', async (c) => {
     const steps: Array<{ step: string; ok?: boolean; error?: string }> = [];
-    const run = async (name: string, fn: () => Promise<unknown>) => {
+    const run = async <T>(name: string, fn: () => Promise<T>): Promise<T> => {
       try {
         const value = await fn();
         steps.push({ step: name, ok: true });
@@ -182,11 +182,9 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
       }
     };
     try {
-      const body = (await run('readJson', () => readJson(c))) as Record<string, unknown>;
-      const input = (await run('parseSignup', async () =>
-        signupSchema.parse(body)
-      )) as ReturnType<typeof signupSchema.parse>;
-      const existing = (await run('listSchools', () => repository.listSchools())) as SchoolRecord[];
+      const body = await run('readJson', () => readJson(c));
+      const input = await run('parseSignup', async () => signupSchema.parse(body));
+      const existing = await run('listSchools', () => repository.listSchools());
       const created = await run('createTenant', () => createTenant(input));
       await run('audit', () =>
         repository.recordAudit({
