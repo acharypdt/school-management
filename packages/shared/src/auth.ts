@@ -3,7 +3,10 @@
  * Works unchanged in Cloudflare Workers and modern Node.js runtimes.
  */
 
-const PBKDF2_ITERATIONS = 150_000;
+// Cloudflare Workers' WebCrypto caps PBKDF2 at 100_000 iterations
+// (throws NotSupportedError above that). 100k is the strongest portable
+// setting and still far beyond brute-force practicality for a 6+ char PIN.
+const PBKDF2_ITERATIONS = 100_000;
 const encoder = new TextEncoder();
 
 export interface SessionPayload {
