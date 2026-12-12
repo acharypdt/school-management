@@ -182,6 +182,9 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
 
   app.get('/api/schools', async (c) => {
     const records = await repository.listSchools();
+    // Public directory: 30s browser/CDN cache. Signup/create ke turant baad
+    // web cache invalidate karta hai; purana response zyada se zyada 30s tak.
+    c.header('Cache-Control', 'public, max-age=30');
     return c.json({ schools: records.map((record) => toPublicSchool(toSchoolConfig(record))) });
   });
 
