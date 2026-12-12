@@ -28,7 +28,12 @@ export const schools = pgTable(
     cityHi: text('city_hi').notNull(),
     cityEn: text('city_en').notNull(),
     whatsappNumber: text('whatsapp_number').notNull(),
-    adminPinHash: text('admin_pin_hash').notNull(),
+    // Legacy PIN hash (kept for migration window; new logins use password).
+    adminPinHash: text('admin_pin_hash'),
+    // Email + password auth (primary). Null = password not set yet
+    // (e.g. schools created before this migration — they set it via the
+    // forgot-password email link).
+    adminPasswordHash: text('admin_password_hash'),
     adminEmail: text('admin_email').notNull(),
     classes: jsonb('classes').$type<string[]>().notNull(),
     visibleFields: jsonb('visible_fields').$type<FormFieldsConfig>().notNull(),
@@ -39,8 +44,35 @@ export const schools = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
-  (table) => [uniqueIndex('schools_subdomain_key').on(table.subdomain)]
+  (table) => [
+    uniqueIndex('schools_subdomain_key').on(table.subdomain),
+    uniqueIndex('schools_admin_email_key').on(table.adminEmail),
+  ]
 );
+
+/**
+ * Password reset tokens: sirf SHA-256 hash DB me rehta hai, plaintext token
+ * sirf email me jata hai. Single-use, 1 ghante expiry.
+ */
+export const passwordResets = pgTable(
+  'password_resets',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    schoolSubdomain: text('school_subdomain')
+      .notNull()
+      .references(() => schools.subdomain, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    tokenHash: text('token_hash').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('password_resets_token_hash_key').on(table.tokenHash),
+    index('password_resets_school_created_idx').on(table.schoolSubdomain, table.createdAt),
+  ]
+);
+
+export type PasswordResetRow = typeof passwordResets.$inferSelect;
 
 export const leads = pgTable(
   'leads',

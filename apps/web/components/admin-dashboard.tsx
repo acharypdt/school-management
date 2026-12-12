@@ -26,6 +26,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { schoolLabel } from '../lib/app-config';
+import { AdminAuthGate } from './admin-auth-gate';
 
 interface AdminDashboardProps {
   school: PublicSchool;
@@ -33,7 +34,9 @@ interface AdminDashboardProps {
   isolatedLeads: AdmissionLead[];
   serverCounts?: DashboardCounts | null;
   lang: LanguageMode;
-  onLoginAdmin: (subdomain: string, pin: string) => Promise<boolean>;
+  onLoginAdmin: (email: string, password: string) => Promise<boolean>;
+  resetToken?: string;
+  onResetPassword?: (newPassword: string) => Promise<void>;
   onLogoutAdmin: () => Promise<void>;
   onUpdateLead: (
     leadId: string,
@@ -53,6 +56,8 @@ export function AdminDashboard({
   lang,
   onLoginAdmin,
   onLogoutAdmin,
+  resetToken,
+  onResetPassword,
   onUpdateLead,
   onExportCsv,
   hasMoreLeads = false,
@@ -64,9 +69,6 @@ export function AdminDashboard({
   const isAuthenticatedForThisSchool =
     authenticatedSchoolSubdomain === school.subdomain;
 
-  const [pinInput, setPinInput] = useState('');
-  const [loginError, setLoginError] = useState<string | null>(null);
-  const [loginLoading, setLoginLoading] = useState(false);
   const [csvLoading, setCsvLoading] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -108,24 +110,6 @@ export function AdminDashboard({
       searchQuery,
     ]
   );
-
-  const handlePinSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoginError(null);
-    setLoginLoading(true);
-    try {
-      const ok = await onLoginAdmin(school.subdomain, pinInput.trim());
-      if (!ok) {
-        setLoginError('अमान्य सबडोमेन या पिन। कृपया पुनः प्रयास करें।');
-      } else {
-        setPinInput('');
-      }
-    } catch (err) {
-      setLoginError(err instanceof Error ? err.message : 'लॉगिन नहीं हो सका।');
-    } finally {
-      setLoginLoading(false);
-    }
-  };
 
   const handleExportCsv = async () => {
     setCsvLoading(true);
@@ -179,72 +163,12 @@ export function AdminDashboard({
 
   if (!isAuthenticatedForThisSchool) {
     return (
-      <div className="max-w-xl mx-auto my-6 pm-card p-6 sm:p-8">
-        <div className="flex items-center gap-2.5 text-amber-800 text-xs font-semibold mb-2">
-          <Lock className="w-4 h-4" />
-          <span>
-            मल्टी-टेनेंट सुरक्षा गेट · {schoolLabel(school.subdomain)}
-          </span>
-        </div>
-        <h1 className="text-2xl font-bold text-slate-900">
-          {t.adminLoginTitle} — {lang === 'hi' ? school.displayNameHi : school.displayNameEn}
-        </h1>
-        <p className="mt-2 text-sm text-slate-600 leading-relaxed">
-          {t.adminLoginSubtitle}
-        </p>
-
-        {authenticatedSchoolSubdomain &&
-          authenticatedSchoolSubdomain !== school.subdomain && (
-            <div className="mt-4 p-3.5 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900">
-              आप वर्तमान में <strong>{authenticatedSchoolSubdomain}</strong> के एडमिन के रूप में लॉग इन हैं।{' '}
-              <strong>{school.subdomain}</strong> की लीड्स देखने के लिए आपको{' '}
-              <strong>{school.subdomain}</strong> के एडमिन पिन से प्रमाणित करना होगा (कोई भी स्कूल दूसरे स्कूल का डेटा नहीं देख सकता)।
-            </div>
-          )}
-
-        <form onSubmit={handlePinSubmit} className="mt-6 space-y-4">
-          {loginError && (
-            <div
-              role="alert"
-              className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs font-medium text-red-800"
-            >
-              {loginError}
-            </div>
-          )}
-
-          <div>
-            <label
-              htmlFor="admin-pin-input"
-              className="block text-sm font-medium text-slate-800 mb-1.5"
-            >
-              {t.adminPinLabel} ({school.adminEmail})
-            </label>
-            <input
-              id="admin-pin-input"
-              type="password"
-              value={pinInput}
-              onChange={(e) => setPinInput(e.target.value)}
-              placeholder="एडमिन पिन दर्ज करें"
-              className="w-full px-3.5 py-2.5 text-sm font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-600"
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3 pt-1">
-            <button
-              type="submit"
-              disabled={loginLoading}
-              className="pm-btn-primary px-5 py-2.5 text-xs whitespace-nowrap cursor-pointer"
-            >
-              <KeyRound className="w-3.5 h-3.5" />
-              <span>{loginLoading ? 'लॉगिन हो रहा है...' : t.adminLoginBtn}</span>
-            </button>
-
-            <span className="text-xs text-slate-500">
-              पिन भूल गए? अपने प्लेटफ़ॉर्म एडमिन से संपर्क करें।
-            </span>
-          </div>
-        </form>
-      </div>
+      <AdminAuthGate
+        school={school}
+        authenticatedSchoolSubdomain={authenticatedSchoolSubdomain}
+        onLoginAdmin={onLoginAdmin}
+        onRequestForgot={() => undefined}
+      />
     );
   }
 

@@ -17,7 +17,7 @@ export function getTestSchools(): SchoolConfig[] {
       cityHi: 'इंदौर, मध्य प्रदेश',
       cityEn: 'Indore, Madhya Pradesh',
       whatsappNumber: '919900000001',
-      adminPin: 'alpha-test-pin',
+      adminPin: 'AlphaPass123',
       adminEmail: 'principal@testalpha.example.com',
       classes: [
         'नर्सरी (Nursery)',
@@ -49,7 +49,7 @@ export function getTestSchools(): SchoolConfig[] {
       cityHi: 'भोपाल, मध्य प्रदेश',
       cityEn: 'Bhopal, Madhya Pradesh',
       whatsappNumber: '919900000002',
-      adminPin: 'beta-test-pin',
+      adminPin: 'BetaPass123',
       adminEmail: 'admin@testbeta.example.com',
       classes: [
         'प्लेग्रुप (Playgroup)',
@@ -80,7 +80,7 @@ export function getTestSchools(): SchoolConfig[] {
       cityHi: 'लखनऊ, उत्तर प्रदेश',
       cityEn: 'Lucknow, Uttar Pradesh',
       whatsappNumber: '919900000003',
-      adminPin: 'gamma-test-pin',
+      adminPin: 'GammaPass123',
       adminEmail: 'principal@testgamma.example.com',
       classes: [
         'नर्सरी (Nursery)',

@@ -102,12 +102,33 @@ export function invalidateSchoolsCache(): void {
   schoolsCache = null;
 }
 
-export async function login(subdomain: string, pin: string): Promise<PublicSchool> {
+export async function login(email: string, password: string): Promise<PublicSchool> {
   const data = await request<{ school: PublicSchool }>('/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ subdomain, pin }),
+    body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
   });
   return data.school;
+}
+
+export async function forgotPassword(email: string): Promise<void> {
+  await request<{ ok: true }>('/auth/forgot-password', {
+    method: 'POST',
+    body: JSON.stringify({ email: email.trim().toLowerCase() }),
+  });
+}
+
+export async function resetPassword(token: string, newPassword: string): Promise<void> {
+  await request<{ ok: true }>('/auth/reset-password', {
+    method: 'POST',
+    body: JSON.stringify({ token, newPassword }),
+  });
+}
+
+export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
+  await request<{ ok: true }>('/auth/change-password', {
+    method: 'POST',
+    body: JSON.stringify({ currentPassword, newPassword }),
+  });
 }
 
 export async function logout(): Promise<void> {
@@ -201,12 +222,8 @@ export async function signupSchool(input: SignupApiInput): Promise<PublicSchool>
   return data.school;
 }
 
-export async function changeAdminPin(currentPin: string, newPin: string): Promise<void> {
-  await request<{ ok: true }>('/auth/change-pin', {
-    method: 'POST',
-    body: JSON.stringify({ currentPin, newPin }),
-  });
-}
+/** @deprecated Use changePassword. Kept as alias during migration. */
+export const changeAdminPin = changePassword;
 
 export async function exportLeadsCsv(
   query: LeadQueryInput = {},

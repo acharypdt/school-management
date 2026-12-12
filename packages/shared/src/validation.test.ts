@@ -50,10 +50,18 @@ describe('request schemas', () => {
     const base = {
       displayNameHi: 'टेस्ट डेल्टा पब्लिक स्कूल',
       whatsappNumber: '919900000099',
-      adminPin: 'delta-test-pin',
+      adminEmail: 'principal@testdelta.example.com',
+      adminPassword: 'DeltaPass123',
       classes: ['कक्षा 1 (Class 1)'],
     };
     expect(() => registerSchoolSchema.parse({ ...base, subdomain: 'api' })).toThrow();
     expect(() => registerSchoolSchema.parse({ ...base, subdomain: 'testdelta' })).not.toThrow();
+    // Weak password (no digit) and missing email are rejected.
+    expect(() =>
+      registerSchoolSchema.parse({ ...base, subdomain: 'testdelta', adminPassword: 'onlyletters' })
+    ).toThrow();
+    expect(() =>
+      registerSchoolSchema.parse({ ...base, subdomain: 'testdelta', adminEmail: 'not-an-email' })
+    ).toThrow();
   });
 });

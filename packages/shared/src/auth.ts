@@ -58,6 +58,33 @@ export async function hashPin(pin: string): Promise<string> {
   )}`;
 }
 
+/** Password hashing = PIN hashing (same PBKDF2), naam email+password flow ke liye clear hai. */
+export const hashPassword = hashPin;
+export const verifyPassword = (password: string, storedHash: string): Promise<boolean> =>
+  verifyPin(password, storedHash);
+
+/** Password policy: kam se kam 8 akshar, ek letter + ek digit zaroori. */
+export function isStrongPassword(password: string): boolean {
+  return (
+    password.length >= 8 &&
+    password.length <= 128 &&
+    /[A-Za-z]/.test(password) &&
+    /\d/.test(password)
+  );
+}
+
+/** Forgot-password token: 32 random bytes (base64url). Sirf iska SHA-256 hash DB me jata hai. */
+export function generateResetToken(): string {
+  const bytes = new Uint8Array(new ArrayBuffer(32));
+  crypto.getRandomValues(bytes);
+  return toBase64Url(bytes);
+}
+
+export async function hashResetToken(token: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', encoder.encode(token));
+  return toBase64Url(new Uint8Array(digest));
+}
+
 export async function verifyPin(pin: string, storedHash: string): Promise<boolean> {
   const [algorithm, iterationsRaw, saltRaw, hashRaw] = storedHash.split('$');
   if (algorithm !== 'pbkdf2_sha256' || !iterationsRaw || !saltRaw || !hashRaw) {

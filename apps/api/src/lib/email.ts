@@ -1,0 +1,135 @@
+/**
+ * Transactional email sender — Zoho CPaaS (formerly ZeptoMail).
+ *
+ * API: POST https://cpaas.zoho.com/v1.1/email
+ * Auth: Authorization: Zoho-enczapikey <API_KEY>
+ * Body: { from: {address}, to: [{email_address: {address}}], subject, htmlbody }
+ *
+ * Env (secrets, never committed):
+ *   ZOHO_CPAAS_API_KEY  — Zoho CPaaS API key (enczapikey)
+ *   ZOHO_FROM           — verified sender address on your domain
+ *   ZOHO_CPAAS_BASE     — optional override (default https://cpaas.zoho.com)
+ *
+ * Without config the client is a log-only stub so forgot-password still
+ * works end-to-end in dev/tests (token is logged, never returned to client).
+ * Set the two secrets and real mail flows automatically — no code change.
+ */
+
+export interface EmailEnv {
+  ZOHO_CPAAS_API_KEY?: string;
+  ZOHO_FROM?: string;
+  ZOHO_CPAAS_BASE?: string;
+  /** Public web origin used to build reset links. */
+  APP_ORIGIN?: string;
+}
+
+export interface PasswordResetMail {
+  to: string;
+  schoolName: string;
+  resetUrl: string;
+}
+
+export interface EmailClient {
+  sendPasswordReset(mail: PasswordResetMail): Promise<{ sent: boolean; reason?: string }>;
+}
+
+const DEFAULT_CPAAS_BASE = 'https://cpaas.zoho.com';
+
+export function isEmailConfigured(env: EmailEnv): boolean {
+  return Boolean(env.ZOHO_CPAAS_API_KEY?.trim() && env.ZOHO_FROM?.trim());
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+export function passwordResetHtml(mail: PasswordResetMail): string {
+  const school = escapeHtml(mail.schoolName);
+  const url = escapeHtml(mail.resetUrl);
+  return `<!doctype html>
+<html lang="hi"><head><meta charset="utf-8"></head>
+<body style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#172a4a;background:#f2f5fa;margin:0;padding:24px">
+  <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e3eaf4;border-radius:16px;padding:28px">
+    <div style="font-size:12px;letter-spacing:.14em;color:#b45309;font-weight:700">प्रज्ञा मित्र · PRAGYA MITRA</div>
+    <h1 style="font-size:22px;margin:10px 0 8px">पासवर्ड रीसेट करें</h1>
+    <p style="font-size:14px;line-height:1.6;color:#475569">
+      नमस्ते,<br><br>
+      <strong style="color:#172a4a">${school}</strong> के लिए पासवर्ड रीसेट का अनुरोध मिला है।
+      नीचे दिए बटन से <strong>1 घंटे के अंदर</strong> नया पासवर्ड सेट करें:
+    </p>
+    <p style="margin:20px 0">
+      <a href="${url}" style="display:inline-block;background:#f59e0b;color:#0b1626;font-weight:700;font-size:14px;text-decoration:none;padding:12px 22px;border-radius:12px">पासवर्ड रीसेट करें</a>
+    </p>
+    <p style="font-size:12px;line-height:1.6;color:#94a3b8;word-break:break-all">
+      अगर बटन काम न करे तो यह लिंक खोलें:<br>${url}
+    </p>
+    <p style="font-size:13px;line-height:1.6;color:#475569;border-top:1px solid #e3eaf4;padding-top:14px;margin-top:18px">
+      अगर आपने यह अनुरोध नहीं किया, तो इस ईमेल को अनदेखा करें — आपका पासवर्ड नहीं बदलेगा।<br>
+      — प्रज्ञा मित्र टीम
+    </p>
+  </div>
+</body></html>`;
+}
+
+export function createEmailClient(env: EmailEnv, override?: EmailClient | null): EmailClient | null {
+  if (override !== undefined) return override;
+  if (!isEmailConfigured(env)) return null;
+
+  const apiKey = env.ZOHO_CPAAS_API_KEY!.trim();
+  const from = env.ZOHO_FROM!.trim();
+  const base = (env.ZOHO_CPAAS_BASE?.trim() || DEFAULT_CPAAS_BASE).replace(/\/+$/, '');
+
+  return {
+    async sendPasswordReset(mail) {
+      const subject = 'प्रज्ञा मित्र — पासवर्ड रीसेट करें';
+      try {
+        const response = await fetch(`${base}/v1.1/email`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Zoho-enczapikey ${apiKey}`,
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            from: { address: from },
+            to: [{ email_address: { address: mail.to } }],
+            subject,
+            htmlbody: passwordResetHtml(mail),
+          }),
+          // Never let a slow provider stall the request (handler runs in waitUntil anyway).
+          signal: AbortSignal.timeout(5000),
+        });
+        if (!response.ok) {
+          const detail = await response.text().catch(() => '');
+          console.warn('Zoho CPaaS mail failed:', response.status, detail.slice(0, 300));
+          return { sent: false, reason: 'api_error' };
+        }
+        return { sent: true };
+      } catch (error) {
+        console.warn('Zoho CPaaS mail crashed:', error);
+        return { sent: false, reason: 'network' };
+      }
+    },
+  };
+}
+
+/** Stub used when Zoho CPaaS is not configured: logs the link server-side only. */
+export function createConsoleEmailClient(): EmailClient {
+  return {
+    async sendPasswordReset(mail) {
+      console.info(
+        `[email-stub] password reset for ${mail.to} (${mail.schoolName}): ${mail.resetUrl}`
+      );
+      return { sent: true, reason: 'stub' };
+    },
+  };
+}
+
+export function buildResetUrl(appOrigin: string | undefined, token: string): string {
+  const origin = (appOrigin?.trim() || 'https://school.nasven.com').replace(/\/+$/, '');
+  return `${origin}/?reset_token=${encodeURIComponent(token)}`;
+}

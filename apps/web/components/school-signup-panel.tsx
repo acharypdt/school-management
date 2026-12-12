@@ -30,7 +30,8 @@ export function SchoolSignupPanel({
   const [displayNameHi, setDisplayNameHi] = useState('');
   const [cityHi, setCityHi] = useState('');
   const [whatsappNumber, setWhatsappNumber] = useState('');
-  const [adminPin, setAdminPin] = useState('');
+  const [adminPassword, setAdminPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [adminEmail, setAdminEmail] = useState('');
   const [inviteCode, setInviteCode] = useState('');
   const [classesInput, setClassesInput] = useState(DEFAULT_CLASSES.join('\n'));
@@ -55,8 +56,20 @@ export function SchoolSignupPanel({
       setError('यह सबडोमेन पहले से किसी स्कूल के पास है। कृपया दूसरा चुनें।');
       return;
     }
-    if (adminPin.trim().length < 6) {
-      setError('एडमिन पिन कम से कम 6 अक्षरों का होना चाहिए।');
+    if (!/^[^^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail.trim())) {
+      setError('कृपया मान्य ईमेल दर्ज करें — यही आपकी login ID होगी।');
+      return;
+    }
+    if (existingSchools.some((sc) => sc.adminEmail.trim().toLowerCase() === adminEmail.trim().toLowerCase())) {
+      setError('यह ईमेल पहले से किसी स्कूल के नाम पर है। दूसरा ईमेल चुनें या login करें।');
+      return;
+    }
+    if (adminPassword.length < 8 || !/[A-Za-z]/.test(adminPassword) || !/\d/.test(adminPassword)) {
+      setError('पासवर्ड कम से कम 8 अक्षरों का हो, एक अक्षर (A-Z) और एक अंक (0-9) ज़रूरी है।');
+      return;
+    }
+    if (adminPassword !== confirmPassword) {
+      setError('पासवर्ड और उसका दोहराव मेल नहीं खाते।');
       return;
     }
 
@@ -74,8 +87,8 @@ export function SchoolSignupPanel({
         cityHi: cityHi.trim(),
         cityEn: '',
         whatsappNumber: whatsappNumber.trim(),
-        adminPin: adminPin.trim(),
-        adminEmail: adminEmail.trim(),
+        adminEmail: adminEmail.trim().toLowerCase(),
+        adminPassword,
         classes: classes.length > 0 ? classes : DEFAULT_CLASSES,
         visibleFields: { parentName: true, message: true },
         features: {
@@ -126,7 +139,8 @@ export function SchoolSignupPanel({
               setDisplayNameHi('');
               setCityHi('');
               setWhatsappNumber('');
-              setAdminPin('');
+              setAdminPassword('');
+              setConfirmPassword('');
               setAdminEmail('');
             }}
             className="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer"
@@ -150,7 +164,7 @@ export function SchoolSignupPanel({
       <h1 className="text-xl font-bold text-slate-900">अपना स्कूल खुद सेटअप करें</h1>
       <p className="mt-2 text-sm text-slate-600">
         नीचे जानकारी भरें — स्कूल तुरंत बन जाएगा और आप एडमिन के रूप में लॉग इन हो जाएँगे। बाद में
-        सेटिंग्स टैब से कक्षाएँ, फ़ॉर्म फ़ील्ड, फ़ीचर और पिन कभी भी बदल सकते हैं।
+        सेटिंग्स टैब से कक्षाएँ, फ़ॉर्म फ़ील्ड, फ़ीचर और पासवर्ड कभी भी बदल सकते हैं।
       </p>
 
       <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -219,28 +233,45 @@ export function SchoolSignupPanel({
         </div>
 
         <div>
-          <label htmlFor="signup-pin" className="block text-xs font-semibold text-slate-800 mb-1">
-            एडमिन पिन
+          <label htmlFor="signup-password" className="block text-xs font-semibold text-slate-800 mb-1">
+            पासवर्ड (Password) *
           </label>
           <input
-            id="signup-pin"
+            id="signup-password"
             type="password"
             required
-            minLength={6}
-            maxLength={64}
-            value={adminPin}
-            onChange={(event) => setAdminPin(event.target.value)}
-            placeholder="कम से कम 6 अक्षर"
-            className="w-full px-3.5 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg"
+            minLength={8}
+            maxLength={128}
+            autoComplete="new-password"
+            value={adminPassword}
+            onChange={(event) => setAdminPassword(event.target.value)}
+            placeholder="कम से कम 8 अक्षर (अक्षर + अंक)"
+            className="pm-input font-mono"
           />
           <p className="mt-1 text-[11px] text-slate-500">
-            5 गलत प्रयासों पर खाता 15 मिनट के लिए लॉक हो जाता है।
+            एक अक्षर (A-Z) और एक अंक (0-9) ज़रूरी है। 5 गलत प्रयासों पर खाता 15 मिनट के लिए लॉक हो जाता है।
           </p>
         </div>
 
         <div>
+          <label htmlFor="signup-confirm" className="block text-xs font-semibold text-slate-800 mb-1">
+            पासवर्ड दोबारा *
+          </label>
+          <input
+            id="signup-confirm"
+            type="password"
+            required
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={(event) => setConfirmPassword(event.target.value)}
+            placeholder="वही पासवर्ड दोबारा लिखें"
+            className="pm-input font-mono"
+          />
+        </div>
+
+        <div>
           <label htmlFor="signup-email" className="block text-xs font-semibold text-slate-800 mb-1">
-            एडमिन ईमेल (वैकल्पिक)
+            एडमिन ईमेल (Login ID) *
           </label>
           <input
             id="signup-email"

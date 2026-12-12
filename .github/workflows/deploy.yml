@@ -118,6 +118,11 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
           PLATFORM_SETUP_TOKEN: ${{ secrets.PLATFORM_SETUP_TOKEN }}
+          WHATSAPP_TOKEN: ${{ secrets.WHATSAPP_TOKEN }}
+          WHATSAPP_PHONE_NUMBER_ID: ${{ secrets.WHATSAPP_PHONE_NUMBER_ID }}
+          ZOHO_CPAAS_API_KEY: ${{ secrets.ZOHO_CPAAS_API_KEY }}
+          ZOHO_FROM: ${{ secrets.ZOHO_FROM }}
+          ZOHO_CPAAS_BASE: ${{ secrets.ZOHO_CPAAS_BASE }}
         run: |
           missing=0
           for name in DATABASE_URL SESSION_SECRET PLATFORM_SETUP_TOKEN; do
@@ -137,6 +142,16 @@ jobs:
             echo "WhatsApp Cloud API secrets set"
           else
             echo "WhatsApp secrets missing; auto-send band rahega (wa.me link phir bhi milta hai)"
+          fi
+          # Zoho CPaaS email optional hai: forgot-password mail tab hi jayega jab
+          # dono secrets set hon. Bina inke console stub chalega (dev paryapt nahi,
+          # production me link users ko nahi milega — isliye secrets zaroor set karein).
+          if [ -n "${ZOHO_CPAAS_API_KEY:-}" ] && [ -n "${ZOHO_FROM:-}" ]; then
+            printf '%s' "$ZOHO_CPAAS_API_KEY" | pnpm exec wrangler secret put ZOHO_CPAAS_API_KEY
+            printf '%s' "$ZOHO_FROM" | pnpm exec wrangler secret put ZOHO_FROM
+            echo "Zoho CPaaS email secrets set"
+          else
+            echo "Zoho CPaaS secrets missing; forgot-password mail stub mode me rahega"
           fi
           pnpm exec wrangler deploy
 
