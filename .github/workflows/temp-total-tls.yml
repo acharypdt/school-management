@@ -1,0 +1,40 @@
+name: TEMP inspect zone TLS (one-time, read-only)
+
+# One-time read-only inspection: lists zone plan, certificate packs and
+# Total TLS status so we can pick a free path for *.school.nasven.com.
+# Makes NO changes. Deleted right after — do not reuse.
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: temp-total-tls
+  cancel-in-progress: false
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Inspect zone TLS (read-only)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          auth="Authorization: Bearer ${CLOUDFLARE_API_TOKEN}"
+          ZONE_ID=$(curl -sS "https://api.cloudflare.com/client/v4/zones?name=nasven.com" -H "$auth" \
+            | python3 -c "import sys,json; d=json.load(sys.stdin); print(d['result'][0]['id'] if d.get('result') else '')")
+          echo "ZONE_ID=$ZONE_ID"
+          echo "== zone plan =="
+          curl -sS "https://api.cloudflare.com/client/v4/zones/${ZONE_ID}" -H "$auth" \
+            | python3 -c "import sys,json; r=json.load(sys.stdin).get('result',{}); print('plan:', r.get('plan'))"
+          echo "== certificate packs =="
+          curl -sS "https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/ssl/certificate_packs?status=all" -H "$auth" \
+            | python3 -c "import sys,json; d=json.load(sys.stdin); [print(p.get('type'), '|', p.get('status'), '|', p.get('hosts')) for p in d.get('result',[])]"
+          echo "== total_tls =="
+          curl -sS "https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/acm/total_tls" -H "$auth" || true
+          echo
+          echo "== universal ssl setting =="
+          curl -sS "https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/settings/universal_ssl" -H "$auth" || true
+          echo
