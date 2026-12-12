@@ -38,3 +38,12 @@ jobs:
           echo "== universal ssl setting =="
           curl -sS "https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/settings/universal_ssl" -H "$auth" || true
           echo
+
+          echo "== Pages project domains =="
+          curl -sS "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/pages/projects/${CLOUDFLARE_PAGES_PROJECT:-pragya-mitra-web}/domains" -H "$auth" \
+            | python3 -c "import sys,json; d=json.load(sys.stdin); print('success:', d.get('success')); [print('domain:', x.get('name'), '|', x.get('status'), '|', x.get('verification_data')) for x in d.get('result',[])]" || true
+          echo
+          echo "== DNS records for school / wildcard =="
+          curl -sS "https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/dns_records?per_page=100" -H "$auth" \
+            | python3 -c "import sys,json; d=json.load(sys.stdin); [print(r.get('type'), r.get('name'), '->', r.get('content'), '| proxied:', r.get('proxied')) for r in d.get('result',[]) if 'school' in str(r.get('name'))]" || true
+          echo
