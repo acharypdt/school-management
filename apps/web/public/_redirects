@@ -1,4 +1,1 @@
-# Zoho-style school handles: /@yagya-ashram -> app (/) — URL bar me @handle
-# bana rehta hai, app boot path se school resolve karta hai.
-# Sirf valid handle shape (a-z0-9-) hi app par jayega; baaki sab 404 rahega.
-/@*  /index.html  200
+/@* / 200
