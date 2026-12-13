@@ -369,7 +369,7 @@ export function StudentsPanel({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="छात्र का नाम, फ़ोन या एडमिशन नंबर से खोजें..."
-                className="pm-input pl-9"
+                className="pm-input pl-11"
               />
             </div>
           </div>

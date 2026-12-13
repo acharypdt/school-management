@@ -138,7 +138,7 @@ export function SchoolsDirectory({ schools, lang, onSelectSchool }: SchoolsDirec
                     ? 'स्कूल का नाम या शहर लिखें...'
                     : 'Type school name or city...'
                 }
-                className="pm-input pl-9"
+                className="pm-input pl-11"
               />
             </div>
           </div>
@@ -230,7 +230,9 @@ export function SchoolsDirectory({ schools, lang, onSelectSchool }: SchoolsDirec
             return (
               <article
                 key={school.subdomain}
-                className={`pm-card pm-kpi-accent ${CARD_ACCENTS[hash % CARD_ACCENTS.length]} pm-rise p-5 flex flex-col gap-4 hover:shadow-lift transition-shadow`}
+                className={`pm-card pm-kpi-accent ${CARD_ACCENTS[hash % CARD_ACCENTS.length]} ${
+                  school.features.admissionInquiry ? 'pm-card-featured' : 'pm-card-quiet'
+                } pm-rise p-5 flex flex-col gap-4 hover:shadow-lift transition-shadow`}
                 data-testid={`directory-card-${school.subdomain}`}
               >
                 <div className="flex items-start gap-3.5">

@@ -398,7 +398,7 @@ export function ExamsPanel({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="परीक्षा का नाम खोजें..."
-                className="pm-input pl-9"
+                className="pm-input pl-11"
               />
             </div>
           </div>
