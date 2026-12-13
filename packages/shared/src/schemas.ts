@@ -4,6 +4,7 @@ import {
   ATTENDANCE_STATUS_ORDER,
   EXAM_TYPE_ORDER,
   LEAD_STATUS_ORDER,
+  LESSON_DAY_ORDER,
   STAFF_STATUS_ORDER,
   STAFF_TYPE_ORDER,
   STUDENT_STATUS_ORDER,
@@ -392,6 +393,60 @@ export const examQuerySchema = z.object({
   searchQuery: z.string().trim().max(200).optional(),
 });
 
+const lessonTimeSchema = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'समय HH:MM प्रारूप में दर्ज करें (उदा. 09:30)।' });
+
+export const createLessonSchema = z
+  .object({
+    className: z.string().trim().min(1, 'कृपया कक्षा चुनें।').max(120),
+    subject: z.string().trim().min(1, 'कृपया विषय दर्ज करें।').max(120),
+    teacherId: z.string().trim().min(1).max(64).optional().nullable(),
+    day: z.enum(LESSON_DAY_ORDER),
+    startTime: lessonTimeSchema,
+    endTime: lessonTimeSchema,
+    period: z.number().int().min(1).max(20).optional().nullable(),
+    room: z.string().trim().max(60).optional().default(''),
+    notes: z.string().max(2000).optional().default(''),
+  })
+  .refine((value) => value.endTime > value.startTime, {
+    message: 'समाप्ति समय शुरुआत के बाद होना चाहिए।',
+    path: ['endTime'],
+  });
+
+export const updateLessonSchema = z
+  .object({
+    className: z.string().trim().min(1, 'कृपया कक्षा चुनें।').max(120).optional(),
+    subject: z.string().trim().min(1, 'कृपया विषय दर्ज करें।').max(120).optional(),
+    teacherId: z.string().trim().min(1).max(64).optional().nullable(),
+    day: z.enum(LESSON_DAY_ORDER).optional(),
+    startTime: lessonTimeSchema.optional(),
+    endTime: lessonTimeSchema.optional(),
+    period: z.number().int().min(1).max(20).optional().nullable(),
+    room: z.string().trim().max(60).optional(),
+    notes: z.string().max(2000).optional(),
+    expectedVersion: z.number().int().min(0).optional(),
+  })
+  .refine(
+    (value) =>
+      value.className !== undefined ||
+      value.subject !== undefined ||
+      value.teacherId !== undefined ||
+      value.day !== undefined ||
+      value.startTime !== undefined ||
+      value.endTime !== undefined ||
+      value.period !== undefined ||
+      value.room !== undefined ||
+      value.notes !== undefined,
+    { message: 'कम से एक फ़ील्ड बदलना आवश्यक है।' }
+  );
+
+export const lessonQuerySchema = z.object({
+  className: z.string().trim().max(120).optional(),
+  day: z.union([z.enum(LESSON_DAY_ORDER), z.literal('ALL')]).optional(),
+  searchQuery: z.string().trim().max(200).optional(),
+});
+
 export const referenceLookupSchema = z.object({
   schoolSubdomain: subdomainSchema,
   referenceNumber: z.string().trim().min(6).max(40),
@@ -514,3 +569,6 @@ export type StaffQueryInput = z.infer<typeof staffQuerySchema>;
 export type CreateExamApiInput = z.infer<typeof createExamSchema>;
 export type UpdateExamApiInput = z.infer<typeof updateExamSchema>;
 export type ExamQueryInput = z.infer<typeof examQuerySchema>;
+export type CreateLessonApiInput = z.infer<typeof createLessonSchema>;
+export type UpdateLessonApiInput = z.infer<typeof updateLessonSchema>;
+export type LessonQueryInput = z.infer<typeof lessonQuerySchema>;

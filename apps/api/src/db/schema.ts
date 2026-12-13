@@ -17,6 +17,7 @@ import {
   ATTENDANCE_STATUS_ORDER,
   EXAM_TYPE_ORDER,
   LEAD_STATUS_ORDER,
+  LESSON_DAY_ORDER,
   STAFF_STATUS_ORDER,
   STAFF_TYPE_ORDER,
   STUDENT_STATUS_ORDER,
@@ -24,6 +25,7 @@ import {
   type AttendanceStatus,
   type ExamType,
   type FormFieldsConfig,
+  type LessonDay,
   type LeadStatus,
   type SchoolFeatureFlags,
   type StaffStatus,
@@ -411,6 +413,50 @@ export const exams = pgTable(
   ]
 );
 
+/**
+ * Timetable lessons: ek class ka ek period (din × samay × vishay × teacher).
+ * Teacher delete par link null ho jata hai (lesson rehta hai).
+ * Samay HH:MM text hai — DB check end > start enforce karta hai.
+ */
+export const lessons = pgTable(
+  'lessons',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    schoolSubdomain: text('school_subdomain')
+      .notNull()
+      .references(() => schools.subdomain, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    className: text('class_name').notNull(),
+    subject: text('subject').notNull(),
+    teacherId: uuid('teacher_id').references(() => staffMembers.id, { onDelete: 'set null' }),
+    day: text('day').$type<LessonDay>().notNull(),
+    startTime: text('start_time').notNull(),
+    endTime: text('end_time').notNull(),
+    period: integer('period'),
+    room: text('room').notNull().default(''),
+    notes: text('notes').notNull().default(''),
+    /** Optimistic-locking revision. */
+    version: integer('version').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('lessons_school_class_day_idx').on(
+      table.schoolSubdomain,
+      table.className,
+      table.day
+    ),
+    index('lessons_school_day_idx').on(table.schoolSubdomain, table.day),
+    check(
+      'lessons_day_check',
+      sql`${table.day} in (${sql.join(
+        LESSON_DAY_ORDER.map((day) => sql.raw(`'${day.replace(/'/g, "''")}'`)),
+        sql`, `
+      )})`
+    ),
+    check('lessons_time_check', sql`${table.endTime} > ${table.startTime}`),
+  ]
+);
+
 export type SchoolRow = typeof schools.$inferSelect;
 export type NewSchoolRow = typeof schools.$inferInsert;
 export type LeadRow = typeof leads.$inferSelect;
@@ -427,6 +473,8 @@ export type StaffRow = typeof staffMembers.$inferSelect;
 export type NewStaffRow = typeof staffMembers.$inferInsert;
 export type ExamRow = typeof exams.$inferSelect;
 export type NewExamRow = typeof exams.$inferInsert;
+export type LessonRow = typeof lessons.$inferSelect;
+export type NewLessonRow = typeof lessons.$inferInsert;
 
 /**
  * Audit trail: kaun sa lead ya setting kab badla. School-scoped, sirf admin

@@ -7,6 +7,7 @@ import {
   createAttendanceSchema,
   createExamSchema,
   createLeadSchema,
+  createLessonSchema,
   createResultSchema,
   createStaffSchema,
   createStudentSchema,
@@ -315,6 +316,46 @@ describe('request schemas', () => {
         subject: 'Maths',
         marksObtained: 80,
         maxMarks: 100,
+      })
+    ).toThrow();
+  });
+
+  it('validates lesson time format and ordering', () => {
+    const parsed = createLessonSchema.parse({
+      className: 'कक्षा 6 (Class 6)',
+      subject: 'गणित (Maths)',
+      day: 'MONDAY',
+      startTime: '09:00',
+      endTime: '09:45',
+    });
+    expect(parsed.room).toBe('');
+    expect(parsed.teacherId).toBeUndefined();
+
+    expect(() =>
+      createLessonSchema.parse({
+        className: 'X',
+        subject: 'Y',
+        day: 'MONDAY',
+        startTime: '09:45',
+        endTime: '09:00',
+      })
+    ).toThrow();
+    expect(() =>
+      createLessonSchema.parse({
+        className: 'X',
+        subject: 'Y',
+        day: 'MONDAY',
+        startTime: '9am',
+        endTime: '09:45',
+      })
+    ).toThrow();
+    expect(() =>
+      createLessonSchema.parse({
+        className: 'X',
+        subject: 'Y',
+        day: 'SUNDAY',
+        startTime: '09:00',
+        endTime: '09:45',
       })
     ).toThrow();
   });
