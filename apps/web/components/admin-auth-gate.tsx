@@ -99,38 +99,38 @@ export function AdminAuthGate({
 
   return (
     <div className="max-w-xl mx-auto my-6 pm-card p-6 sm:p-8">
-      <div className="flex items-center gap-2.5 text-amber-800 text-xs font-semibold mb-2">
+      <div className="flex items-center gap-2.5 text-warning-800 text-xs font-semibold mb-2">
         <Lock className="w-4 h-4" />
         <span>एडमिन लॉगिन · {schoolLabel(school.subdomain)}</span>
       </div>
-      <h1 className="text-2xl font-bold text-slate-900">
+      <h1 className="text-h1 font-bold text-fg">
         {school.displayNameHi} — एडमिन लॉगिन
       </h1>
-      <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+      <p className="mt-2 text-small text-fg-muted leading-relaxed">
         केवल इसी स्कूल के एडमिन अपनी लीड्स और सेटिंग्स देख सकते हैं। ईमेल + पासवर्ड से लॉगिन करें —
         subdomain याद रखने की ज़रूरत नहीं।
       </p>
 
       {authenticatedSchoolSubdomain && authenticatedSchoolSubdomain !== school.subdomain && (
-        <div className="mt-4 p-3.5 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900">
+        <div className="mt-4 p-3.5 bg-warning-50 border border-warning-200 rounded-lg text-xs text-warning-800">
           आप वर्तमान में <strong>{authenticatedSchoolSubdomain}</strong> के एडमिन हैं।{' '}
           <strong>{school.subdomain}</strong> के लिए उस स्कूल के ईमेल + पासवर्ड से लॉगिन करें।
         </div>
       )}
 
       {notice && (
-        <div role="status" className="mt-4 p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs font-medium text-emerald-900">
+        <div role="status" className="mt-4 pm-alert-success">
           {notice}
         </div>
       )}
       {error && (
-        <div role="alert" className="mt-4 p-3 bg-red-50 border border-red-200 rounded-lg text-xs font-medium text-red-800">
+        <div role="alert" className="mt-4 pm-alert-error">
           {error}
         </div>
       )}
 
       {mode === 'reset' && (
-        <p className="mt-4 text-xs font-medium text-brand-700 bg-brand-100/60 border border-brand-500/20 rounded-lg p-3">
+        <p className="mt-4 text-xs font-medium text-warning-800 bg-warning-100 border border-warning-200 rounded-lg p-3">
           Reset link मिला है — नीचे नया पासवर्ड सेट करें (1 घंटे के अंदर)।
         </p>
       )}
@@ -138,7 +138,7 @@ export function AdminAuthGate({
       {mode === 'login' && (
         <form onSubmit={handleLogin} className="mt-6 space-y-4">
           <div>
-            <label htmlFor="admin-email-input" className="block text-sm font-medium text-slate-800 mb-1.5">
+            <label htmlFor="admin-email-input" className="pm-label">
               ईमेल (Email)
             </label>
             <input
@@ -153,7 +153,7 @@ export function AdminAuthGate({
             />
           </div>
           <div>
-            <label htmlFor="admin-password-input" className="block text-sm font-medium text-slate-800 mb-1.5">
+            <label htmlFor="admin-password-input" className="pm-label">
               पासवर्ड (Password)
             </label>
             <input
@@ -168,14 +168,14 @@ export function AdminAuthGate({
             />
           </div>
           <div className="flex flex-wrap items-center gap-3 pt-1">
-            <button type="submit" disabled={loading} className="pm-btn-primary px-5 py-2.5 text-xs cursor-pointer">
+            <button type="submit" disabled={loading} className="pm-btn-primary px-5 py-2.5 text-xs cursor-pointer w-full sm:w-auto">
               {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <KeyRound className="w-3.5 h-3.5" />}
               <span>{loading ? 'लॉगिन हो रहा है...' : 'एडमिन डैशबोर्ड खोलें'}</span>
             </button>
             <button
               type="button"
               onClick={() => { setMode('forgot'); onRequestForgot(); }}
-              className="text-xs font-semibold text-brand-700 hover:underline cursor-pointer"
+              className="inline-flex min-h-11 items-center px-2 text-small font-semibold text-warning-700 hover:underline cursor-pointer"
             >
               पासवर्ड भूल गए?
             </button>
@@ -185,11 +185,11 @@ export function AdminAuthGate({
 
       {mode === 'forgot' && (
         <form onSubmit={handleForgot} className="mt-6 space-y-4">
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-fg-muted">
             अपना पंजीकृत ईमेल डालें — आपको 1 घंटे तक चलने वाला password reset link ईमेल पर मिलेगा।
           </p>
           <div>
-            <label htmlFor="forgot-email-input" className="block text-sm font-medium text-slate-800 mb-1.5">
+            <label htmlFor="forgot-email-input" className="pm-label">
               ईमेल (Email)
             </label>
             <input
@@ -204,11 +204,11 @@ export function AdminAuthGate({
             />
           </div>
           <div className="flex flex-wrap items-center gap-3 pt-1">
-            <button type="submit" disabled={loading} className="pm-btn-primary px-5 py-2.5 text-xs cursor-pointer">
+            <button type="submit" disabled={loading} className="pm-btn-primary px-5 py-2.5 text-xs cursor-pointer w-full sm:w-auto">
               {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Mail className="w-3.5 h-3.5" />}
               <span>{loading ? 'भेजा जा रहा है...' : 'Reset link ईमेल करें'}</span>
             </button>
-            <button type="button" onClick={() => setMode('login')} className="text-xs font-semibold text-slate-600 hover:underline cursor-pointer">
+            <button type="button" onClick={() => setMode('login')} className="inline-flex min-h-11 items-center px-2 text-small font-semibold text-fg-muted hover:underline cursor-pointer">
               ← लॉगिन पर वापस
             </button>
           </div>
@@ -217,11 +217,11 @@ export function AdminAuthGate({
 
       {mode === 'reset' && (
         <form onSubmit={handleReset} className="mt-6 space-y-4">
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-fg-muted">
             नया पासवर्ड सेट करें — कम से कम 8 अक्षर, एक अक्षर (A-Z) और एक अंक (0-9) ज़रूरी है।
           </p>
           <div>
-            <label htmlFor="reset-new-password" className="block text-sm font-medium text-slate-800 mb-1.5">
+            <label htmlFor="reset-new-password" className="pm-label">
               नया पासवर्ड
             </label>
             <input
@@ -237,11 +237,11 @@ export function AdminAuthGate({
             />
           </div>
           <div className="flex flex-wrap items-center gap-3 pt-1">
-            <button type="submit" disabled={loading} className="pm-btn-amber px-5 py-2.5 text-xs cursor-pointer">
+            <button type="submit" disabled={loading} className="pm-btn-amber px-5 py-2.5 text-xs cursor-pointer w-full sm:w-auto">
               {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShieldCheck className="w-3.5 h-3.5" />}
               <span>{loading ? 'सेट हो रहा है...' : 'पासवर्ड सेट करें'}</span>
             </button>
-            <button type="button" onClick={() => setMode('forgot')} className="text-xs font-semibold text-slate-600 hover:underline cursor-pointer">
+            <button type="button" onClick={() => setMode('forgot')} className="inline-flex min-h-11 items-center px-2 text-small font-semibold text-fg-muted hover:underline cursor-pointer">
               नया link मंगाएँ
             </button>
           </div>

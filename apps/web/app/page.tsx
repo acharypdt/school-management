@@ -287,7 +287,7 @@ export default function PragyaMitraApp() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center pm-hero">
+      <div role="status" className="min-h-screen flex items-center justify-center pm-hero">
         <div className="inline-flex items-center gap-3 text-sm font-medium text-white/85">
           <BrandLogo size={36} />
           <Loader2 className="w-4 h-4 animate-spin text-brand-400" />
@@ -302,7 +302,7 @@ export default function PragyaMitraApp() {
       <div className="min-h-screen bg-navy-50">
         {globalError && (
           <div className="max-w-3xl mx-auto pt-6 px-4">
-            <p className="text-xs font-medium text-red-800 bg-red-50 border border-red-200 rounded-lg p-3">
+            <p role="alert" className="pm-alert-error">
               {globalError}
             </p>
           </div>
@@ -324,71 +324,73 @@ export default function PragyaMitraApp() {
 
   return (
     <div className="min-h-screen flex flex-col bg-navy-50 text-navy-950">
-      <header className="pm-hero text-white px-6 py-4 flex items-center justify-between gap-8 shadow-[0_10px_30px_-15px_rgba(11,22,38,0.6)]">
-        <a
-          href="#top"
-          onClick={(event) => {
-            event.preventDefault();
-            setActiveTab('public_form');
-          }}
-          className="inline-flex items-center gap-3 whitespace-nowrap shrink-0 group"
-        >
-          <BrandLogo size={42} />
-          <span className="leading-tight">
-            <span className="block font-[family-name:var(--font-fraunces)] text-xl font-bold tracking-tight text-white group-hover:text-brand-100 transition-colors">प्रज्ञा मित्र</span>
-            <span className="block text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-400">Pragya Mitra</span>
-          </span>
-        </a>
-
-        <nav
-          aria-label="मुख्य नेविगेशन"
-          className="flex items-center gap-6 text-sm font-medium text-white/70 overflow-x-auto"
-        >
-          <NavButton
-            active={activeTab === 'public_form'}
-            onClick={() => setActiveTab('public_form')}
-            label={t.navPublicForm}
-          />
-          <NavButton
-            active={activeTab === 'admin_leads'}
-            onClick={() => setActiveTab('admin_leads')}
-            label={t.navAdminLeads}
-          />
-          <NavButton
-            active={activeTab === 'school_settings'}
-            onClick={() => setActiveTab('school_settings')}
-            label={t.navSchoolSettings}
-          />
-          <NavButton
-            active={activeTab === 'activity'}
-            onClick={() => setActiveTab('activity')}
-            label={t.navActivity}
-          />
-          <NavButton
-            active={activeTab === 'new_school'}
-            onClick={() => setActiveTab('new_school')}
-            label={t.navNewSchoolConfig}
-          />
-          <NavButton
-            active={activeTab === 'signup'}
-            onClick={() => setActiveTab('signup')}
-            label={t.navSignup}
-          />
-        </nav>
-
-        <div className="flex items-center shrink-0">
-          <button
-            type="button"
-            onClick={handleToggleLang}
-            className="px-4 py-2 text-xs font-bold text-navy-950 bg-brand-500 hover:bg-brand-400 rounded-xl shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+      <header className="pm-glass-bar text-white shadow-header">
+        <div className="mx-auto flex w-full max-w-shell flex-wrap items-center gap-x-4 px-4 py-2 sm:px-6 sm:py-3">
+          <a
+            href="#top"
+            onClick={(event) => {
+              event.preventDefault();
+              setActiveTab('public_form');
+            }}
+            className="inline-flex min-h-11 items-center gap-3 whitespace-nowrap shrink-0 group"
           >
-            {t.langToggleLabel}
-          </button>
+            <BrandLogo size={42} />
+            <span className="leading-tight">
+              <span className="block font-display text-xl font-bold tracking-tight text-white group-hover:text-brand-100 transition-colors">प्रज्ञा मित्र</span>
+              <span className="block text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-400">Pragya Mitra</span>
+            </span>
+          </a>
+
+          <nav
+            aria-label="मुख्य नेविगेशन"
+            className="order-3 flex w-full items-center gap-1 overflow-x-auto px-4 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:order-none sm:w-auto sm:px-0 -mx-4 sm:mx-0"
+          >
+            <NavButton
+              active={activeTab === 'public_form'}
+              onClick={() => setActiveTab('public_form')}
+              label={t.navPublicForm}
+            />
+            <NavButton
+              active={activeTab === 'admin_leads'}
+              onClick={() => setActiveTab('admin_leads')}
+              label={t.navAdminLeads}
+            />
+            <NavButton
+              active={activeTab === 'school_settings'}
+              onClick={() => setActiveTab('school_settings')}
+              label={t.navSchoolSettings}
+            />
+            <NavButton
+              active={activeTab === 'activity'}
+              onClick={() => setActiveTab('activity')}
+              label={t.navActivity}
+            />
+            <NavButton
+              active={activeTab === 'new_school'}
+              onClick={() => setActiveTab('new_school')}
+              label={t.navNewSchoolConfig}
+            />
+            <NavButton
+              active={activeTab === 'signup'}
+              onClick={() => setActiveTab('signup')}
+              label={t.navSignup}
+            />
+          </nav>
+
+          <div className="flex items-center shrink-0">
+            <button
+              type="button"
+              onClick={handleToggleLang}
+              className="inline-flex min-h-11 items-center justify-center px-4 text-small font-bold text-navy-950 bg-brand-500 hover:bg-brand-400 rounded-xl shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-on-dark"
+            >
+              {t.langToggleLabel}
+            </button>
+          </div>
         </div>
       </header>
 
-      <div className="bg-navy-800 text-navy-100 px-6 py-3 border-b border-navy-700/60">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="bg-navy-800 text-navy-100 py-3 border-b border-navy-700/60">
+        <div className="mx-auto flex w-full max-w-shell flex-col justify-between gap-3 px-4 sm:px-6 md:flex-row md:items-center">
           <div className="flex flex-wrap items-center gap-3 text-xs">
             <span className="inline-flex items-center gap-1.5 text-brand-400 font-semibold">
               <Globe className="w-3.5 h-3.5" />
@@ -400,13 +402,13 @@ export default function PragyaMitraApp() {
             <span aria-hidden="true" className="text-white/50">
               ·
             </span>
-            <span className="text-slate-300">
+            <span className="text-navy-100">
               {lang === 'hi' ? activeSchool.displayNameHi : activeSchool.displayNameEn}
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs text-brand-400 mr-1">{t.switchSchoolLabel}:</span>
+          <div className="flex flex-nowrap items-center gap-2 overflow-x-auto py-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-visible">
+            <span className="shrink-0 text-xs text-brand-400 mr-1">{t.switchSchoolLabel}:</span>
             {schools.map((school) => {
               const isCurrent = school.subdomain === activeSchool.subdomain;
               return (
@@ -414,10 +416,10 @@ export default function PragyaMitraApp() {
                   key={school.subdomain}
                   type="button"
                   onClick={() => handleSwitchSubdomain(school.subdomain)}
-                  className={`px-3 py-1 text-xs font-mono rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`inline-flex min-h-11 shrink-0 items-center justify-center px-3.5 text-caption font-mono rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                     isCurrent
                       ? 'bg-brand-500 text-navy-950 font-bold shadow-sm'
-                      : 'bg-white/10 text-white/80 hover:bg-white/20 hover:text-white'
+                      : 'bg-white/10 text-white hover:bg-white/20 hover:text-white'
                   }`}
                 >
                   {schoolLabel(school.subdomain)}
@@ -428,11 +430,11 @@ export default function PragyaMitraApp() {
         </div>
       </div>
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-8">
+      <main className="mx-auto w-full max-w-shell flex-1 px-4 py-6 sm:px-6 sm:py-8">
         {globalError && (
           <div
             role="alert"
-            className="mb-6 p-3.5 bg-red-50 border border-red-200 rounded-lg text-xs font-medium text-red-800"
+            className="pm-alert-error mb-6"
           >
             {globalError}
           </div>
@@ -516,8 +518,8 @@ export default function PragyaMitraApp() {
         )}
       </main>
 
-      <footer className="bg-navy-950 text-white/60 px-6 py-4 text-xs border-t border-white/10">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
+      <footer className="bg-navy-950 text-caption text-white/75 py-4 border-t border-white/10">
+        <div className="mx-auto flex w-full max-w-shell flex-col items-center justify-between gap-2 px-4 sm:px-6 sm:flex-row">
           <div className="flex items-center gap-2">
             <Shield className="w-3.5 h-3.5 text-brand-400" />
             <span>
@@ -546,11 +548,10 @@ function NavButton({
   return (
     <button
       type="button"
+      aria-current={active ? 'page' : undefined}
       onClick={onClick}
-      className={`py-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-        active
-          ? 'text-white font-bold underline underline-offset-8 decoration-2 decoration-brand-400'
-          : 'hover:text-white'
+      className={`inline-flex min-h-11 shrink-0 items-center rounded-control px-3 text-small transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-on-dark ${
+        active ? 'bg-white/10 font-bold text-white' : 'text-white/80 hover:text-white'
       }`}
     >
       {label}

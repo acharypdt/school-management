@@ -43,7 +43,9 @@ function formatWhen(iso: string, lang: LanguageMode): string {
 
 export function AuditTrailPanel({ school, isAuthenticated, lang }: AuditTrailPanelProps) {
   const [entries, setEntries] = useState<AuditEntry[]>([]);
-  const [loading, setLoading] = useState(false);
+  // Initial state hi loading hai: pehla fetch khatam hone tak empty-state
+  // flash nahi hoga, aur effect me synchronous setState bhi nahi chahiye.
+  const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -102,6 +104,11 @@ export function AuditTrailPanel({ school, isAuthenticated, lang }: AuditTrailPan
             loadError instanceof Error ? loadError.message : 'गतिविधि लॉग लोड नहीं हो सका।'
           );
         }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoading(false);
+        }
       });
 
     return () => {
@@ -112,12 +119,12 @@ export function AuditTrailPanel({ school, isAuthenticated, lang }: AuditTrailPan
   if (!isAuthenticated) {
     return (
       <div className="max-w-xl mx-auto my-6 pm-card p-6 sm:p-8">
-        <div className="flex items-center gap-2 text-amber-800 text-xs font-semibold mb-2">
+        <div className="flex items-center gap-2 text-warning-800 text-xs font-semibold mb-2">
           <Lock className="w-4 h-4" />
           <span>गतिविधि लॉग · {school.subdomain}</span>
         </div>
-        <h1 className="text-xl font-bold text-slate-900">लॉग देखने के लिए एडमिन लॉगिन करें</h1>
-        <p className="mt-2 text-sm text-slate-600">
+        <h1 className="text-h1 text-fg">लॉग देखने के लिए एडमिन लॉगिन करें</h1>
+        <p className="mt-2 text-sm text-fg-muted">
           किसने कौन सा लीड या सेटिंग बदली — यह रिकॉर्ड सिर्फ़ स्कूल एडमिन देख सकता है। एडमिन
           डैशबोर्ड टैब से लॉगिन करें, फिर यह पेज अपने आप भर जाएगा।
         </p>
@@ -129,12 +136,12 @@ export function AuditTrailPanel({ school, isAuthenticated, lang }: AuditTrailPan
     <section className="max-w-4xl mx-auto my-6 pm-card p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2 text-xs font-semibold text-amber-800">
+          <div className="flex items-center gap-2 text-xs font-semibold text-warning-800">
             <Activity className="w-4 h-4" />
             <span>गतिविधि लॉग · {school.subdomain}</span>
           </div>
-          <h1 className="text-lg font-bold text-slate-900 mt-1">स्कूल की हाल की गतिविधि</h1>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <h1 className="text-h2 text-fg mt-1">स्कूल की हाल की गतिविधि</h1>
+          <p className="text-xs text-fg-muted mt-0.5">
             लॉगिन, पासवर्ड बदलना, सेटिंग्स और लीड अपडेट — सब यहाँ दर्ज होते हैं।
           </p>
         </div>
@@ -143,7 +150,7 @@ export function AuditTrailPanel({ school, isAuthenticated, lang }: AuditTrailPan
             type="button"
             onClick={() => void handleExport()}
             disabled={exporting}
-            className="inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
+            className="pm-btn-ghost min-h-11 px-4"
           >
             <Download className="w-3.5 h-3.5" />
             <span>डेटा निर्यात (JSON)</span>
@@ -152,7 +159,7 @@ export function AuditTrailPanel({ school, isAuthenticated, lang }: AuditTrailPan
             type="button"
             onClick={() => void load()}
             disabled={loading}
-            className="inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
+            className="pm-btn-ghost min-h-11 px-4"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>रिफ़्रेश</span>
@@ -161,29 +168,34 @@ export function AuditTrailPanel({ school, isAuthenticated, lang }: AuditTrailPan
       </div>
 
       {error && (
-        <p role="alert" className="mt-4 text-xs font-medium text-red-800 bg-red-50 border border-red-200 rounded-lg p-3">
+        <p role="alert" className="pm-alert-error mt-4">
           {error}
         </p>
       )}
 
       {!error && !loading && entries.length === 0 && (
-        <p className="mt-6 text-sm text-slate-500">अभी कोई गतिविधि दर्ज नहीं है।</p>
+        <div className="py-10 text-center">
+          <Activity className="mx-auto text-fg-muted" aria-hidden="true" />
+          <p className="mt-2 text-small text-fg-muted">अभी कोई गतिविधि दर्ज नहीं है।</p>
+        </div>
       )}
 
-      <ul className="mt-5 divide-y divide-slate-100">
+      {loading && entries.length === 0 && <p role="status" className="mt-6 text-small text-fg-muted">लोड हो रहा है...</p>}
+
+      <ul className="mt-5 divide-y divide-border">
         {entries.map((entry) => (
           <li key={entry.id} className="py-3 flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4">
-            <span className="text-xs font-mono text-slate-500 sm:w-40 shrink-0">
+            <span className="text-caption font-mono text-fg-muted sm:w-40 shrink-0">
               {formatWhen(entry.createdAt, lang)}
             </span>
-            <span className="text-sm font-semibold text-slate-900">
+            <span className="text-small font-semibold text-fg">
               {actionLabel(entry.action, lang)}
             </span>
-            <span className="text-xs text-slate-500 font-mono">
+            <span className="text-caption text-fg-muted font-mono">
               {entry.entityType}:{entry.entityId.slice(0, 12)}
             </span>
             {typeof entry.details?.status === 'string' && (
-              <span className="text-xs text-slate-600">status: {entry.details.status}</span>
+              <span className="text-caption text-fg-muted">status: {entry.details.status}</span>
             )}
           </li>
         ))}
