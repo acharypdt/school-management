@@ -9,6 +9,7 @@ import {
   LeadQueryInput,
   LeadStatus,
   PublicSchool,
+  SchoolStudent,
   computeDashboardCounts,
   filterSchoolLeads,
   toDateKey,
@@ -27,6 +28,7 @@ import {
   Save,
   Search,
   ShieldCheck,
+  UserPlus,
   Users,
 } from 'lucide-react';
 import { schoolLabel } from '../lib/app-config';
@@ -45,6 +47,8 @@ interface AdminDashboardProps {
     updates: { status?: LeadStatus; notes?: string; expectedVersion?: number }
   ) => Promise<void>;
   onExportCsv: (query: LeadQueryInput) => Promise<void>;
+  /** Optional: lead ko enrolled student me badlo (Students tab par dikhega). */
+  onConvertLeadToStudent?: (leadId: string) => Promise<SchoolStudent>;
   hasMoreLeads?: boolean;
   loadingMoreLeads?: boolean;
   onLoadMoreLeads?: () => Promise<void>;
@@ -60,6 +64,7 @@ export function AdminDashboard({
   onLogoutAdmin,
   onUpdateLead,
   onExportCsv,
+  onConvertLeadToStudent,
   hasMoreLeads = false,
   loadingMoreLeads = false,
   onLoadMoreLeads,
@@ -70,6 +75,8 @@ export function AdminDashboard({
     authenticatedSchoolSubdomain === school.subdomain;
 
   const [csvLoading, setCsvLoading] = useState(false);
+  const [convertingLeadId, setConvertingLeadId] = useState<string | null>(null);
+  const [convertedByLead, setConvertedByLead] = useState<Record<string, string>>({});
   const [actionError, setActionError] = useState<string | null>(null);
 
   // Filters
@@ -161,6 +168,20 @@ export function AdminDashboard({
       // Conflict / network error yahan dikhna chahiye; warna status dropdown
       // chupchaap purani value par wapas chala jaata hai.
       setActionError(err instanceof Error ? err.message : 'स्टेटस बदला नहीं जा सका।');
+    }
+  };
+
+  const handleConvertLead = async (lead: AdmissionLead) => {
+    if (!onConvertLeadToStudent) return;
+    setActionError(null);
+    setConvertingLeadId(lead.id);
+    try {
+      const student = await onConvertLeadToStudent(lead.id);
+      setConvertedByLead((previous) => ({ ...previous, [lead.id]: student.admissionNo }));
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'छात्र नहीं बन सका।');
+    } finally {
+      setConvertingLeadId(null);
     }
   };
 
@@ -639,6 +660,28 @@ export function AdminDashboard({
                               <ArrowRight className="w-3 h-3" />
                             </button>
                           )}
+
+                          {onConvertLeadToStudent &&
+                            (convertedByLead[lead.id] ? (
+                              <span
+                                role="status"
+                                className="inline-flex min-h-11 items-center text-caption font-semibold text-success-700"
+                              >
+                                ✓ छात्र बना · {convertedByLead[lead.id]}
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={convertingLeadId === lead.id}
+                                onClick={() => void handleConvertLead(lead)}
+                                className="min-h-11 px-3 text-small font-medium text-navy-800 bg-navy-50 border border-navy-200 hover:bg-navy-100 inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-60"
+                              >
+                                <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                                <span>
+                                  {convertingLeadId === lead.id ? 'बन रहा है...' : 'छात्र बनाएं'}
+                                </span>
+                              </button>
+                            ))}
                         </div>
                       </td>
 

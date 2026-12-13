@@ -8,6 +8,7 @@ import {
   LeadQueryInput,
   LeadStatus,
   PublicSchool,
+  SchoolStudent,
   RegisterSchoolApiInput,
   SignupApiInput,
   UpdateSchoolApiInput,
@@ -21,6 +22,7 @@ import {
   currentSession,
   invalidateSchoolsCache,
   createInquiry,
+  convertLeadToStudent,
   createSchool,
   exportLeadsCsv,
   listLeads,
@@ -35,6 +37,7 @@ import {
 import { LanguageMode, UI_TEXT } from '../lib/i18n';
 import { PublicAdmissionForm } from '../components/public-admission-form';
 import { AdminDashboard } from '../components/admin-dashboard';
+import { StudentsPanel } from '../components/students-panel';
 import { SchoolSettingsPanel } from '../components/school-settings-panel';
 import { NewSchoolConfigPanel } from '../components/new-school-config-panel';
 import { SchoolSignupPanel } from '../components/school-signup-panel';
@@ -46,6 +49,7 @@ import { BrandLogo } from '../components/brand-logo';
 type ActiveTab =
   | 'public_form'
   | 'admin_leads'
+  | 'students'
   | 'school_settings'
   | 'new_school'
   | 'signup'
@@ -256,6 +260,9 @@ export default function PragyaMitraApp() {
     }
   };
 
+  const handleConvertLeadToStudent = async (leadId: string): Promise<SchoolStudent> =>
+    convertLeadToStudent(leadId);
+
   const handleSaveSchoolSettings = async (input: UpdateSchoolApiInput): Promise<void> => {
     if (!activeSchool || sessionSchool?.subdomain !== activeSchool.subdomain) {
       throw new Error('आपको इस स्कूल के एडमिन के रूप में लॉग इन होना चाहिए।');
@@ -372,6 +379,11 @@ export default function PragyaMitraApp() {
               active={activeTab === 'admin_leads'}
               onClick={() => setActiveTab('admin_leads')}
               label={t.navAdminLeads}
+            />
+            <NavButton
+              active={activeTab === 'students'}
+              onClick={() => setActiveTab('students')}
+              label={t.navStudents}
             />
             <NavButton
               active={activeTab === 'school_settings'}
@@ -507,10 +519,21 @@ export default function PragyaMitraApp() {
             onLoginAdmin={handleLoginAdmin}
             onLogoutAdmin={handleLogoutAdmin}
             onUpdateLead={handleUpdateLead}
+            onConvertLeadToStudent={handleConvertLeadToStudent}
             onExportCsv={async (query: LeadQueryInput) => exportLeadsCsv(query, lang)}
             hasMoreLeads={leadsHasMore}
             loadingMoreLeads={leadsLoadingMore}
             onLoadMoreLeads={handleLoadMoreLeads}
+          />
+        )}
+
+        {activeTab === 'students' && (
+          <StudentsPanel
+            key={activeSchool.subdomain}
+            school={activeSchool}
+            authenticatedSchoolSubdomain={sessionSchool?.subdomain ?? null}
+            lang={lang}
+            onLoginAdmin={handleLoginAdmin}
           />
         )}
 

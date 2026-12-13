@@ -1,15 +1,23 @@
 import type {
   AdmissionLead,
+  AdminStudentsResponse,
   AuditEntry,
   AdminLeadsResponse,
   CreateLeadInput,
+  CreateResultApiInput,
+  CreateStudentApiInput,
   LeadQueryInput,
   PublicReferenceStatus,
   PublicSchool,
   RegisterSchoolApiInput,
+  ResultSummary,
+  SchoolStudent,
   SignupApiInput,
+  StudentResult,
   UpdateLeadApiInput,
+  UpdateResultApiInput,
   UpdateSchoolApiInput,
+  UpdateStudentApiInput,
 } from '@pragya/shared';
 
 const configuredBase = process.env.NEXT_PUBLIC_API_URL?.trim() ?? '';
@@ -268,4 +276,94 @@ export async function exportLeadsCsv(
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
+}
+
+// ─── Enrolled students ───
+
+export interface StudentListQuery {
+  className?: string;
+  status?: string;
+  searchQuery?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export async function listStudents(
+  query: StudentListQuery = {}
+): Promise<AdminStudentsResponse> {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== '' && value !== 'ALL') params.set(key, String(value));
+  }
+  const suffix = params.toString() ? `?${params.toString()}` : '';
+  return request<AdminStudentsResponse>(`/admin/students${suffix}`);
+}
+
+export async function createStudent(input: CreateStudentApiInput): Promise<SchoolStudent> {
+  const data = await request<{ student: SchoolStudent }>('/admin/students', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+  return data.student;
+}
+
+export async function getStudent(studentId: string): Promise<SchoolStudent> {
+  const data = await request<{ student: SchoolStudent }>(`/admin/students/${studentId}`);
+  return data.student;
+}
+
+export async function updateStudent(
+  studentId: string,
+  input: UpdateStudentApiInput
+): Promise<SchoolStudent> {
+  const data = await request<{ student: SchoolStudent }>(`/admin/students/${studentId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  });
+  return data.student;
+}
+
+/** Admission lead ko enrolled student me badlo (ek lead = ek student). */
+export async function convertLeadToStudent(leadId: string): Promise<SchoolStudent> {
+  const data = await request<{ student: SchoolStudent }>(
+    `/admin/leads/${leadId}/convert-to-student`,
+    { method: 'POST', body: JSON.stringify({}) }
+  );
+  return data.student;
+}
+
+// ─── Student results ───
+
+export async function listStudentResults(
+  studentId: string
+): Promise<{ results: StudentResult[]; summary: ResultSummary }> {
+  return request<{ results: StudentResult[]; summary: ResultSummary }>(
+    `/admin/students/${studentId}/results`
+  );
+}
+
+export async function createStudentResult(
+  studentId: string,
+  input: CreateResultApiInput
+): Promise<StudentResult> {
+  const data = await request<{ result: StudentResult }>(
+    `/admin/students/${studentId}/results`,
+    { method: 'POST', body: JSON.stringify(input) }
+  );
+  return data.result;
+}
+
+export async function updateStudentResult(
+  resultId: string,
+  input: UpdateResultApiInput
+): Promise<StudentResult> {
+  const data = await request<{ result: StudentResult }>(`/admin/results/${resultId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  });
+  return data.result;
+}
+
+export async function deleteStudentResult(resultId: string): Promise<void> {
+  await request<{ ok: boolean }>(`/admin/results/${resultId}`, { method: 'DELETE' });
 }
