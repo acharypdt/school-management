@@ -54,6 +54,15 @@ interface AdminDashboardProps {
   onLoadMoreLeads?: () => Promise<void>;
 }
 
+/** Status tiles ke halke category tint (NEW se ADMITTED tak badhta rang) */
+const STATUS_TILE_TINTS = [
+  'bg-violet-50 border-violet-200 hover:bg-violet-100',
+  'bg-sky-50 border-sky-200 hover:bg-sky-100',
+  'bg-amber-50 border-amber-200 hover:bg-amber-100',
+  'bg-emerald-50 border-emerald-200 hover:bg-emerald-100',
+  'bg-rose-50 border-rose-200 hover:bg-rose-100',
+];
+
 export function AdminDashboard({
   school,
   authenticatedSchoolSubdomain,
@@ -261,9 +270,9 @@ export function AdminDashboard({
 
       {/* डैशबोर्ड काउंट्स: आज, इस सप्ताह, कुल, प्रवेश पूर्ण */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="pm-card pm-kpi-accent pm-tilt p-5">
+        <div className="pm-card pm-kpi-accent pm-kpi-amber pm-tilt p-5">
           <div className="flex items-start gap-3.5">
-            <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-navy-50 text-navy-700">
+            <span className="pm-kpi-icon pm-kpi-icon-amber">
               <CalendarDays className="h-5 w-5" aria-hidden="true" />
             </span>
             <div className="min-w-0">
@@ -281,9 +290,9 @@ export function AdminDashboard({
           </div>
         </div>
 
-        <div className="pm-card pm-kpi-accent pm-tilt p-5">
+        <div className="pm-card pm-kpi-accent pm-kpi-teal pm-tilt p-5">
           <div className="flex items-start gap-3.5">
-            <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-navy-50 text-navy-700">
+            <span className="pm-kpi-icon pm-kpi-icon-teal">
               <CalendarRange className="h-5 w-5" aria-hidden="true" />
             </span>
             <div className="min-w-0">
@@ -301,9 +310,9 @@ export function AdminDashboard({
           </div>
         </div>
 
-        <div className="pm-card pm-kpi-accent pm-tilt p-5">
+        <div className="pm-card pm-kpi-accent pm-kpi-violet pm-tilt p-5">
           <div className="flex items-start gap-3.5">
-            <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-navy-50 text-navy-700">
+            <span className="pm-kpi-icon pm-kpi-icon-violet">
               <Users className="h-5 w-5" aria-hidden="true" />
             </span>
             <div className="min-w-0">
@@ -321,9 +330,9 @@ export function AdminDashboard({
           </div>
         </div>
 
-        <div className="pm-card pm-kpi-accent pm-tilt p-5">
+        <div className="pm-card pm-kpi-accent pm-kpi-green pm-tilt p-5">
           <div className="flex items-start gap-3.5">
-            <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-success-50 text-success-700">
+            <span className="pm-kpi-icon pm-kpi-icon-green">
               <BadgeCheck className="h-5 w-5" aria-hidden="true" />
             </span>
             <div className="min-w-0">
@@ -354,7 +363,7 @@ export function AdminDashboard({
             </span>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-            {LEAD_STATUS_ORDER.map((statusKey) => {
+            {LEAD_STATUS_ORDER.map((statusKey, statusIndex) => {
               const isSelected = selectedStatus === statusKey;
               return (
                 <button
@@ -366,8 +375,8 @@ export function AdminDashboard({
                   }
                   className={`min-h-11 p-3 rounded-lg border text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
                     isSelected
-                      ? 'bg-navy-900 text-white border-navy-900 shadow-sm'
-                      : 'bg-surface-muted text-fg border-border'
+                      ? 'pm-selected-dark'
+                      : `text-fg ${STATUS_TILE_TINTS[statusIndex % STATUS_TILE_TINTS.length]}`
                   }`}
                 >
                   <div
@@ -410,7 +419,7 @@ export function AdminDashboard({
                   }
                   className={`min-h-11 px-3 py-2.5 rounded-lg border text-left flex items-center justify-between gap-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
                     isSelected
-                      ? 'bg-navy-900 text-white border-navy-900 shadow-sm'
+                      ? 'pm-selected-dark'
                       : 'bg-surface-muted text-fg border-border'
                   }`}
                 >

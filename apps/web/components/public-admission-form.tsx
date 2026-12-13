@@ -181,7 +181,7 @@ export function PublicAdmissionForm({
       {announcements.length > 0 && (
         <section
           aria-label="सूचनाएं (Announcements)"
-          className="pm-card pm-rise p-6 space-y-3"
+          className="pm-card pm-kpi-accent pm-kpi-amber pm-rise p-6 space-y-3"
           data-testid="public-announcements"
         >
           <h2 className="font-display text-h2 font-bold text-navy-950 flex items-center gap-2">
@@ -194,7 +194,7 @@ export function PublicAdmissionForm({
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-bold text-fg">{announcement.title}</span>
                   {announcement.pinned && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-brand-100 text-brand-800 px-2 py-0.5 text-caption font-bold">
+                    <span className="pm-badge pm-badge-amber">
                       <Pin className="w-3 h-3" aria-hidden="true" />
                       पिन
                     </span>
@@ -213,7 +213,7 @@ export function PublicAdmissionForm({
       )}
 
       {/* मुख्य एडमिशन फॉर्म या सबमिशन कन्फर्मेशन */}
-      <div className="pm-card shadow-lift pm-rise p-6 sm:p-8">
+      <div className="pm-card pm-kpi-accent shadow-lift pm-rise p-6 sm:p-8">
         <h1 className="font-display text-h1 font-bold text-navy-950">
           {t.parentFormTitle}
         </h1>
@@ -472,7 +472,7 @@ export function PublicAdmissionForm({
 
       {/* रेफरेंस स्टेटस ट्रैकर (स्कूल विवरण अब page hero me hai) */}
         {school.features.referenceStatusLookup && (
-          <div className="pm-card pm-rise-2 p-6">
+          <div className="pm-card pm-kpi-accent pm-kpi-teal pm-rise-2 p-6">
             <h2 className="text-base font-bold text-navy-950">
               {t.lookupRefHeading}
             </h2>

@@ -220,7 +220,7 @@ export function ExamsPanel({
       <div className="pm-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-h2 sm:text-h1 font-bold text-navy-950 flex items-center gap-2">
-            <ClipboardList className="w-6 h-6 text-brand-700" aria-hidden="true" />
+            <ClipboardList className="w-6 h-6 text-rose-700" aria-hidden="true" />
             परीक्षा व असाइनमेंट (Exams)
           </h1>
           <div className="text-caption text-fg-muted mt-0.5 font-mono">

@@ -98,7 +98,7 @@ export function AdminAuthGate({
   };
 
   return (
-    <div className="max-w-xl mx-auto my-6 pm-card p-6 sm:p-8">
+    <div className="max-w-xl mx-auto my-6 pm-card pm-kpi-accent pm-kpi-amber p-6 sm:p-8">
       <div className="flex items-center gap-2.5 text-warning-800 text-xs font-semibold mb-2">
         <Lock className="w-4 h-4" />
         <span>एडमिन लॉगिन · {schoolLabel(school.subdomain)}</span>

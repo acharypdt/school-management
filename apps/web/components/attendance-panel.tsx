@@ -34,7 +34,7 @@ function statusBadgeClass(status: AttendanceStatus): string {
   if (status === 'PRESENT') return 'bg-success-100 text-success-800';
   if (status === 'ABSENT') return 'bg-danger-100 text-danger-800';
   if (status === 'LATE') return 'bg-warning-100 text-warning-800';
-  return 'bg-navy-100 text-navy-800';
+  return 'bg-pink-100 text-pink-800';
 }
 
 export function AttendancePanel({
@@ -179,7 +179,7 @@ export function AttendancePanel({
       <div className="pm-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-h2 sm:text-h1 font-bold text-navy-950 flex items-center gap-2">
-            <CalendarCheck className="w-6 h-6 text-brand-700" aria-hidden="true" />
+            <CalendarCheck className="w-6 h-6 text-teal-700" aria-hidden="true" />
             उपस्थिति (Attendance)
           </h1>
           <div className="text-caption text-fg-muted mt-0.5 font-mono">

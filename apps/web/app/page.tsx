@@ -488,7 +488,7 @@ export default function PragyaMitraApp() {
             <button
               type="button"
               onClick={handleToggleLang}
-              className="inline-flex min-h-11 items-center justify-center px-4 text-small font-bold text-navy-950 bg-brand-500 hover:bg-brand-400 rounded-xl shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-on-dark"
+              className="pm-pill-amber inline-flex min-h-11 items-center justify-center px-4 text-small rounded-xl transition whitespace-nowrap shrink-0 cursor-pointer hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-on-dark"
             >
               {t.langToggleLabel}
             </button>
@@ -554,7 +554,7 @@ export default function PragyaMitraApp() {
                     onClick={() => handleSwitchSubdomain(school.subdomain)}
                     className={`inline-flex min-h-11 shrink-0 items-center justify-center px-3.5 text-caption font-mono rounded-md transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-on-dark ${
                       isCurrent
-                        ? 'bg-brand-500 text-navy-950 font-bold shadow-sm'
+                        ? 'pm-pill-amber'
                         : 'bg-white/10 text-white hover:bg-white/20'
                     }`}
                   >
@@ -769,7 +769,7 @@ function NavButton({
       onClick={onClick}
       className={`inline-flex min-h-11 shrink-0 items-center rounded-control px-3 text-small transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-on-dark ${
         active
-          ? 'bg-brand-500 font-bold text-navy-950 shadow-sm'
+          ? 'pm-pill-amber'
           : 'text-white/80 hover:bg-white/10 hover:text-white'
       }`}
     >
