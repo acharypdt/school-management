@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   ANNOUNCEMENT_AUDIENCE_ORDER,
   ATTENDANCE_STATUS_ORDER,
+  EXAM_TYPE_ORDER,
   LEAD_STATUS_ORDER,
   STAFF_STATUS_ORDER,
   STAFF_TYPE_ORDER,
@@ -164,7 +165,9 @@ export const studentQuerySchema = z.object({
 export const createResultSchema = z
   .object({
     subject: z.string().trim().min(1, 'कृपया विषय दर्ज करें।').max(80),
-    examName: z.string().trim().min(1, 'कृपया परीक्षा का नाम दर्ज करें।').max(120),
+    /** Exam entity chuni ho to naam wahan se aata hai; free-text bhi chalega. */
+    examName: z.string().trim().max(120).optional().default(''),
+    examId: z.string().trim().min(1).max(64).optional().nullable(),
     term: z.string().trim().max(60).optional().default(''),
     marksObtained: z.number().int().min(0, 'प्राप्त अंक ऋणात्मक नहीं हो सकते।'),
     maxMarks: z.number().int().min(1, 'पूर्णांक कम से कम 1 होना चाहिए।').max(10000),
@@ -173,12 +176,17 @@ export const createResultSchema = z
   .refine((value) => value.marksObtained <= value.maxMarks, {
     message: 'प्राप्त अंक पूर्णांक से ज़्यादा नहीं हो सकते।',
     path: ['marksObtained'],
+  })
+  .refine((value) => Boolean(value.examId || value.examName), {
+    message: 'परीक्षा चुनें या परीक्षा का नाम लिखें।',
+    path: ['examName'],
   });
 
 export const updateResultSchema = z
   .object({
     subject: z.string().trim().min(1, 'कृपया विषय दर्ज करें।').max(80).optional(),
     examName: z.string().trim().min(1, 'कृपया परीक्षा का नाम दर्ज करें।').max(120).optional(),
+    examId: z.string().trim().min(1).max(64).optional().nullable(),
     term: z.string().trim().max(60).optional(),
     marksObtained: z.number().int().min(0, 'प्राप्त अंक ऋणात्मक नहीं हो सकते।').optional(),
     maxMarks: z.number().int().min(1, 'पूर्णांक कम से कम 1 होना चाहिए।').max(10000).optional(),
@@ -188,6 +196,7 @@ export const updateResultSchema = z
     (value) =>
       value.subject !== undefined ||
       value.examName !== undefined ||
+      value.examId !== undefined ||
       value.term !== undefined ||
       value.marksObtained !== undefined ||
       value.maxMarks !== undefined ||
@@ -344,6 +353,45 @@ export const staffQuerySchema = z.object({
   searchQuery: z.string().trim().max(200).optional(),
 });
 
+export const createExamSchema = z.object({
+  title: z.string().trim().min(1, 'कृपया परीक्षा का शीर्षक दर्ज करें।').max(200),
+  examType: z.enum(EXAM_TYPE_ORDER).optional().default('EXAM'),
+  className: z.string().trim().min(1).max(120).optional().nullable(),
+  term: z.string().trim().max(60).optional().default(''),
+  examDate: isoDateSchema.optional().nullable(),
+  maxMarks: z.number().int().min(1, 'पूर्णांक कम से कम 1 होना चाहिए।').max(10000).optional().default(100),
+  notes: z.string().max(2000).optional().default(''),
+});
+
+export const updateExamSchema = z
+  .object({
+    title: z.string().trim().min(1, 'कृपया परीक्षा का शीर्षक दर्ज करें।').max(200).optional(),
+    examType: z.enum(EXAM_TYPE_ORDER).optional(),
+    className: z.string().trim().min(1).max(120).optional().nullable(),
+    term: z.string().trim().max(60).optional(),
+    examDate: isoDateSchema.optional().nullable(),
+    maxMarks: z.number().int().min(1, 'पूर्णांक कम से कम 1 होना चाहिए।').max(10000).optional(),
+    notes: z.string().max(2000).optional(),
+    expectedVersion: z.number().int().min(0).optional(),
+  })
+  .refine(
+    (value) =>
+      value.title !== undefined ||
+      value.examType !== undefined ||
+      value.className !== undefined ||
+      value.term !== undefined ||
+      value.examDate !== undefined ||
+      value.maxMarks !== undefined ||
+      value.notes !== undefined,
+    { message: 'कम से एक फ़ील्ड बदलना आवश्यक है।' }
+  );
+
+export const examQuerySchema = z.object({
+  examType: z.union([z.enum(EXAM_TYPE_ORDER), z.literal('ALL')]).optional(),
+  className: z.string().trim().max(120).optional(),
+  searchQuery: z.string().trim().max(200).optional(),
+});
+
 export const referenceLookupSchema = z.object({
   schoolSubdomain: subdomainSchema,
   referenceNumber: z.string().trim().min(6).max(40),
@@ -463,3 +511,6 @@ export type AnnouncementQueryInput = z.infer<typeof announcementQuerySchema>;
 export type CreateStaffApiInput = z.infer<typeof createStaffSchema>;
 export type UpdateStaffApiInput = z.infer<typeof updateStaffSchema>;
 export type StaffQueryInput = z.infer<typeof staffQuerySchema>;
+export type CreateExamApiInput = z.infer<typeof createExamSchema>;
+export type UpdateExamApiInput = z.infer<typeof updateExamSchema>;
+export type ExamQueryInput = z.infer<typeof examQuerySchema>;

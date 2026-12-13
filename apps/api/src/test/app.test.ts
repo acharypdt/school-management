@@ -2159,3 +2159,178 @@ describe('admin staff', () => {
     expect(actions).toContain('staff.updated');
   });
 });
+
+describe('admin exams', () => {
+  let repo: FakeRepository;
+  let app: ReturnType<typeof appFor>;
+
+  beforeEach(async () => {
+    repo = await seededRepository();
+    app = appFor(repo);
+  });
+
+  async function alphaCookie() {
+    return (await login(app, 'testalpha', 'AlphaPass123')).cookie;
+  }
+
+  async function createExam(
+    cookie: string,
+    overrides: Record<string, unknown> = {}
+  ) {
+    const response = await request(
+      app,
+      '/api/admin/exams',
+      postJson(
+        {
+          title: 'Half Yearly Exam',
+          examType: 'EXAM',
+          className: 'कक्षा 6 (Class 6)',
+          term: 'Term 1',
+          maxMarks: 100,
+          ...overrides,
+        },
+        { cookie }
+      )
+    );
+    return {
+      response,
+      body: (await response.json()) as {
+        exam?: { id: string; title: string; version: number };
+        error?: { code: string };
+      },
+    };
+  }
+
+  async function createStudent(cookie: string) {
+    const created = await request(
+      app,
+      '/api/admin/students',
+      postJson(
+        {
+          studentName: 'Aarav Sharma',
+          parentName: 'Rajesh Sharma',
+          phone: '9876543210',
+          className: 'कक्षा 6 (Class 6)',
+        },
+        { cookie }
+      )
+    );
+    return ((await created.json()) as { student: { id: string } }).student;
+  }
+
+  it('requires auth, creates exams and validates class', async () => {
+    const unauthenticated = await request(app, '/api/admin/exams');
+    expect(unauthenticated.status).toBe(401);
+
+    const cookie = await alphaCookie();
+    const { response, body } = await createExam(cookie);
+    expect(response.status).toBe(201);
+    expect(body.exam?.title).toBe('Half Yearly Exam');
+
+    const badClass = await createExam(cookie, { className: 'कक्षा 99 (Class 99)' });
+    expect(badClass.response.status).toBe(400);
+    expect(badClass.body.error?.code).toBe('INVALID_CLASS');
+
+    const assignment = await createExam(cookie, { title: 'Maths Homework', examType: 'ASSIGNMENT', className: null });
+    expect(assignment.response.status).toBe(201);
+
+    const filtered = await request(app, '/api/admin/exams?examType=ASSIGNMENT', {
+      headers: { cookie },
+    });
+    const filteredBody = (await filtered.json()) as { totalCount: number };
+    expect(filteredBody.totalCount).toBe(1);
+  });
+
+  it('links results to exams by id and fills the exam name', async () => {
+    const cookie = await alphaCookie();
+    const { body: examBody } = await createExam(cookie);
+    const examId = examBody.exam!.id;
+    const student = await createStudent(cookie);
+
+    const linked = await request(
+      app,
+      `/api/admin/students/${student.id}/results`,
+      postJson(
+        { subject: 'गणित (Maths)', examId, marksObtained: 88, maxMarks: 100 },
+        { cookie }
+      )
+    );
+    expect(linked.status).toBe(201);
+    const linkedBody = (await linked.json()) as {
+      result: { examId: string; examName: string };
+    };
+    expect(linkedBody.result.examId).toBe(examId);
+    expect(linkedBody.result.examName).toBe('Half Yearly Exam');
+
+    const unknownExam = await request(
+      app,
+      `/api/admin/students/${student.id}/results`,
+      postJson(
+        { subject: 'गणित (Maths)', examId: crypto.randomUUID(), marksObtained: 50, maxMarks: 100 },
+        { cookie }
+      )
+    );
+    expect(unknownExam.status).toBe(404);
+    const unknownBody = (await unknownExam.json()) as { error: { code: string } };
+    expect(unknownBody.error.code).toBe('EXAM_NOT_FOUND');
+  });
+
+  it('patches with optimistic locking, deletes and unlinks results', async () => {
+    const cookie = await alphaCookie();
+    const { body } = await createExam(cookie);
+    const examId = body.exam!.id;
+    const student = await createStudent(cookie);
+    const linked = await request(
+      app,
+      `/api/admin/students/${student.id}/results`,
+      postJson(
+        { subject: 'गणित (Maths)', examId, marksObtained: 70, maxMarks: 100 },
+        { cookie }
+      )
+    );
+    expect(linked.status).toBe(201);
+
+    const updated = await request(
+      app,
+      `/api/admin/exams/${examId}`,
+      patchJson({ title: 'Half Yearly Exam (Revised)', expectedVersion: 0 }, { cookie })
+    );
+    expect(updated.status).toBe(200);
+    const updatedBody = (await updated.json()) as { exam: { version: number; title: string } };
+    expect(updatedBody.exam.version).toBe(1);
+
+    const stale = await request(
+      app,
+      `/api/admin/exams/${examId}`,
+      patchJson({ title: 'Stale', expectedVersion: 0 }, { cookie })
+    );
+    expect(stale.status).toBe(409);
+    const staleBody = (await stale.json()) as { error: { code: string } };
+    expect(staleBody.error.code).toBe('EXAM_CONFLICT');
+
+    const deleted = await request(app, `/api/admin/exams/${examId}`, {
+      method: 'DELETE',
+      headers: { cookie },
+    });
+    expect(deleted.status).toBe(200);
+
+    // Exam delete ke baad result ka link null, naam barkarar.
+    const results = await request(app, `/api/admin/students/${student.id}/results`, {
+      headers: { cookie },
+    });
+    const resultsBody = (await results.json()) as {
+      results: Array<{ examId: string | null; examName: string }>;
+    };
+    expect(resultsBody.results[0].examId).toBeNull();
+    expect(resultsBody.results[0].examName).toBe('Half Yearly Exam');
+
+    const auditResponse = await request(app, '/api/admin/audit?limit=50', {
+      headers: { cookie },
+    });
+    const auditBody = (await auditResponse.json()) as { entries: Array<{ action: string }> };
+    const actions = auditBody.entries.map((entry) => entry.action);
+    expect(actions).toContain('exam.created');
+    expect(actions).toContain('exam.updated');
+    expect(actions).toContain('exam.deleted');
+  });
+});

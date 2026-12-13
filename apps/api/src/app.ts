@@ -32,10 +32,12 @@ import {
   changePasswordSchema,
   createAnnouncementSchema,
   createAttendanceSchema,
+  createExamSchema,
   createLeadSchema,
   createResultSchema,
   createStaffSchema,
   createStudentSchema,
+  examQuerySchema,
   forgotPasswordSchema,
   isoDateSchema,
   leadQuerySchema,
@@ -49,6 +51,7 @@ import {
   studentQuerySchema,
   updateAnnouncementSchema,
   updateAttendanceSchema,
+  updateExamSchema,
   updateLeadSchema,
   updateResultSchema,
   updateStaffSchema,
@@ -62,6 +65,7 @@ import {
   DuplicateAdmissionError,
   DuplicateReferenceError,
   DuplicateStaffCodeError,
+  ExamConflictError,
   isUniqueViolation,
   LeadConflictError,
   StaffConflictError,
@@ -1042,13 +1046,24 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
     if (!student) throw new AppError(404, 'STUDENT_NOT_FOUND', 'छात्र रिकॉर्ड नहीं मिला।');
 
     const input = createResultSchema.parse(await readJson(c));
+
+    let examId: string | null = null;
+    let examName = input.examName;
+    if (input.examId) {
+      const exam = await repository.findExamById(session.subdomain, input.examId);
+      if (!exam) throw new AppError(404, 'EXAM_NOT_FOUND', 'परीक्षा नहीं मिली।');
+      examId = exam.id;
+      if (!examName) examName = exam.title;
+    }
+
     const nowIso = new Date().toISOString();
     const result = await repository.createResult({
       id: crypto.randomUUID(),
       schoolSubdomain: session.subdomain,
       studentId: student.id,
+      examId,
       subject: input.subject,
-      examName: input.examName,
+      examName,
       term: input.term,
       marksObtained: input.marksObtained,
       maxMarks: input.maxMarks,
@@ -1100,9 +1115,15 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
       throw new AppError(400, 'INVALID_MARKS', 'प्राप्त अंक पूर्णांक से ज़्यादा नहीं हो सकते।');
     }
 
+    if (input.examId) {
+      const exam = await repository.findExamById(session.subdomain, input.examId);
+      if (!exam) throw new AppError(404, 'EXAM_NOT_FOUND', 'परीक्षा नहीं मिली।');
+    }
+
     const updated = await repository.updateResult(session.subdomain, resultId, {
       subject: input.subject,
       examName: input.examName,
+      examId: input.examId,
       term: input.term,
       marksObtained: input.marksObtained,
       maxMarks: input.maxMarks,
@@ -1574,6 +1595,127 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
     return c.json({ staff: updated });
   });
 
+  // ─── Exams & assignments ───
+
+  app.post('/api/admin/exams', async (c) => {
+    const session = c.get('session');
+    const school = await requireSessionSchool(repository, session.sub, session.subdomain);
+    const input = createExamSchema.parse(await readJson(c));
+    if (input.className && !school.classes.includes(input.className)) {
+      throw new AppError(400, 'INVALID_CLASS', 'कृपया मान्य कक्षा चुनें।');
+    }
+
+    const nowIso = new Date().toISOString();
+    const exam = await repository.createExam({
+      id: crypto.randomUUID(),
+      schoolSubdomain: session.subdomain,
+      title: input.title,
+      examType: input.examType,
+      className: input.className ?? null,
+      term: input.term,
+      examDate: input.examDate ?? null,
+      maxMarks: input.maxMarks,
+      notes: input.notes,
+      version: 0,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    });
+
+    await audit(session.subdomain, 'exam.created', 'exam', exam.id, {
+      title: exam.title,
+      examType: exam.examType,
+      className: exam.className,
+    });
+    return c.json({ exam }, 201);
+  });
+
+  app.get('/api/admin/exams', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+    const query = parseExamQuery(c);
+    const limit = clampPageSize(c.req.query('limit'));
+    const offset = clampOffset(c.req.query('offset'));
+    const pageResult = await repository.listExamsPage(session.subdomain, {
+      examType: query.examType,
+      className: query.className,
+      searchQuery: query.searchQuery,
+      limit,
+      offset,
+    });
+
+    return c.json({
+      exams: pageResult.exams,
+      totalCount: pageResult.totalCount,
+      limit,
+      offset,
+      hasMore: offset + pageResult.exams.length < pageResult.totalCount,
+    });
+  });
+
+  app.get('/api/admin/exams/:id', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+    const examId = c.req.param('id');
+    if (!examId) throw new AppError(400, 'INVALID_EXAM_ID', 'परीक्षा आईडी आवश्यक है।');
+    const exam = await repository.findExamById(session.subdomain, examId);
+    if (!exam) throw new AppError(404, 'EXAM_NOT_FOUND', 'परीक्षा नहीं मिली।');
+    return c.json({ exam });
+  });
+
+  app.patch('/api/admin/exams/:id', async (c) => {
+    const session = c.get('session');
+    const school = await requireSessionSchool(repository, session.sub, session.subdomain);
+    const input = updateExamSchema.parse(await readJson(c));
+    const examId = c.req.param('id');
+    if (!examId) throw new AppError(400, 'INVALID_EXAM_ID', 'परीक्षा आईडी आवश्यक है।');
+    if (input.className && !school.classes.includes(input.className)) {
+      throw new AppError(400, 'INVALID_CLASS', 'कृपया मान्य कक्षा चुनें।');
+    }
+
+    let updated;
+    try {
+      updated = await repository.updateExam(session.subdomain, examId, {
+        title: input.title,
+        examType: input.examType,
+        className: input.className,
+        term: input.term,
+        examDate: input.examDate,
+        maxMarks: input.maxMarks,
+        notes: input.notes,
+        updatedAt: new Date().toISOString(),
+        expectedVersion: input.expectedVersion,
+      });
+    } catch (error) {
+      if (error instanceof ExamConflictError) {
+        throw new AppError(
+          409,
+          'EXAM_CONFLICT',
+          'यह परीक्षा अभी किसी और ने बदल दी है। ताज़ा जानकारी देखकर फिर बदलें।'
+        );
+      }
+      throw error;
+    }
+    if (!updated) throw new AppError(404, 'EXAM_NOT_FOUND', 'परीक्षा नहीं मिली।');
+
+    await audit(session.subdomain, 'exam.updated', 'exam', examId, {
+      fields: Object.keys(input).filter((key) => key !== 'expectedVersion'),
+    });
+    return c.json({ exam: updated });
+  });
+
+  app.delete('/api/admin/exams/:id', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+    const examId = c.req.param('id');
+    if (!examId) throw new AppError(400, 'INVALID_EXAM_ID', 'परीक्षा आईडी आवश्यक है।');
+
+    const deleted = await repository.deleteExam(session.subdomain, examId);
+    if (!deleted) throw new AppError(404, 'EXAM_NOT_FOUND', 'परीक्षा नहीं मिली।');
+
+    await audit(session.subdomain, 'exam.deleted', 'exam', examId, {});
+    return c.json({ ok: true });
+  });
+
   /** DPDP data portability: school apna poora data ek JSON file me le sakta hai. */
   app.get('/api/admin/export.json', async (c) => {
     const session = c.get('session');
@@ -1694,6 +1836,14 @@ function parseStaffQuery(c: Context<AppEnv>) {
     Object.entries(raw).filter(([, value]) => value !== '')
   );
   return staffQuerySchema.parse(cleaned);
+}
+
+function parseExamQuery(c: Context<AppEnv>) {
+  const raw = Object.fromEntries(new URL(c.req.url).searchParams.entries());
+  const cleaned = Object.fromEntries(
+    Object.entries(raw).filter(([, value]) => value !== '')
+  );
+  return examQuerySchema.parse(cleaned);
 }
 
 const MAX_BODY_BYTES = 256 * 1024;

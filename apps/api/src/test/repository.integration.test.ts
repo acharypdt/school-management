@@ -4,6 +4,7 @@ import type {
   AdmissionLead,
   AttendanceRecord,
   SchoolAnnouncement,
+  SchoolExam,
   SchoolStaffMember,
   SchoolStudent,
   StudentResult,
@@ -13,6 +14,7 @@ import {
   DuplicateAdmissionError,
   DuplicateReferenceError,
   DuplicateStaffCodeError,
+  ExamConflictError,
   LeadConflictError,
   StaffConflictError,
   StudentConflictError,
@@ -110,6 +112,7 @@ function makeResultInput(
   const now = '2026-06-16T08:00:00.000Z';
   return {
     id: crypto.randomUUID(),
+    examId: null,
     subject: 'गणित (Maths)',
     examName: 'Half Yearly',
     term: 'Term 1',
@@ -179,6 +182,25 @@ function makeStaff(
     dateOfBirth: null,
     joinedAt: '2026-06-01',
     status: 'ACTIVE',
+    notes: '',
+    version: 0,
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
+function makeExam(
+  overrides: Partial<SchoolExam> & { schoolSubdomain: string; title: string }
+): SchoolExam {
+  const now = '2026-06-15T08:00:00.000Z';
+  return {
+    id: crypto.randomUUID(),
+    examType: 'EXAM',
+    className: 'Class 1',
+    term: 'Term 1',
+    examDate: '2026-06-20',
+    maxMarks: 100,
     notes: '',
     version: 0,
     createdAt: now,
@@ -1118,6 +1140,113 @@ describe('DrizzleRepository — staff', () => {
 
     await db.delete(schools).where(eq(schools.subdomain, 'testalpha'));
     expect(await repository.findStaffById('testalpha', saved.id)).toBeNull();
+  });
+});
+
+describe('DrizzleRepository — exams', () => {
+  it('creates exams, filters, links results and unlinks on delete', async () => {
+    const { repository } = ctx;
+    await repository.createSchool(baseSchool);
+    await repository.createSchool({
+      ...baseSchool,
+      subdomain: 'testbeta',
+      adminEmail: 'beta@example.com',
+    });
+    const student = await repository.createStudent(
+      makeStudent({ admissionNo: 'ADM-001', schoolSubdomain: 'testalpha' })
+    );
+
+    const exam = await repository.createExam(
+      makeExam({ schoolSubdomain: 'testalpha', title: 'Half Yearly Exam' })
+    );
+    expect(exam.version).toBe(0);
+    expect(exam.examDate).toBe('2026-06-20');
+
+    await repository.createExam(
+      makeExam({
+        schoolSubdomain: 'testalpha',
+        title: 'Maths Homework',
+        examType: 'ASSIGNMENT',
+        className: null,
+      })
+    );
+
+    const examsOnly = await repository.listExamsPage('testalpha', {
+      examType: 'EXAM',
+      limit: 10,
+      offset: 0,
+    });
+    expect(examsOnly.totalCount).toBe(1);
+    expect(examsOnly.exams[0].title).toBe('Half Yearly Exam');
+
+    const searched = await repository.listExamsPage('testalpha', {
+      searchQuery: 'homework',
+      limit: 10,
+      offset: 0,
+    });
+    expect(searched.totalCount).toBe(1);
+
+    expect((await repository.findExamById('testalpha', exam.id))?.id).toBe(exam.id);
+    expect(await repository.findExamById('testbeta', exam.id)).toBeNull();
+    expect(await repository.findExamById('testalpha', 'not-a-uuid')).toBeNull();
+
+    // Result exam se link hota hai; exam delete par link null, naam barkarar.
+    const result = await repository.createResult(
+      makeResultInput({
+        schoolSubdomain: 'testalpha',
+        studentId: student.id,
+        examId: exam.id,
+        examName: exam.title,
+      })
+    );
+    expect(result.examId).toBe(exam.id);
+
+    expect(await repository.deleteExam('testalpha', exam.id)).toBe(true);
+    const afterDelete = await repository.findResultById('testalpha', result.id);
+    expect(afterDelete?.examId).toBeNull();
+    expect(afterDelete?.examName).toBe('Half Yearly Exam');
+  });
+
+  it('updates exams with version conflict and isolates tenants', async () => {
+    const { repository, db } = ctx;
+    await repository.createSchool(baseSchool);
+    await repository.createSchool({
+      ...baseSchool,
+      subdomain: 'testbeta',
+      adminEmail: 'beta@example.com',
+    });
+    const saved = await repository.createExam(
+      makeExam({ schoolSubdomain: 'testalpha', title: 'Unit Test' })
+    );
+
+    const updated = await repository.updateExam('testalpha', saved.id, {
+      title: 'Unit Test (Revised)',
+      maxMarks: 50,
+      updatedAt: '2026-06-20T08:00:00.000Z',
+      expectedVersion: 0,
+    });
+    expect(updated?.version).toBe(1);
+    expect(updated?.title).toBe('Unit Test (Revised)');
+
+    await expect(
+      repository.updateExam('testalpha', saved.id, {
+        title: 'Stale',
+        updatedAt: '2026-06-20T08:01:00.000Z',
+        expectedVersion: 0,
+      })
+    ).rejects.toBeInstanceOf(ExamConflictError);
+
+    expect(
+      await repository.updateExam('testbeta', saved.id, {
+        title: 'Hijack',
+        updatedAt: '2026-06-20T08:02:00.000Z',
+      })
+    ).toBeNull();
+    expect(await repository.deleteExam('testbeta', saved.id)).toBe(false);
+    expect(await repository.deleteExam('testalpha', 'not-a-uuid')).toBe(false);
+
+    await db.delete(schools).where(eq(schools.subdomain, 'testalpha'));
+    expect(await repository.findExamById('testalpha', saved.id)).toBeNull();
   });
 });
 

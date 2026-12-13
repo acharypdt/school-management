@@ -25,6 +25,7 @@ describe('database migrations', () => {
       'announcements',
       'attendance_records',
       'audit_logs',
+      'exams',
       'leads',
       'password_resets',
       'schools',
@@ -152,6 +153,18 @@ describe('database migrations', () => {
       db.exec(`
         INSERT INTO announcements (school_subdomain, title, body, audience, created_by)
         VALUES ('testschool', 'Bad', 'Bad body', 'HACKED', 'admin:testschool')
+      `)
+    ).rejects.toThrow();
+
+    // Exams: valid row insert hoti hai, galat type DB check se reject.
+    await db.exec(`
+      INSERT INTO exams (school_subdomain, title, exam_type)
+      VALUES ('testschool', 'Half Yearly Exam', 'EXAM')
+    `);
+    await expect(
+      db.exec(`
+        INSERT INTO exams (school_subdomain, title, exam_type)
+        VALUES ('testschool', 'Bad Exam', 'QUIZ')
       `)
     ).rejects.toThrow();
 

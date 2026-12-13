@@ -7,10 +7,12 @@ import type {
   AttendanceStatus,
   AuditEntry,
   DashboardCounts,
+  ExamType,
   FormFieldsConfig,
   LeadStatus,
   SchoolAnnouncement,
   SchoolConfig,
+  SchoolExam,
   SchoolFeatureFlags,
   SchoolStaffMember,
   SchoolStudent,
@@ -26,6 +28,7 @@ import {
   announcements,
   attendanceRecords,
   auditLogs,
+  exams,
   leads,
   passwordResets,
   schools,
@@ -35,6 +38,7 @@ import {
   students,
   type AnnouncementRow,
   type AttendanceRow,
+  type ExamRow,
   type LeadRow,
   type SchoolRow,
   type SessionRow,
@@ -171,6 +175,19 @@ export interface StaffPage {
   totalCount: number;
 }
 
+export interface ExamPageQuery {
+  examType?: ExamType | 'ALL';
+  className?: string;
+  searchQuery?: string;
+  limit: number;
+  offset: number;
+}
+
+export interface ExamPage {
+  exams: SchoolExam[];
+  totalCount: number;
+}
+
 export interface SessionRecord {
   id: string;
   schoolSubdomain: string;
@@ -255,6 +272,7 @@ export interface Repository {
     updates: {
       subject?: string;
       examName?: string;
+      examId?: string | null;
       term?: string;
       marksObtained?: number;
       maxMarks?: number;
@@ -339,6 +357,25 @@ export interface Repository {
       expectedVersion?: number;
     }
   ): Promise<SchoolStaffMember | null>;
+  createExam(exam: SchoolExam): Promise<SchoolExam>;
+  listExamsPage(schoolSubdomain: string, query: ExamPageQuery): Promise<ExamPage>;
+  findExamById(schoolSubdomain: string, examId: string): Promise<SchoolExam | null>;
+  updateExam(
+    schoolSubdomain: string,
+    examId: string,
+    updates: {
+      title?: string;
+      examType?: ExamType;
+      className?: string | null;
+      term?: string;
+      examDate?: string | null;
+      maxMarks?: number;
+      notes?: string;
+      updatedAt: string;
+      expectedVersion?: number;
+    }
+  ): Promise<SchoolExam | null>;
+  deleteExam(schoolSubdomain: string, examId: string): Promise<boolean>;
   /** Galat PIN par counter badhao; limit cross hone par account lock karo. */
   recordLoginFailure(
     subdomain: string,
@@ -445,6 +482,14 @@ export class StaffConflictError extends Error {
   }
 }
 
+/** Exam optimistic-locking conflict. */
+export class ExamConflictError extends Error {
+  constructor(public readonly current: SchoolExam) {
+    super('Exam was modified by another session');
+    this.name = 'ExamConflictError';
+  }
+}
+
 /** Convert a DB school row into the domain-facing SchoolConfig shape. */
 export function toSchoolConfig(record: SchoolRecord): SchoolConfig {
   return {
@@ -548,6 +593,7 @@ function toResult(row: StudentResultRow): StudentResult {
     id: row.id,
     schoolSubdomain: row.schoolSubdomain,
     studentId: row.studentId,
+    examId: row.examId,
     subject: row.subject,
     examName: row.examName,
     term: row.term,
@@ -610,6 +656,23 @@ function toStaff(row: StaffRow): SchoolStaffMember {
     dateOfBirth: row.dateOfBirth,
     joinedAt: row.joinedAt,
     status: row.status,
+    notes: row.notes,
+    version: row.version,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function toExam(row: ExamRow): SchoolExam {
+  return {
+    id: row.id,
+    schoolSubdomain: row.schoolSubdomain,
+    title: row.title,
+    examType: row.examType,
+    className: row.className,
+    term: row.term,
+    examDate: row.examDate,
+    maxMarks: row.maxMarks,
     notes: row.notes,
     version: row.version,
     createdAt: row.createdAt.toISOString(),
@@ -1133,6 +1196,7 @@ export class DrizzleRepository implements Repository {
       .values({
         schoolSubdomain: normalizeSubdomain(result.schoolSubdomain),
         studentId: result.studentId,
+        examId: result.examId,
         subject: result.subject,
         examName: result.examName,
         term: result.term,
@@ -1212,6 +1276,7 @@ export class DrizzleRepository implements Repository {
     updates: {
       subject?: string;
       examName?: string;
+      examId?: string | null;
       term?: string;
       marksObtained?: number;
       maxMarks?: number;
@@ -1225,6 +1290,7 @@ export class DrizzleRepository implements Repository {
         .set({
           ...(updates.subject !== undefined ? { subject: updates.subject } : {}),
           ...(updates.examName !== undefined ? { examName: updates.examName } : {}),
+          ...(updates.examId !== undefined ? { examId: updates.examId } : {}),
           ...(updates.term !== undefined ? { term: updates.term } : {}),
           ...(updates.marksObtained !== undefined
             ? { marksObtained: updates.marksObtained }
@@ -1779,6 +1845,163 @@ export class DrizzleRepository implements Repository {
       return null;
     } catch (error) {
       if (isInvalidTextRepresentation(error)) return null;
+      throw error;
+    }
+  }
+
+  async createExam(exam: SchoolExam): Promise<SchoolExam> {
+    const rows = await this.db
+      .insert(exams)
+      .values({
+        schoolSubdomain: normalizeSubdomain(exam.schoolSubdomain),
+        title: exam.title,
+        examType: exam.examType,
+        className: exam.className,
+        term: exam.term,
+        examDate: exam.examDate,
+        maxMarks: exam.maxMarks,
+        notes: exam.notes,
+        createdAt: new Date(exam.createdAt),
+        updatedAt: new Date(exam.updatedAt),
+      })
+      .returning();
+    return toExam(rows[0]);
+  }
+
+  async listExamsPage(
+    schoolSubdomain: string,
+    query: ExamPageQuery
+  ): Promise<ExamPage> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    const conditions = [eq(exams.schoolSubdomain, target)];
+
+    if (query.examType && query.examType !== 'ALL') {
+      conditions.push(eq(exams.examType, query.examType));
+    }
+    if (query.className && query.className !== 'ALL') {
+      conditions.push(eq(exams.className, query.className));
+    }
+    const needle = (query.searchQuery ?? '').trim().toLowerCase();
+    const whereClause = needle
+      ? and(
+          ...conditions,
+          sql`lower(${exams.title}) like ${`%${needle.replace(/[%_\\]/g, '\\$&')}%`} escape '\\'`
+        )
+      : and(...conditions);
+
+    const [countRows, rows] = await Promise.all([
+      this.db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(exams)
+        .where(whereClause),
+      this.db
+        .select()
+        .from(exams)
+        .where(whereClause)
+        .orderBy(desc(exams.examDate), desc(exams.createdAt))
+        .limit(Math.max(1, Math.min(query.limit, 500)))
+        .offset(Math.max(0, query.offset)),
+    ]);
+
+    return {
+      exams: rows.map(toExam),
+      totalCount: countRows[0]?.count ?? 0,
+    };
+  }
+
+  async findExamById(
+    schoolSubdomain: string,
+    examId: string
+  ): Promise<SchoolExam | null> {
+    try {
+      const rows = await this.db
+        .select()
+        .from(exams)
+        .where(
+          and(
+            eq(exams.id, examId),
+            eq(exams.schoolSubdomain, normalizeSubdomain(schoolSubdomain))
+          )
+        )
+        .limit(1);
+      return rows[0] ? toExam(rows[0]) : null;
+    } catch (error) {
+      if (isInvalidTextRepresentation(error)) return null;
+      throw error;
+    }
+  }
+
+  async updateExam(
+    schoolSubdomain: string,
+    examId: string,
+    updates: {
+      title?: string;
+      examType?: ExamType;
+      className?: string | null;
+      term?: string;
+      examDate?: string | null;
+      maxMarks?: number;
+      notes?: string;
+      updatedAt: string;
+      expectedVersion?: number;
+    }
+  ): Promise<SchoolExam | null> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    try {
+      const rows = await this.db
+        .update(exams)
+        .set({
+          ...(updates.title !== undefined ? { title: updates.title } : {}),
+          ...(updates.examType !== undefined ? { examType: updates.examType } : {}),
+          ...(updates.className !== undefined ? { className: updates.className } : {}),
+          ...(updates.term !== undefined ? { term: updates.term } : {}),
+          ...(updates.examDate !== undefined ? { examDate: updates.examDate } : {}),
+          ...(updates.maxMarks !== undefined ? { maxMarks: updates.maxMarks } : {}),
+          ...(updates.notes !== undefined ? { notes: updates.notes } : {}),
+          updatedAt: new Date(updates.updatedAt),
+          version: sql`${exams.version} + 1`,
+        })
+        .where(
+          and(
+            eq(exams.id, examId),
+            eq(exams.schoolSubdomain, target),
+            ...(updates.expectedVersion !== undefined
+              ? [eq(exams.version, updates.expectedVersion)]
+              : [])
+          )
+        )
+        .returning();
+      if (rows[0]) return toExam(rows[0]);
+
+      if (updates.expectedVersion !== undefined) {
+        const current = await this.db
+          .select()
+          .from(exams)
+          .where(and(eq(exams.id, examId), eq(exams.schoolSubdomain, target)))
+          .limit(1);
+        if (current[0]) throw new ExamConflictError(toExam(current[0]));
+      }
+      return null;
+    } catch (error) {
+      if (isInvalidTextRepresentation(error)) return null;
+      throw error;
+    }
+  }
+
+  async deleteExam(schoolSubdomain: string, examId: string): Promise<boolean> {
+    try {
+      const rows = await this.db
+        .delete(exams)
+        .where(
+          and(
+            eq(exams.id, examId),
+            eq(exams.schoolSubdomain, normalizeSubdomain(schoolSubdomain))
+          )
+        )
+        .returning({ id: exams.id });
+      return rows.length > 0;
+    } catch (error) {
+      if (isInvalidTextRepresentation(error)) return false;
       throw error;
     }
   }
