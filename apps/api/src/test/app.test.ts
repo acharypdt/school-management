@@ -297,6 +297,40 @@ describe('admin authentication and tenant isolation', () => {
     expect(payload.lead.notes).toBe('कॉल किया गया');
   });
 
+  it('rejects a stale lead edit with 409 and accepts the fresh version', async () => {
+    const { cookie } = await login(app, 'testalpha', 'AlphaPass123');
+    const lead = repo.leads.find((item) => item.schoolSubdomain === 'testalpha')!;
+
+    const first = await request(
+      app,
+      `/api/admin/leads/${lead.id}`,
+      patchJson({ status: 'CONTACTED', expectedVersion: lead.version }, { cookie })
+    );
+    expect(first.status).toBe(200);
+    const firstBody = (await first.json()) as { lead: { version: number } };
+    expect(firstBody.lead.version).toBe(lead.version + 1);
+
+    // Dusre admin ne pehle wala version dekha tha — ab stale hai.
+    const stale = await request(
+      app,
+      `/api/admin/leads/${lead.id}`,
+      patchJson({ notes: 'stale note', expectedVersion: lead.version }, { cookie })
+    );
+    expect(stale.status).toBe(409);
+    const staleBody = (await stale.json()) as { error: { code: string } };
+    expect(staleBody.error.code).toBe('LEAD_CONFLICT');
+
+    const fresh = await request(
+      app,
+      `/api/admin/leads/${lead.id}`,
+      patchJson({ notes: 'fresh note', expectedVersion: firstBody.lead.version }, { cookie })
+    );
+    expect(fresh.status).toBe(200);
+    const freshBody = (await fresh.json()) as { lead: { notes: string; version: number } };
+    expect(freshBody.lead.notes).toBe('fresh note');
+    expect(freshBody.lead.version).toBe(firstBody.lead.version + 1);
+  });
+
   it('paginates the leads list and reports totals', async () => {
     const { cookie } = await login(app, 'testalpha', 'AlphaPass123');
 

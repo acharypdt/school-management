@@ -121,6 +121,12 @@ export const leads = pgTable(
     whatsappUrl: text('whatsapp_url').notNull().default(''),
     /** DPDP consent ka waqt; null = purana record (consent record nahi hua). */
     consentAt: timestamp('consent_at', { withTimezone: true }),
+    /**
+     * Optimistic-locking revision. Sirf admin edits (status/notes) badhate
+     * hain; WhatsApp delivery flag isse bahar hai taaki background update se
+     * admin ka note save spurious 409 na de.
+     */
+    version: integer('version').notNull().default(0),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },

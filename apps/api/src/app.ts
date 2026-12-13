@@ -40,6 +40,7 @@ import {
   DrizzleRepository,
   DuplicateReferenceError,
   isUniqueViolation,
+  LeadConflictError,
   toSchoolConfig,
   type Repository,
   type SchoolRecord,
@@ -692,11 +693,24 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
     const leadId = c.req.param('id');
     if (!leadId) throw new AppError(400, 'INVALID_LEAD_ID', 'लीड आईडी आवश्यक है।');
 
-    const updated = await repository.updateLead(session.subdomain, leadId, {
-      status: input.status,
-      notes: input.notes,
-      updatedAt: new Date().toISOString(),
-    });
+    let updated: AdmissionLead | null;
+    try {
+      updated = await repository.updateLead(session.subdomain, leadId, {
+        status: input.status,
+        notes: input.notes,
+        updatedAt: new Date().toISOString(),
+        expectedVersion: input.expectedVersion,
+      });
+    } catch (error) {
+      if (error instanceof LeadConflictError) {
+        throw new AppError(
+          409,
+          'LEAD_CONFLICT',
+          'यह लीड अभी किसी और ने बदल दी है। ताज़ा जानकारी देखकर फिर बदलें।'
+        );
+      }
+      throw error;
+    }
     if (!updated) throw new AppError(404, 'LEAD_NOT_FOUND', 'लीड नहीं मिली।');
 
     await audit(session.subdomain, 'lead.updated', 'lead', leadId, {

@@ -89,6 +89,12 @@ export interface AdmissionLead {
   whatsappUrl: string;
   /** DPDP: abhibhavak ne data use ke liye consent kab diya. */
   consentAt?: string | null;
+  /**
+   * Admin-edit revision (optimistic locking). `PATCH` me `expectedVersion`
+   * bheja jaata hai; agar beech me kisi aur ne lead badal di to 409 milta hai
+   * (last-write-wins nahi).
+   */
+  version: number;
   createdAt: string; // ISO timestamp
   updatedAt: string; // ISO timestamp
 }

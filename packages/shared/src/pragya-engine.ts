@@ -165,6 +165,7 @@ export function createAdmissionLead(
     whatsappNotified: school.features.whatsappNotification,
     whatsappMessageText: messageText,
     whatsappUrl,
+    version: 0,
     createdAt: isoNow,
     updatedAt: isoNow,
   };

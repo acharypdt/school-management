@@ -17,7 +17,7 @@ import type {
   SchoolRecord,
   UpdateSchoolPatch,
 } from '../db/repository';
-import { DuplicateReferenceError } from '../db/repository';
+import { DuplicateReferenceError, LeadConflictError } from '../db/repository';
 
 export class FakeRepository implements Repository {
   schools: SchoolRecord[] = [];
@@ -129,17 +129,30 @@ export class FakeRepository implements Repository {
   async updateLead(
     schoolSubdomain: string,
     leadId: string,
-    updates: { status?: LeadStatus; notes?: string; updatedAt: string }
+    updates: {
+      status?: LeadStatus;
+      notes?: string;
+      updatedAt: string;
+      expectedVersion?: number;
+    }
   ): Promise<AdmissionLead | null> {
     const target = normalizeSubdomain(schoolSubdomain);
     const index = this.leads.findIndex(
       (lead) => lead.id === leadId && lead.schoolSubdomain === target
     );
     if (index === -1) return null;
+    const existing = this.leads[index];
+    if (
+      updates.expectedVersion !== undefined &&
+      existing.version !== updates.expectedVersion
+    ) {
+      throw new LeadConflictError(existing);
+    }
     const updated: AdmissionLead = {
-      ...this.leads[index],
+      ...existing,
       ...(updates.status !== undefined ? { status: updates.status } : {}),
       ...(updates.notes !== undefined ? { notes: updates.notes } : {}),
+      version: existing.version + 1,
       updatedAt: updates.updatedAt,
     };
     this.leads[index] = updated;

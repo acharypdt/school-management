@@ -80,6 +80,11 @@ export const updateLeadSchema = z
   .object({
     status: z.enum(LEAD_STATUS_ORDER).optional(),
     notes: z.string().max(4000).optional(),
+    /**
+     * Client ne jis revision par edit shuru kiya. Provided hone par stale write
+     * 409 (`LEAD_CONFLICT`) deta hai; optional hai taaki purane clients chalein.
+     */
+    expectedVersion: z.number().int().min(0).optional(),
   })
   .refine((value) => value.status !== undefined || value.notes !== undefined, {
     message: 'कम से एक फ़ील्ड (status या notes) आवश्यक है।',
