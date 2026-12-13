@@ -379,8 +379,24 @@ export function exportLeadsToCsv(
         ];
 
   const escapeCsvCell = (value: string): string => {
-    const safe = String(value ?? '').replace(/"/g, '""');
-    return `"${safe}"`;
+    const raw = String(value ?? '');
+    const safe = raw.replace(/"/g, '""');
+    // CSV formula injection (OWASP): Excel/Sheets leading `=`, `+`, `-`, `@`,
+    // tab ya \r se shuru cell ko formula samajhte hain. Leading spaces/tabs
+    // trim karke check karo aur khatarnak cell ke aage `'` prefix lagao taaki
+    // spreadsheet use plain text samjhe. Phone (`+91...`) par bhi prefix
+    // lagega — yehi safe default hai.
+    const firstChar = raw.replace(/^[ \t]+/, '')[0];
+    const prefix =
+      firstChar === '=' ||
+      firstChar === '+' ||
+      firstChar === '-' ||
+      firstChar === '@' ||
+      firstChar === '\t' ||
+      firstChar === '\r'
+        ? "'"
+        : '';
+    return `"${prefix}${safe}"`;
   };
 
   const rows = leads.map((lead) => [

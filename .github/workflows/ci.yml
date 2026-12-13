@@ -32,6 +32,12 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
+      # apps/web-proxy pnpm-workspace.yaml se excluded hai, isliye root
+      # `pnpm typecheck` use cover nahi karta. Api package ke installed
+      # @cloudflare/workers-types ko --typeRoots se borrow karke typecheck karte hain.
+      - name: Typecheck web-proxy
+        run: pnpm --filter @pragya/api exec tsc -p ../web-proxy/tsconfig.json --noEmit --typeRoots node_modules
+
       - name: Test
         run: pnpm test
 

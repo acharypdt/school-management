@@ -47,10 +47,12 @@ export function createRateLimiter(options: { windowMs: number; max: number }): R
   };
 }
 
+/**
+ * Sirf Cloudflare ka `cf-connecting-ip` use karo. Cloudflare edge par ye
+ * hamesha hota hai aur spoof nahi ho sakta; `x-forwarded-for` client apni
+ * marzi se set karke rate-limit key badal sakta tha (IP spoofing), isliye
+ * uska fallback hata diya. Header na mile to shared 'unknown' bucket.
+ */
 export function clientKey(c: { req: { header(name: string): string | undefined } }): string {
-  return (
-    c.req.header('cf-connecting-ip') ||
-    c.req.header('x-forwarded-for')?.split(',')[0]?.trim() ||
-    'unknown'
-  );
+  return c.req.header('cf-connecting-ip')?.trim() || 'unknown';
 }

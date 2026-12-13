@@ -7,6 +7,12 @@
 // (throws NotSupportedError above that). 100k is the strongest portable
 // setting and still far beyond brute-force practicality for a 6+ char PIN.
 const PBKDF2_ITERATIONS = 100_000;
+// Stored hash me iterations attacker-controlled ho sakta hai (e.g. tampered
+// DB row / crafted hash string) — bina upper bound ke verifyPin hang/DoS
+// (bahut zyada iterations) kar sakta hai. Cap 150k legacy hashes se upar
+// rakha hai taaki purane hashes abhi bhi verify hon, lekin absurd counts
+// turant reject ho jayein (deriveBits kabhi run na ho).
+const MAX_VERIFY_ITERATIONS = 600_000;
 const encoder = new TextEncoder();
 
 export interface SessionPayload {
@@ -91,7 +97,13 @@ export async function verifyPin(pin: string, storedHash: string): Promise<boolea
     return false;
   }
   const iterations = Number(iterationsRaw);
-  if (!Number.isSafeInteger(iterations) || iterations < 10_000) return false;
+  if (
+    !Number.isSafeInteger(iterations) ||
+    iterations < 10_000 ||
+    iterations > MAX_VERIFY_ITERATIONS
+  ) {
+    return false;
+  }
 
   try {
     const key = await crypto.subtle.importKey(
@@ -157,6 +169,22 @@ export async function verifySessionToken(
   const [header, body, signature] = parts;
 
   try {
+    // Defense-in-depth: header parse karke alg/typ enforce karo. Hamare
+    // tokens hamesha HS256/JWT bhejate hain (createSessionToken) — `none` ya
+    // koi aur alg ke saath sahi secret se sign kiya token bhi reject hoga.
+    // Header decode/parse fail ho to catch null return karega.
+    const parsedHeader = JSON.parse(
+      new TextDecoder().decode(fromBase64Url(header))
+    ) as unknown;
+    if (
+      !parsedHeader ||
+      typeof parsedHeader !== 'object' ||
+      (parsedHeader as Partial<{ alg: unknown; typ: unknown }>).alg !== 'HS256' ||
+      (parsedHeader as Partial<{ alg: unknown; typ: unknown }>).typ !== 'JWT'
+    ) {
+      return null;
+    }
+
     const valid = await crypto.subtle.verify(
       'HMAC',
       await hmacKey(secret),

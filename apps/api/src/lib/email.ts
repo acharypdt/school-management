@@ -11,7 +11,10 @@
  *   ZOHO_CPAAS_BASE     — optional override (default https://cpaas.zoho.com)
  *
  * Without config the client is a log-only stub so forgot-password still
- * works end-to-end in dev/tests (token is logged, never returned to client).
+ * works end-to-end in dev/tests. By default it NEVER logs the reset token/URL
+ * or the recipient — only that the mail was not delivered (see
+ * createConsoleEmailClient). Token logging is a dev-only opt-in
+ * (ALLOW_EMAIL_STUB_LOG=true); kabhi production me mat set karna.
  * Set the two secrets and real mail flows automatically — no code change.
  */
 
@@ -117,13 +120,31 @@ export function createEmailClient(env: EmailEnv, override?: EmailClient | null):
   };
 }
 
-/** Stub used when Zoho CPaaS is not configured: logs the link server-side only. */
-export function createConsoleEmailClient(): EmailClient {
+/**
+ * Stub used when Zoho CPaaS is not configured.
+ *
+ * Default: reset token/URL aur recipient email kabhi log NAHI hota — sirf
+ * school naam ke saath "not delivered" note jata hai, taaki production logs
+ * me koi live reset link leak na ho.
+ *
+ * Dev opt-in: `allowTokenLog: true` par hi purana link-wala log hota hai.
+ * Ye dev-only hai — kabhi production me mat set karna (app.ts env
+ * ALLOW_EMAIL_STUB_LOG === 'true' se isse jodta hai).
+ */
+export function createConsoleEmailClient(options?: { allowTokenLog?: boolean }): EmailClient {
+  const allowTokenLog = options?.allowTokenLog ?? false;
   return {
     async sendPasswordReset(mail) {
-      console.info(
-        `[email-stub] password reset for ${mail.to} (${mail.schoolName}): ${mail.resetUrl}`
-      );
+      if (allowTokenLog) {
+        // dev-only, kabhi production me mat set karna
+        console.info(
+          `[email-stub] password reset for ${mail.to} (${mail.schoolName}): ${mail.resetUrl}`
+        );
+      } else {
+        console.info(
+          `[email-stub] password reset email NOT delivered (Zoho CPaaS not configured) for school ${mail.schoolName}`
+        );
+      }
       return { sent: true, reason: 'stub' };
     },
   };

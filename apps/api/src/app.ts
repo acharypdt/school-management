@@ -101,7 +101,12 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
 
   // Zoho configured ho to asli mail, warna console stub (dev/tests).
   const emailClient: EmailClient =
-    options?.email ?? createEmailClient(env) ?? createConsoleEmailClient();
+    options?.email ??
+    createEmailClient(env) ??
+    createConsoleEmailClient({
+      allowTokenLog:
+        (env as Env & { ALLOW_EMAIL_STUB_LOG?: string }).ALLOW_EMAIL_STUB_LOG === 'true',
+    });
 
   async function auditLogExport(subdomain: string): Promise<void> {
     await audit(subdomain, 'school.data_exported', 'school', subdomain, { format: 'json' });
@@ -213,7 +218,8 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
   });
 
   app.post('/api/schools', async (c) => {
-    requirePlatformToken(c, env);
+    await enforceRateLimit(rateLimiter, c, 'platform', env.RATE_LIMITER);
+    await requirePlatformToken(c, env);
 
     const input = registerSchoolSchema.parse(await readJson(c));
     const created = await createTenant(input);
@@ -361,12 +367,11 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
     }
 
     if (!record.adminPasswordHash) {
-      // Password abhi set nahi hai (purani PIN-era school) — forgot link se set karo.
-      throw new AppError(
-        401,
-        'PASSWORD_NOT_SET',
-        'इस स्कूल का पासवर्ड अभी सेट नहीं है। "पासवर्ड भूल गए?" से email पर reset link मंगाएँ।'
-      );
+      // Password abhi set nahi hai (purani PIN-era school) — lekin distinct
+      // PASSWORD_NOT_SET error enumeration leak karega, isliye unknown-email
+      // jaisa hi generic response. Timing bhi equalize karo (dummy verify).
+      await verifyPassword(input.password, DUMMY_PASSWORD_HASH).catch(() => false);
+      throw new AppError(401, 'INVALID_CREDENTIALS', 'ईमेल या पासवर्ड गलत है।');
     }
 
     const lockedUntilMs = record.lockedUntil ? new Date(record.lockedUntil).getTime() : 0;
@@ -762,9 +767,10 @@ async function readJson(c: Context): Promise<unknown> {
   }
 }
 
-function requirePlatformToken(c: Context<AppEnv>, env: Env): void {
+async function requirePlatformToken(c: Context<AppEnv>, env: Env): Promise<void> {
   const provided = c.req.header('x-platform-admin-token') ?? '';
-  if (!env.PLATFORM_SETUP_TOKEN || !safeStringEqual(provided, env.PLATFORM_SETUP_TOKEN)) {
+  const expected = env.PLATFORM_SETUP_TOKEN;
+  if (!expected || !(await safeStringEqual(provided, expected))) {
     throw new AppError(
       403,
       'PLATFORM_TOKEN_REQUIRED',
@@ -822,10 +828,17 @@ function enforceInMemoryRateLimit(
   }
 }
 
-function safeStringEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
+/**
+ * Digest-compare: dono strings pehle SHA-256 hash karo (hashResetToken),
+ * phir fixed-length digests constant-time compare karo. Isse platform token
+ * ki LENGTH par timing leak nahi hota (pehle length mismatch par
+ * early-return tha).
+ */
+async function safeStringEqual(a: string, b: string): Promise<boolean> {
+  const [digestA, digestB] = await Promise.all([hashResetToken(a), hashResetToken(b)]);
+  if (digestA.length !== digestB.length) return false;
   let diff = 0;
-  for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  for (let i = 0; i < digestA.length; i += 1) diff |= digestA.charCodeAt(i) ^ digestB.charCodeAt(i);
   return diff === 0;
 }
 

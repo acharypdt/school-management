@@ -120,9 +120,17 @@ jobs:
           PLATFORM_SETUP_TOKEN: ${{ secrets.PLATFORM_SETUP_TOKEN }}
           WHATSAPP_TOKEN: ${{ secrets.WHATSAPP_TOKEN }}
           WHATSAPP_PHONE_NUMBER_ID: ${{ secrets.WHATSAPP_PHONE_NUMBER_ID }}
+          WHATSAPP_GRAPH_VERSION: ${{ vars.WHATSAPP_GRAPH_VERSION || secrets.WHATSAPP_GRAPH_VERSION }}
+          WHATSAPP_TEMPLATE_NAME: ${{ vars.WHATSAPP_TEMPLATE_NAME || secrets.WHATSAPP_TEMPLATE_NAME }}
+          WHATSAPP_TEMPLATE_LANG: ${{ vars.WHATSAPP_TEMPLATE_LANG || secrets.WHATSAPP_TEMPLATE_LANG }}
           ZOHO_CPAAS_API_KEY: ${{ secrets.ZOHO_CPAAS_API_KEY }}
           ZOHO_FROM: ${{ secrets.ZOHO_FROM }}
-          ZOHO_CPAAS_BASE: ${{ secrets.ZOHO_CPAAS_BASE }}
+          ZOHO_CPAAS_BASE: ${{ vars.ZOHO_CPAAS_BASE || secrets.ZOHO_CPAAS_BASE }}
+          ALLOW_PUBLIC_SIGNUP: ${{ vars.ALLOW_PUBLIC_SIGNUP }}
+          SIGNUP_INVITE_CODE: ${{ secrets.SIGNUP_INVITE_CODE }}
+          MAX_LOGIN_ATTEMPTS: ${{ vars.MAX_LOGIN_ATTEMPTS }}
+          LOGIN_LOCK_MINUTES: ${{ vars.LOGIN_LOCK_MINUTES }}
+          APP_ORIGIN: ${{ vars.APP_ORIGIN || vars.NEXT_PUBLIC_APP_ORIGIN }}
         run: |
           missing=0
           for name in DATABASE_URL SESSION_SECRET PLATFORM_SETUP_TOKEN; do
@@ -151,8 +159,15 @@ jobs:
             printf '%s' "$ZOHO_FROM" | pnpm exec wrangler secret put ZOHO_FROM
             echo "Zoho CPaaS email secrets set"
           else
-            echo "Zoho CPaaS secrets missing; forgot-password mail stub mode me rahega"
+            echo "::warning::Zoho CPaaS secrets missing; forgot-password mail users ko NAHI milega (stub mode)"
           fi
+          # Optional config vars: set hain tab hi Worker par bhejte hain (unset = code defaults).
+          for name in WHATSAPP_GRAPH_VERSION WHATSAPP_TEMPLATE_NAME WHATSAPP_TEMPLATE_LANG ZOHO_CPAAS_BASE ALLOW_PUBLIC_SIGNUP SIGNUP_INVITE_CODE MAX_LOGIN_ATTEMPTS LOGIN_LOCK_MINUTES APP_ORIGIN; do
+            if [ -n "${!name:-}" ]; then
+              printf '%s' "${!name}" | pnpm exec wrangler secret put "$name"
+              echo "$name secret set"
+            fi
+          done
           pnpm exec wrangler deploy
 
   deploy-web:
@@ -196,7 +211,6 @@ jobs:
         env:
           NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL || 'https://api.school.nasven.com' }}
           NEXT_PUBLIC_APP_ORIGIN: ${{ vars.NEXT_PUBLIC_APP_ORIGIN || 'https://school.nasven.com' }}
-          NEXT_PUBLIC_TENANT_SUBDOMAINS: ${{ vars.NEXT_PUBLIC_TENANT_SUBDOMAINS || 'false' }}
         run: |
           if [ -z "${NEXT_PUBLIC_API_URL}" ]; then
             echo "::error::NEXT_PUBLIC_API_URL khali hai, frontend API se connect nahi kar payega"
@@ -250,11 +264,15 @@ jobs:
             --commit-dirty=true
 
       # Tenant subdomains: *.school.nasven.com ko Pages par forward karne wala proxy.
+      # PAGES_ORIGIN deploy-time par --var se set hota hai taaki Pages project
+      # naam badalne par proxy bhi sahi origin par forward kare (wrangler.toml
+      # me hardcoded default sirf fallback hai).
       - name: Deploy tenant subdomain proxy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: pnpm --filter @pragya/api exec wrangler deploy --config ../web-proxy/wrangler.toml
+          CLOUDFLARE_PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
+        run: pnpm --filter @pragya/api exec wrangler deploy --config ../web-proxy/wrangler.toml --var "PAGES_ORIGIN:https://${CLOUDFLARE_PAGES_PROJECT}.pages.dev"
 
       # Pages project se custom domain jodna (DNS + TLS Cloudflare khud manage karta hai).
       # Domain pehle se juda ho to API 4xx deta hai; step non-fatal rakha gaya hai.
