@@ -437,7 +437,7 @@ export function ParentsPanel({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="अभिभावक का नाम या फ़ोन खोजें..."
-            className="pm-input pl-9"
+            className="pm-input pl-11"
           />
         </div>
       </div>

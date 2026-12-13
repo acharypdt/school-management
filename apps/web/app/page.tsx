@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AdmissionLead,
   CreateLeadInput,
@@ -51,7 +51,7 @@ import { SchoolSettingsPanel } from '../components/school-settings-panel';
 import { NewSchoolConfigPanel } from '../components/new-school-config-panel';
 import { SchoolSignupPanel } from '../components/school-signup-panel';
 import { AuditTrailPanel } from '../components/audit-trail-panel';
-import { Globe, GraduationCap, Loader2, Phone, Shield } from 'lucide-react';
+import { ChevronDown, Globe, GraduationCap, Loader2, Phone, Shield } from 'lucide-react';
 import { schoolFromPath, schoolLabel, schoolUrl } from '../lib/app-config';
 import { BrandLogo } from '../components/brand-logo';
 
@@ -85,6 +85,11 @@ export default function PragyaMitraApp() {
   const [activeSubdomain, setActiveSubdomain] = useState<string>('');
   const [sessionSchool, setSessionSchool] = useState<PublicSchool | null>(null);
   const [activeTab, setActiveTab] = useState<ActiveTab>('public_form');
+  // Aale wala "aur adhik" menu sirf presentation state hai (desktop par).
+  const [moreOpen, setMoreOpen] = useState(false);
+  const navRef = useRef<HTMLElement | null>(null);
+  const moreWrapRef = useRef<HTMLDivElement | null>(null);
+  const moreBtnRef = useRef<HTMLButtonElement | null>(null);
   const [lang, setLang] = useState<LanguageMode>('hi');
   const [loading, setLoading] = useState(true);
   const [globalError, setGlobalError] = useState<string | null>(null);
@@ -253,6 +258,41 @@ export default function PragyaMitraApp() {
     document.documentElement.lang = lang;
   }, [lang]);
 
+  // Mobile/tablet par scrollable tabs row me active tab hamesha dikhe.
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const current = nav.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!current) return;
+    const navRect = nav.getBoundingClientRect();
+    const itemRect = current.getBoundingClientRect();
+    if (itemRect.width === 0) return;
+    const left = nav.scrollLeft + (itemRect.left - navRect.left) - (nav.clientWidth - itemRect.width) / 2;
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    nav.scrollTo({ left: Math.max(0, left), behavior: reduceMotion ? 'auto' : 'smooth' });
+  }, [activeTab]);
+
+  // "Aur adhik" menu: bahar click par band, chhoti screen par band.
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (moreWrapRef.current && !moreWrapRef.current.contains(event.target as Node)) {
+        setMoreOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    return () => document.removeEventListener('mousedown', onPointerDown);
+  }, [moreOpen]);
+
+  useEffect(() => {
+    const desktop = window.matchMedia('(min-width: 1280px)');
+    const onChange = () => {
+      if (!desktop.matches) setMoreOpen(false);
+    };
+    desktop.addEventListener('change', onChange);
+    return () => desktop.removeEventListener('change', onChange);
+  }, []);
+
   const handleSubmitPublicInquiry = async (input: CreateLeadInput): Promise<AdmissionLead> => {
     if (!activeSchool) throw new Error('कोई स्कूल चयनित नहीं है।');
     return createInquiry({ ...input, schoolSubdomain: activeSchool.subdomain });
@@ -389,12 +429,78 @@ export default function PragyaMitraApp() {
 
   const t = UI_TEXT[lang];
 
+  // Desktop par kinare wale 6 tabs "aur adhik" menu me jaate hain (labels aur
+  // behaviours wahi purane NavButton wale; chhoti screen par sab row me hi hain).
+  const moreTabs: Array<{ tab: ActiveTab; label: string }> = [
+    { tab: 'timetable', label: t.navTimetable },
+    { tab: 'parents', label: t.navParents },
+    { tab: 'school_settings', label: t.navSchoolSettings },
+    { tab: 'activity', label: t.navActivity },
+    { tab: 'new_school', label: t.navNewSchoolConfig },
+    { tab: 'signup', label: t.navSignup },
+  ];
+  const moreActive = moreTabs.some((item) => item.tab === activeTab);
+
+  const focusMoreItem = (index: number) => {
+    const items = Array.from(
+      moreWrapRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []
+    );
+    if (items.length === 0) return;
+    items[((index % items.length) + items.length) % items.length]?.focus();
+  };
+
+  const handleMoreSelect = (tab: ActiveTab) => {
+    setActiveTab(tab);
+    setMoreOpen(false);
+    moreBtnRef.current?.focus();
+  };
+
+  const handleMoreKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key === 'Escape' && moreOpen) {
+      event.preventDefault();
+      setMoreOpen(false);
+      moreBtnRef.current?.focus();
+      return;
+    }
+    if (!moreOpen) {
+      if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        setMoreOpen(true);
+        requestAnimationFrame(() => requestAnimationFrame(() => focusMoreItem(0)));
+      }
+      return;
+    }
+    if (event.key === 'Tab') {
+      setMoreOpen(false);
+      return;
+    }
+    const items = Array.from(
+      moreWrapRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []
+    );
+    if (items.length === 0) return;
+    const index = items.indexOf(document.activeElement as HTMLElement);
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      focusMoreItem(index < 0 ? 0 : index + 1);
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      focusMoreItem(index < 0 ? items.length - 1 : index - 1);
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      focusMoreItem(0);
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      focusMoreItem(items.length - 1);
+    }
+  };
+
   return (
     <div className="min-h-screen flex flex-col bg-surface-muted text-fg">
       <header className="pm-glass-bar text-white shadow-header">
-        <div className="mx-auto flex w-full max-w-shell flex-wrap items-center gap-x-4 px-4 py-2 sm:px-6 sm:py-3 lg:flex-nowrap">
-          <a
-            href="#top"
+        <div className="mx-auto w-full max-w-shell px-4 sm:px-6">
+          <div className="flex items-center justify-between gap-4 py-2 sm:py-3">
+            <a
+              href="#top"
             onClick={(event) => {
               event.preventDefault();
               setActiveTab('public_form');
@@ -407,84 +513,6 @@ export default function PragyaMitraApp() {
               <span className="block text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-400">Pragya Mitra</span>
             </span>
           </a>
-
-          <nav
-            aria-label="मुख्य नेविगेशन"
-            className="order-3 flex w-full items-center gap-1 overflow-x-auto px-4 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:order-none sm:w-auto sm:px-0 -mx-4 sm:mx-0 lg:min-w-0 lg:flex-1 lg:justify-center"
-          >
-            <NavButton
-              active={activeTab === 'schools'}
-              onClick={() => setActiveTab('schools')}
-              label={t.navSchools}
-            />
-            <NavButton
-              active={activeTab === 'public_form'}
-              onClick={() => setActiveTab('public_form')}
-              label={t.navPublicForm}
-            />
-            <NavButton
-              active={activeTab === 'admin_leads'}
-              onClick={() => setActiveTab('admin_leads')}
-              label={t.navAdminLeads}
-            />
-            <NavButton
-              active={activeTab === 'students'}
-              onClick={() => setActiveTab('students')}
-              label={t.navStudents}
-            />
-            <NavButton
-              active={activeTab === 'attendance'}
-              onClick={() => setActiveTab('attendance')}
-              label={t.navAttendance}
-            />
-            <NavButton
-              active={activeTab === 'announcements'}
-              onClick={() => setActiveTab('announcements')}
-              label={t.navAnnouncements}
-            />
-            <NavButton
-              active={activeTab === 'staff'}
-              onClick={() => setActiveTab('staff')}
-              label={t.navStaff}
-            />
-            <NavButton
-              active={activeTab === 'exams'}
-              onClick={() => setActiveTab('exams')}
-              label={t.navExams}
-            />
-            <NavButton
-              active={activeTab === 'timetable'}
-              onClick={() => setActiveTab('timetable')}
-              label={t.navTimetable}
-            />
-            <NavButton
-              active={activeTab === 'parents'}
-              onClick={() => setActiveTab('parents')}
-              label={t.navParents}
-            />
-            <NavButton
-              active={activeTab === 'school_settings'}
-              onClick={() => setActiveTab('school_settings')}
-              label={t.navSchoolSettings}
-            />
-            <NavButton
-              active={activeTab === 'activity'}
-              onClick={() => setActiveTab('activity')}
-              label={t.navActivity}
-            />
-            <NavButton
-              active={activeTab === 'new_school'}
-              onClick={() => setActiveTab('new_school')}
-              label={t.navNewSchoolConfig}
-            />
-            <NavButton
-              active={activeTab === 'signup'}
-              onClick={() => setActiveTab('signup')}
-              label={t.navSignup}
-            />
-          </nav>
-
-          <div className="ml-auto flex shrink-0 items-center lg:ml-0">
             <button
               type="button"
               onClick={handleToggleLang}
@@ -493,6 +521,140 @@ export default function PragyaMitraApp() {
               {t.langToggleLabel}
             </button>
           </div>
+
+          <nav
+            ref={navRef}
+            aria-label="मुख्य नेविगेशन"
+            className="flex items-center gap-1 overflow-x-auto pb-2.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden xl:overflow-visible xl:pb-3"
+          >
+            <NavButton
+              active={activeTab === 'schools'}
+              onClick={() => setActiveTab('schools')}
+              label={t.navSchools}
+              className="xl:px-2"
+            />
+            <NavButton
+              active={activeTab === 'public_form'}
+              onClick={() => setActiveTab('public_form')}
+              label={t.navPublicForm}
+              className="xl:px-2"
+            />
+            <NavButton
+              active={activeTab === 'admin_leads'}
+              onClick={() => setActiveTab('admin_leads')}
+              label={t.navAdminLeads}
+              className="xl:px-2"
+            />
+            <NavButton
+              active={activeTab === 'students'}
+              onClick={() => setActiveTab('students')}
+              label={t.navStudents}
+              className="xl:px-2"
+            />
+            <NavButton
+              active={activeTab === 'attendance'}
+              onClick={() => setActiveTab('attendance')}
+              label={t.navAttendance}
+              className="xl:px-2"
+            />
+            <NavButton
+              active={activeTab === 'announcements'}
+              onClick={() => setActiveTab('announcements')}
+              label={t.navAnnouncements}
+              className="xl:px-2"
+            />
+            <NavButton
+              active={activeTab === 'staff'}
+              onClick={() => setActiveTab('staff')}
+              label={t.navStaff}
+              className="xl:px-2"
+            />
+            <NavButton
+              active={activeTab === 'exams'}
+              onClick={() => setActiveTab('exams')}
+              label={t.navExams}
+              className="xl:px-2"
+            />
+            <NavButton
+              active={activeTab === 'timetable'}
+              onClick={() => setActiveTab('timetable')}
+              label={t.navTimetable}
+              className="xl:hidden"
+            />
+            <NavButton
+              active={activeTab === 'parents'}
+              onClick={() => setActiveTab('parents')}
+              label={t.navParents}
+              className="xl:hidden"
+            />
+            <NavButton
+              active={activeTab === 'school_settings'}
+              onClick={() => setActiveTab('school_settings')}
+              label={t.navSchoolSettings}
+              className="xl:hidden"
+            />
+            <NavButton
+              active={activeTab === 'activity'}
+              onClick={() => setActiveTab('activity')}
+              label={t.navActivity}
+              className="xl:hidden"
+            />
+            <NavButton
+              active={activeTab === 'new_school'}
+              onClick={() => setActiveTab('new_school')}
+              label={t.navNewSchoolConfig}
+              className="xl:hidden"
+            />
+            <NavButton
+              active={activeTab === 'signup'}
+              onClick={() => setActiveTab('signup')}
+              label={t.navSignup}
+              className="xl:hidden"
+            />
+            <div
+              ref={moreWrapRef}
+              onKeyDown={handleMoreKeyDown}
+              className="relative hidden shrink-0 xl:block"
+            >
+              <button
+                ref={moreBtnRef}
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={moreOpen}
+                aria-controls="more-menu"
+                onClick={() => setMoreOpen((prev) => !prev)}
+                className={`inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-control px-3 text-small transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-on-dark ${
+                  moreActive || moreOpen
+                    ? 'pm-pill-amber'
+                    : 'text-white/80 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                {t.navMore}
+                <ChevronDown
+                  className={`w-4 h-4 transition-transform ${moreOpen ? 'rotate-180' : ''}`}
+                  aria-hidden="true"
+                />
+              </button>
+              {moreOpen && (
+                <div
+                  id="more-menu"
+                  role="menu"
+                  aria-label={t.navMore}
+                  className="animate-fade-up absolute right-0 top-full z-50 mt-1.5 min-w-60 rounded-control border border-border bg-white p-1.5 shadow-lift"
+                >
+                  {moreTabs.map((item) => (
+                    <MoreMenuItem
+                      key={item.tab}
+                      active={activeTab === item.tab}
+                      label={item.label}
+                      onClick={() => handleMoreSelect(item.tab)}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+          </nav>
+
         </div>
       </header>
 
@@ -757,10 +919,12 @@ function NavButton({
   active,
   onClick,
   label,
+  className = '',
 }: {
   active: boolean;
   onClick: () => void;
   label: string;
+  className?: string;
 }) {
   return (
     <button
@@ -771,6 +935,33 @@ function NavButton({
         active
           ? 'pm-pill-amber'
           : 'text-white/80 hover:bg-white/10 hover:text-white'
+      } ${className}`}
+    >
+      {label}
+    </button>
+  );
+}
+
+/** "Aur adhik" dropdown ki item: wahi label/onClick, safed panel ke hisaab se rang. */
+function MoreMenuItem({
+  active,
+  label,
+  onClick,
+}: {
+  active: boolean;
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      aria-current={active ? 'page' : undefined}
+      onClick={onClick}
+      className={`flex min-h-11 w-full items-center whitespace-nowrap rounded-md px-3 text-left text-sm transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
+        active
+          ? 'bg-navy-50 font-bold text-navy-800'
+          : 'font-medium text-fg hover:bg-navy-50 hover:text-navy-800'
       }`}
     >
       {label}

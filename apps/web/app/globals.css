@@ -44,29 +44,29 @@
   --color-success-50: #ecfdf5;
   --color-success-100: #d1fae5;
   --color-success-200: #a7f3d0;
-  --color-success-600: #059669;
-  --color-success-700: #047857;
+  --color-success-600: #047a5c;
+  --color-success-700: #046c4e;
   --color-success-800: #065f46;
 
   --color-warning-50: #fffbeb;
   --color-warning-100: #fef3c7;
   --color-warning-200: #fde68a;
-  --color-warning-600: #d97706;
-  --color-warning-700: #b45309;
+  --color-warning-600: #b45309;
+  --color-warning-700: #9c4808;
   --color-warning-800: #92400e;
 
   --color-danger-50: #fef2f2;
   --color-danger-100: #fee2e2;
   --color-danger-200: #fecaca;
-  --color-danger-600: #dc2626;
-  --color-danger-700: #b91c1c;
+  --color-danger-600: #c81e1e;
+  --color-danger-700: #a81c1c;
   --color-danger-800: #991b1b;
 
   --color-info-50: #f0f9ff;
   --color-info-100: #e0f2fe;
   --color-info-200: #bae6fd;
-  --color-info-600: #0284c7;
-  --color-info-700: #0369a1;
+  --color-info-600: #0273ad;
+  --color-info-700: #026093;
   --color-info-800: #075985;
 
   --color-fg: #1f1b3d;
@@ -74,7 +74,7 @@
   --color-fg-faint: #6b6390;
   --color-surface: #ffffff;
   --color-surface-muted: #f4f2fb;
-  --color-border: #ddd6f0;
+  --color-border: #cdc3ec;
   --color-border-input: #8b81b8;
   --color-focus: #4338ca;
   --color-focus-on-dark: #fbbf24;
@@ -147,6 +147,35 @@ body {
 .pm-input {
   @apply w-full rounded-control border border-border-input bg-white px-4 min-h-12 text-base text-navy-950 transition placeholder:text-fg-faint focus-visible:border-navy-600 focus-visible:ring-2 focus-visible:ring-focus/40 focus-visible:outline-none sm:text-sm;
 }
+/* Native select: apna tokenized chevron (browser ka default kinare se chipka
+   nahi dikhega); keyboard parity native select ki hi rehti hai. */
+select.pm-input {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 2.75rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%233730a3' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.85rem center;
+  background-size: 1rem 1rem;
+}
+/* Search inputs: magnifier icon ke liye zyada left padding. plain class
+   selector isliye: .pm-input ka px-4 utilities-layer ke pl-11 ko hara deta hai. */
+input.pm-input.pl-11 {
+  padding-left: 2.75rem;
+}
+/* Focus fallback: jo control apni ring class nahi rakhta (plain icon buttons,
+   links), use bhi visible 2px ring mile. Utilities layer ki outline-none
+   classes (pm-* buttons/nav) isse upar jeetengi, taaki double ring na bane. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+  .pm-glass-bar :focus-visible,
+  .pm-hero :focus-visible {
+    outline-color: var(--color-focus-on-dark);
+  }
+}
 .pm-btn-primary {
   @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-control px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus;
   /* dono ends AA-safe: white text #3730A3 aur #5B21B6 dono par >= 7:1 */
@@ -216,6 +245,22 @@ body {
 .pm-kpi-pink { --kpi-grad: linear-gradient(90deg, #be185d, #ec4899); }
 .pm-kpi-amber { --kpi-grad: linear-gradient(90deg, #d97706, #f59e0b); }
 .pm-kpi-green { --kpi-grad: linear-gradient(90deg, #047857, #10b981); }
+
+/* Directory hierarchy: admissions-open card featured (moti marigold-indigo
+   patti + halki warm wash + lift shadow); baaki cards quiet patti par.
+   Status text badge se hi samajh aata hai — rang akela indicator nahi. */
+.pm-card-featured {
+  background-image: linear-gradient(180deg, rgb(245 158 11 / 0.09), rgb(245 158 11 / 0) 42%);
+  @apply shadow-lift;
+}
+.pm-card-featured::after {
+  height: 6px;
+  background: linear-gradient(90deg, #d97706, #f59e0b, #7c3aed);
+}
+.pm-card-quiet::after {
+  height: 3px;
+  opacity: 0.55;
+}
 
 /* KPI icon chips: halka tint + gehra icon rang (AA: text/icon 3:1+, aksar 7:1) */
 .pm-kpi-icon {

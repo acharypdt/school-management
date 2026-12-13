@@ -449,7 +449,7 @@ export function AdminDashboard({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t.filterSearchPlaceholder}
-                className="pm-input pl-9"
+                className="pm-input pl-11"
               />
             </div>
           </div>

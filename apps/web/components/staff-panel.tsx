@@ -564,7 +564,7 @@ export function StaffPanel({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="नाम, पद या कोड से खोजें..."
-                className="pm-input pl-9"
+                className="pm-input pl-11"
               />
             </div>
           </div>

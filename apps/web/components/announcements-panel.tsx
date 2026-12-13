@@ -389,7 +389,7 @@ export function AnnouncementsPanel({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="सूचना खोजें..."
-                className="pm-input pl-9"
+                className="pm-input pl-11"
               />
             </div>
           </div>
