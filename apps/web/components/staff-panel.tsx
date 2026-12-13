@@ -289,7 +289,8 @@ export function StaffPanel({
     <div className="space-y-6">
       <div className="pm-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-h2 sm:text-h1 font-bold text-navy-950">
+          <h1 className="font-display text-h2 sm:text-h1 font-bold text-navy-950 flex items-center gap-2">
+            <Users className="w-6 h-6 text-sky-700" aria-hidden="true" />
             स्टाफ व शिक्षक (Staff)
           </h1>
           <div className="text-caption text-fg-muted mt-0.5 font-mono">
@@ -493,7 +494,7 @@ export function StaffPanel({
                     key={cls}
                     className={`inline-flex min-h-11 items-center gap-2 rounded-control border px-3 text-small cursor-pointer ${
                       checked
-                        ? 'bg-navy-900 text-white border-navy-900'
+                        ? 'pm-selected-dark'
                         : 'bg-white text-fg border-border-input'
                     }`}
                   >

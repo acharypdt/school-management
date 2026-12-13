@@ -93,12 +93,12 @@ function formFromStudent(student: SchoolStudent): StudentFormValues {
 function statusBadgeClass(status: StudentStatus): string {
   if (status === 'ACTIVE') return 'bg-success-100 text-success-800';
   if (status === 'GRADUATED') return 'bg-brand-100 text-brand-800';
-  return 'bg-navy-100 text-navy-700';
+  return 'bg-rose-100 text-rose-800';
 }
 
 function gradeBadgeClass(grade: StudentResult['grade']): string {
   if (grade === 'A1' || grade === 'A2') return 'bg-success-100 text-success-800';
-  if (grade === 'B1' || grade === 'B2') return 'bg-navy-100 text-navy-800';
+  if (grade === 'B1' || grade === 'B2') return 'bg-violet-100 text-violet-800';
   if (grade === 'C1' || grade === 'C2') return 'bg-warning-100 text-warning-800';
   return 'bg-danger-100 text-danger-800';
 }
@@ -296,7 +296,8 @@ export function StudentsPanel({
       {/* Header */}
       <div className="pm-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-h2 sm:text-h1 font-bold text-navy-950">
+          <h1 className="font-display text-h2 sm:text-h1 font-bold text-navy-950 flex items-center gap-2">
+            <GraduationCap className="w-6 h-6 text-teal-700" aria-hidden="true" />
             छात्र (Students)
           </h1>
           <div className="text-caption text-fg-muted mt-0.5 font-mono">
@@ -857,7 +858,7 @@ function StudentResultsSection({ studentId }: { studentId: string }) {
     <div className="pm-card p-6 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="font-display text-h2 font-bold text-navy-950 flex items-center gap-2">
-          <Award className="w-5 h-5 text-brand-700" aria-hidden="true" />
+          <Award className="w-5 h-5 text-emerald-700" aria-hidden="true" />
           परिणाम (Results)
         </h3>
         {summary && results.length > 0 && (

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Loader2, Pencil, Pin, Plus, Save, Search, Trash2, X } from 'lucide-react';
+import { Loader2, Megaphone, Pencil, Pin, Plus, Save, Search, Trash2, X } from 'lucide-react';
 import {
   ANNOUNCEMENT_AUDIENCE_LABELS,
   ANNOUNCEMENT_AUDIENCE_ORDER,
@@ -214,7 +214,8 @@ export function AnnouncementsPanel({
     <div className="space-y-6">
       <div className="pm-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-h2 sm:text-h1 font-bold text-navy-950">
+          <h1 className="font-display text-h2 sm:text-h1 font-bold text-navy-950 flex items-center gap-2">
+            <Megaphone className="w-6 h-6 text-amber-700" aria-hidden="true" />
             सूचनाएं (Announcements)
           </h1>
           <div className="text-caption text-fg-muted mt-0.5 font-mono">
@@ -457,7 +458,7 @@ export function AnnouncementsPanel({
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-bold text-fg">{announcement.title}</span>
                       {announcement.pinned && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-brand-100 text-brand-800 px-2.5 py-0.5 text-caption font-bold">
+                        <span className="pm-badge pm-badge-amber">
                           <Pin className="w-3 h-3" aria-hidden="true" />
                           पिन
                         </span>

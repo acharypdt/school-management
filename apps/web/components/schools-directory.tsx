@@ -12,6 +12,48 @@ interface SchoolsDirectoryProps {
 }
 
 /**
+ * Har school ka apna rang: subdomain hash se deterministic gradient +
+ * chip palette rotate hota hai, taaki har card pehchan me aaye.
+ * Saare gradient ends gehre (700 shades) hain — safed icon/text AA-safe.
+ */
+const SCHOOL_GRADIENTS: Array<[string, string]> = [
+  ['#4338ca', '#6d28d9'],
+  ['#0f766e', '#115e59'],
+  ['#be185d', '#9d174d'],
+  ['#b45309', '#92400e'],
+  ['#065f46', '#047857'],
+  ['#9f1239', '#881337'],
+  ['#1d4ed8', '#3730a3'],
+  ['#86198f', '#a21caf'],
+];
+const CHIP_PALETTE = [
+  'pm-badge-indigo',
+  'pm-badge-violet',
+  'pm-badge-teal',
+  'pm-badge-coral',
+  'pm-badge-pink',
+  'pm-badge-amber',
+  'pm-badge-sky',
+  'pm-badge-green',
+];
+const CARD_ACCENTS = [
+  'pm-kpi-violet',
+  'pm-kpi-teal',
+  'pm-kpi-pink',
+  'pm-kpi-amber',
+  'pm-kpi-green',
+  'pm-kpi-coral',
+];
+
+function subdomainHash(subdomain: string): number {
+  let hash = 0;
+  for (let i = 0; i < subdomain.length; i += 1) {
+    hash = (hash * 31 + subdomain.charCodeAt(i)) >>> 0;
+  }
+  return hash;
+}
+
+/**
  * JustDial-style schools directory: saare schools ki list cards me,
  * naam/sheher/kaksha se search aur filter. Card par seedha admission
  * form aur WhatsApp par baat karne ka button hota hai.
@@ -183,14 +225,19 @@ export function SchoolsDirectory({ schools, lang, onSelectSchool }: SchoolsDirec
             const city = lang === 'hi' ? school.cityHi : school.cityEn;
             const shownClasses = school.classes.slice(0, 4);
             const extraCount = school.classes.length - shownClasses.length;
+            const hash = subdomainHash(school.subdomain);
+            const [gradientFrom, gradientTo] = SCHOOL_GRADIENTS[hash % SCHOOL_GRADIENTS.length];
             return (
               <article
                 key={school.subdomain}
-                className="pm-card pm-rise p-5 flex flex-col gap-4 hover:shadow-lift transition-shadow"
+                className={`pm-card pm-kpi-accent ${CARD_ACCENTS[hash % CARD_ACCENTS.length]} pm-rise p-5 flex flex-col gap-4 hover:shadow-lift transition-shadow`}
                 data-testid={`directory-card-${school.subdomain}`}
               >
                 <div className="flex items-start gap-3.5">
-                  <span className="inline-flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-navy-900 text-brand-400">
+                  <span
+                    className="pm-avatar"
+                    style={{ background: `linear-gradient(135deg, ${gradientFrom}, ${gradientTo})` }}
+                  >
                     <GraduationCap className="w-7 h-7" aria-hidden="true" />
                   </span>
                   <div className="min-w-0">
@@ -216,10 +263,10 @@ export function SchoolsDirectory({ schools, lang, onSelectSchool }: SchoolsDirec
                     {school.classes.length})
                   </div>
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
-                    {shownClasses.map((cls) => (
+                    {shownClasses.map((cls, index) => (
                       <span
                         key={cls}
-                        className="rounded-full bg-navy-50 border border-navy-100 px-2.5 py-1 text-caption font-medium text-navy-800"
+                        className={`pm-badge ${CHIP_PALETTE[(hash + index) % CHIP_PALETTE.length]}`}
                       >
                         {cls}
                       </span>
