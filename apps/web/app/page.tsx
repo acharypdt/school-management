@@ -44,6 +44,9 @@ import { SchoolsDirectory } from '../components/schools-directory';
 import { AttendancePanel } from '../components/attendance-panel';
 import { AnnouncementsPanel } from '../components/announcements-panel';
 import { StaffPanel } from '../components/staff-panel';
+import { ExamsPanel } from '../components/exams-panel';
+import { TimetablePanel } from '../components/timetable-panel';
+import { ParentsPanel } from '../components/parents-panel';
 import { SchoolSettingsPanel } from '../components/school-settings-panel';
 import { NewSchoolConfigPanel } from '../components/new-school-config-panel';
 import { SchoolSignupPanel } from '../components/school-signup-panel';
@@ -60,6 +63,9 @@ type ActiveTab =
   | 'attendance'
   | 'announcements'
   | 'staff'
+  | 'exams'
+  | 'timetable'
+  | 'parents'
   | 'school_settings'
   | 'new_school'
   | 'signup'
@@ -442,6 +448,21 @@ export default function PragyaMitraApp() {
               label={t.navStaff}
             />
             <NavButton
+              active={activeTab === 'exams'}
+              onClick={() => setActiveTab('exams')}
+              label={t.navExams}
+            />
+            <NavButton
+              active={activeTab === 'timetable'}
+              onClick={() => setActiveTab('timetable')}
+              label={t.navTimetable}
+            />
+            <NavButton
+              active={activeTab === 'parents'}
+              onClick={() => setActiveTab('parents')}
+              label={t.navParents}
+            />
+            <NavButton
               active={activeTab === 'school_settings'}
               onClick={() => setActiveTab('school_settings')}
               label={t.navSchoolSettings}
@@ -631,6 +652,36 @@ export default function PragyaMitraApp() {
 
         {activeTab === 'staff' && (
           <StaffPanel
+            key={activeSchool.subdomain}
+            school={activeSchool}
+            authenticatedSchoolSubdomain={sessionSchool?.subdomain ?? null}
+            lang={lang}
+            onLoginAdmin={handleLoginAdmin}
+          />
+        )}
+
+        {activeTab === 'exams' && (
+          <ExamsPanel
+            key={activeSchool.subdomain}
+            school={activeSchool}
+            authenticatedSchoolSubdomain={sessionSchool?.subdomain ?? null}
+            lang={lang}
+            onLoginAdmin={handleLoginAdmin}
+          />
+        )}
+
+        {activeTab === 'timetable' && (
+          <TimetablePanel
+            key={activeSchool.subdomain}
+            school={activeSchool}
+            authenticatedSchoolSubdomain={sessionSchool?.subdomain ?? null}
+            lang={lang}
+            onLoginAdmin={handleLoginAdmin}
+          />
+        )}
+
+        {activeTab === 'parents' && (
+          <ParentsPanel
             key={activeSchool.subdomain}
             school={activeSchool}
             authenticatedSchoolSubdomain={sessionSchool?.subdomain ?? null}
