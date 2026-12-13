@@ -31,6 +31,7 @@ packages/
 - Student results: exam/subject marks with derived grade bands (CBSE A1–E) and percentage summaries, phone-verified parent result lookup by admission number
 - Exams & assignments: exam entities results se link hote hain (exam delete par link null), type/class filters, optimistic-locking edits
 - Timetable: weekly lessons (din × samay × vishay × teacher), teacher link, public class timetable week view
+- Parents directory: guardians with per-school unique phones, many-to-many student links (ek bachcha kai abhibhavak, ek abhibhavak kai bachche)
 - Daily attendance: single + bulk class register (upsert/re-mark), date-range history with attendance percentage summary, class day-register view
 - Announcements: admin CRUD with audience targeting (ALL/students/parents/staff), pinning and expiry, public active-announcements listing
 - Staff directory: per-school unique staff codes, teaching/non-teaching types, subjects/classes assignments, optimistic-locking edits
@@ -166,6 +167,15 @@ tenant-scoped lead edits (optimistic-locking version, filters, CSV, load-more) v
 | `PATCH` | `/api/admin/lessons/:id` | session | update; merged samay validate, stale edit 409 |
 | `DELETE` | `/api/admin/lessons/:id` | session | lesson delete |
 | `GET` | `/api/public/timetable` | public + rate limit | class ka weekly timetable teacher naam ke saath (`?schoolSubdomain=&className=`) |
+| `POST` | `/api/admin/parents` | session | naya abhibhavak; phone school me unique (duplicate par 409) |
+| `GET` | `/api/admin/parents` | session | search + pagination |
+| `GET` | `/api/admin/parents/:id` | session | ek abhibhavak |
+| `PATCH` | `/api/admin/parents/:id` | session | update; stale edit 409, duplicate phone 409 |
+| `DELETE` | `/api/admin/parents/:id` | session | delete (links cascade, students bache rehte hain) |
+| `POST` | `/api/admin/students/:id/parents` | session | student ko abhibhavak se jodo (pehle se juda ho to 409) |
+| `GET` | `/api/admin/students/:id/parents` | session | student ke saare abhibhavak |
+| `DELETE` | `/api/admin/students/:id/parents/:parentId` | session | link todo |
+| `GET` | `/api/admin/parents/:id/students` | session | abhibhavak ke saare bachche |
 | `POST` | `/api/admin/students/:id/attendance` | session | ek din ki attendance mark (re-mark = update/upsert) |
 | `POST` | `/api/admin/attendance/bulk` | session | poori class ka register ek saath; created/updated counts |
 | `GET` | `/api/admin/students/:id/attendance` | session | date-range history + summary (percentage sathit) |

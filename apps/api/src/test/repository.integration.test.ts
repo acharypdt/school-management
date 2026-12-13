@@ -6,6 +6,7 @@ import type {
   SchoolAnnouncement,
   SchoolExam,
   SchoolLesson,
+  SchoolParent,
   SchoolStaffMember,
   SchoolStudent,
   StudentResult,
@@ -15,9 +16,11 @@ import {
   DuplicateAdmissionError,
   DuplicateReferenceError,
   DuplicateStaffCodeError,
+  DuplicatePhoneError,
   ExamConflictError,
   LeadConflictError,
   LessonConflictError,
+  ParentConflictError,
   StaffConflictError,
   StudentConflictError,
   toSchoolConfig,
@@ -224,6 +227,24 @@ function makeLesson(
     endTime: '09:45',
     period: 1,
     room: '',
+    notes: '',
+    version: 0,
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
+function makeParent(
+  overrides: Partial<SchoolParent> & { schoolSubdomain: string; phone: string }
+): SchoolParent {
+  const now = '2026-06-15T08:00:00.000Z';
+  return {
+    id: crypto.randomUUID(),
+    fullName: 'Rajesh Sharma',
+    relation: 'पिता',
+    email: null,
+    address: '',
     notes: '',
     version: 0,
     createdAt: now,
@@ -1378,6 +1399,127 @@ describe('DrizzleRepository — lessons (timetable)', () => {
     const afterStaffDelete = await repository.findLessonById('testalpha', saved.id);
     expect(afterStaffDelete).not.toBeNull();
     expect(afterStaffDelete?.teacherId).toBeNull();
+  });
+});
+
+describe('DrizzleRepository — parents', () => {
+  it('creates parents, enforces per-school phone uniqueness and searches', async () => {
+    const { repository } = ctx;
+    await repository.createSchool(baseSchool);
+    await repository.createSchool({
+      ...baseSchool,
+      subdomain: 'testbeta',
+      adminEmail: 'beta@example.com',
+    });
+
+    const saved = await repository.createParent(
+      makeParent({ schoolSubdomain: 'testalpha', phone: '9876543210' })
+    );
+    expect(saved.version).toBe(0);
+
+    await expect(
+      repository.createParent(
+        makeParent({ schoolSubdomain: 'testalpha', phone: '9876543210', fullName: 'Dup' })
+      )
+    ).rejects.toBeInstanceOf(DuplicatePhoneError);
+
+    // Doosre school me wahi phone chalega.
+    const betaSaved = await repository.createParent(
+      makeParent({ schoolSubdomain: 'testbeta', phone: '9876543210' })
+    );
+    expect(betaSaved.schoolSubdomain).toBe('testbeta');
+
+    expect((await repository.findParentById('testalpha', saved.id))?.id).toBe(saved.id);
+    expect(await repository.findParentById('testbeta', saved.id)).toBeNull();
+    expect(await repository.findParentById('testalpha', 'not-a-uuid')).toBeNull();
+
+    await repository.createParent(
+      makeParent({
+        schoolSubdomain: 'testalpha',
+        phone: '9811111111',
+        fullName: 'Kavita Sharma',
+      })
+    );
+    const searched = await repository.listParentsPage('testalpha', {
+      searchQuery: 'kavita',
+      limit: 10,
+      offset: 0,
+    });
+    expect(searched.parents.map((p) => p.fullName)).toEqual(['Kavita Sharma']);
+  });
+
+  it('links students many-to-many, conflicts on stale and cascades deletes', async () => {
+    const { repository, db } = ctx;
+    await repository.createSchool(baseSchool);
+    const studentA = await repository.createStudent(
+      makeStudent({ admissionNo: 'ADM-001', schoolSubdomain: 'testalpha' })
+    );
+    const studentB = await repository.createStudent(
+      makeStudent({
+        admissionNo: 'ADM-002',
+        schoolSubdomain: 'testalpha',
+        studentName: 'Vihaan Student',
+      })
+    );
+    const father = await repository.createParent(
+      makeParent({ schoolSubdomain: 'testalpha', phone: '9876543210' })
+    );
+    const mother = await repository.createParent(
+      makeParent({
+        schoolSubdomain: 'testalpha',
+        phone: '9822222222',
+        fullName: 'Sunita Sharma',
+        relation: 'माता',
+      })
+    );
+
+    expect(await repository.linkStudentParent('testalpha', studentA.id, father.id)).toBe(true);
+    expect(await repository.linkStudentParent('testalpha', studentA.id, father.id)).toBe(
+      false
+    );
+    expect(await repository.linkStudentParent('testalpha', studentA.id, mother.id)).toBe(true);
+    expect(await repository.linkStudentParent('testalpha', studentB.id, father.id)).toBe(true);
+
+    const parentsOfA = await repository.listParentsByStudent('testalpha', studentA.id);
+    expect(parentsOfA.map((p) => p.id).sort()).toEqual([father.id, mother.id].sort());
+
+    const childrenOfFather = await repository.listStudentsByParent('testalpha', father.id);
+    expect(childrenOfFather.map((s) => s.id).sort()).toEqual(
+      [studentA.id, studentB.id].sort()
+    );
+
+    expect(
+      await repository.unlinkStudentParent('testalpha', studentA.id, mother.id)
+    ).toBe(true);
+    expect(
+      await repository.unlinkStudentParent('testalpha', studentA.id, mother.id)
+    ).toBe(false);
+    expect(await repository.listParentsByStudent('testbeta', studentA.id)).toEqual([]);
+
+    const updated = await repository.updateParent('testalpha', father.id, {
+      relation: 'पिता (Father)',
+      updatedAt: '2026-06-20T08:00:00.000Z',
+      expectedVersion: 0,
+    });
+    expect(updated?.version).toBe(1);
+
+    await expect(
+      repository.updateParent('testalpha', father.id, {
+        fullName: 'Stale',
+        updatedAt: '2026-06-20T08:01:00.000Z',
+        expectedVersion: 0,
+      })
+    ).rejects.toBeInstanceOf(ParentConflictError);
+
+    // Parent delete: links cascade, students bache rehte hain.
+    expect(await repository.deleteParent('testalpha', father.id)).toBe(true);
+    expect(await repository.listParentsByStudent('testalpha', studentA.id)).toEqual([]);
+    expect((await repository.findStudentById('testalpha', studentA.id))?.id).toBe(
+      studentA.id
+    );
+
+    await db.delete(schools).where(eq(schools.subdomain, 'testalpha'));
+    expect(await repository.findParentById('testalpha', mother.id)).toBeNull();
   });
 });
 

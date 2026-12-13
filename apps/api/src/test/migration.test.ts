@@ -28,10 +28,12 @@ describe('database migrations', () => {
       'exams',
       'leads',
       'lessons',
+      'parents',
       'password_resets',
       'schools',
       'sessions',
       'staff_members',
+      'student_parents',
       'student_results',
       'students',
     ]);
@@ -184,6 +186,18 @@ describe('database migrations', () => {
       db.exec(`
         INSERT INTO lessons (school_subdomain, class_name, subject, day, start_time, end_time)
         VALUES ('testschool', 'Class 1', 'Maths', 'MONDAY', '09:45', '09:00')
+      `)
+    ).rejects.toThrow();
+
+    // Parents: per-school unique phone + student link table.
+    await db.exec(`
+      INSERT INTO parents (school_subdomain, full_name, phone)
+      VALUES ('testschool', 'राजेश शर्मा', '9876543210')
+    `);
+    await expect(
+      db.exec(`
+        INSERT INTO parents (school_subdomain, full_name, phone)
+        VALUES ('testschool', 'Dup', '9876543210')
       `)
     ).rejects.toThrow();
 

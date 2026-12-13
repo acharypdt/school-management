@@ -296,6 +296,27 @@ export interface SchoolLesson {
   updatedAt: string; // ISO timestamp
 }
 
+/**
+ * Abhibhavak (guardian) record. Ek parent kai bachchon ka ho sakta hai aur
+ * ek bachche ke kai parents (mata-pita/dada) — link student_parents table me hai.
+ * Phone school ke andar unique hai (WhatsApp pehchan).
+ */
+export interface SchoolParent {
+  id: string;
+  schoolSubdomain: string; // Strict tenant isolation key
+  fullName: string;
+  /** Bachche se rishta, udaa. "पिता", "माता", "दादा" — free text. */
+  relation: string;
+  phone: string;
+  email: string | null;
+  address: string;
+  notes: string;
+  /** Optimistic-locking revision. */
+  version: number;
+  createdAt: string; // ISO timestamp
+  updatedAt: string; // ISO timestamp
+}
+
 /** Daily attendance status. Re-marking (upsert) school register ka roz ka kaam hai. */
 export type AttendanceStatus = 'PRESENT' | 'ABSENT' | 'LATE' | 'HALF_DAY';
 

@@ -35,6 +35,7 @@ import {
   createExamSchema,
   createLeadSchema,
   createLessonSchema,
+  createParentSchema,
   createResultSchema,
   createStaffSchema,
   createStudentSchema,
@@ -42,7 +43,9 @@ import {
   forgotPasswordSchema,
   isoDateSchema,
   leadQuerySchema,
+  parentQuerySchema,
   lessonQuerySchema,
+  linkParentSchema,
   loginSchema,
   publicResultLookupSchema,
   referenceLookupSchema,
@@ -56,6 +59,7 @@ import {
   updateExamSchema,
   updateLeadSchema,
   updateLessonSchema,
+  updateParentSchema,
   updateResultSchema,
   updateStaffSchema,
   updateSchoolSchema,
@@ -66,12 +70,14 @@ import {
   DrizzleRepository,
   AnnouncementConflictError,
   DuplicateAdmissionError,
+  DuplicatePhoneError,
   DuplicateReferenceError,
   DuplicateStaffCodeError,
   ExamConflictError,
   isUniqueViolation,
   LeadConflictError,
   LessonConflictError,
+  ParentConflictError,
   StaffConflictError,
   StudentConflictError,
   toSchoolConfig,
@@ -1902,6 +1908,213 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
     return c.json({ ok: true });
   });
 
+  // ─── Parents (guardians) ───
+
+  app.post('/api/admin/parents', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+    const input = createParentSchema.parse(await readJson(c));
+
+    const nowIso = new Date().toISOString();
+    let parent;
+    try {
+      parent = await repository.createParent({
+        id: crypto.randomUUID(),
+        schoolSubdomain: session.subdomain,
+        fullName: input.fullName,
+        relation: input.relation,
+        phone: input.phone,
+        email: input.email ?? null,
+        address: input.address,
+        notes: input.notes,
+        version: 0,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      });
+    } catch (error) {
+      if (error instanceof DuplicatePhoneError) {
+        throw new AppError(
+          409,
+          'PARENT_PHONE_EXISTS',
+          'यह फ़ोन नंबर इस स्कूल में पहले से किसी अभिभावक के पास है।'
+        );
+      }
+      throw error;
+    }
+
+    await audit(session.subdomain, 'parent.created', 'parent', parent.id, {
+      phone: parent.phone,
+    });
+    return c.json({ parent }, 201);
+  });
+
+  app.get('/api/admin/parents', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+    const query = parseParentQuery(c);
+    const limit = clampPageSize(c.req.query('limit'));
+    const offset = clampOffset(c.req.query('offset'));
+    const pageResult = await repository.listParentsPage(session.subdomain, {
+      searchQuery: query.searchQuery,
+      limit,
+      offset,
+    });
+
+    return c.json({
+      parents: pageResult.parents,
+      totalCount: pageResult.totalCount,
+      limit,
+      offset,
+      hasMore: offset + pageResult.parents.length < pageResult.totalCount,
+    });
+  });
+
+  app.get('/api/admin/parents/:id', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+    const parentId = c.req.param('id');
+    if (!parentId) throw new AppError(400, 'INVALID_PARENT_ID', 'अभिभावक आईडी आवश्यक है।');
+    const parent = await repository.findParentById(session.subdomain, parentId);
+    if (!parent) throw new AppError(404, 'PARENT_NOT_FOUND', 'अभिभावक रिकॉर्ड नहीं मिला।');
+    return c.json({ parent });
+  });
+
+  app.patch('/api/admin/parents/:id', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+    const input = updateParentSchema.parse(await readJson(c));
+    const parentId = c.req.param('id');
+    if (!parentId) throw new AppError(400, 'INVALID_PARENT_ID', 'अभिभावक आईडी आवश्यक है।');
+
+    let updated;
+    try {
+      updated = await repository.updateParent(session.subdomain, parentId, {
+        fullName: input.fullName,
+        relation: input.relation,
+        phone: input.phone,
+        email: input.email,
+        address: input.address,
+        notes: input.notes,
+        updatedAt: new Date().toISOString(),
+        expectedVersion: input.expectedVersion,
+      });
+    } catch (error) {
+      if (error instanceof ParentConflictError) {
+        throw new AppError(
+          409,
+          'PARENT_CONFLICT',
+          'यह अभिभावक रिकॉर्ड अभी किसी और ने बदल दिया है। ताज़ा जानकारी देखकर फिर बदलें।'
+        );
+      }
+      if (error instanceof DuplicatePhoneError) {
+        throw new AppError(
+          409,
+          'PARENT_PHONE_EXISTS',
+          'यह फ़ोन नंबर इस स्कूल में पहले से किसी अभिभावक के पास है।'
+        );
+      }
+      throw error;
+    }
+    if (!updated) throw new AppError(404, 'PARENT_NOT_FOUND', 'अभिभावक रिकॉर्ड नहीं मिला।');
+
+    await audit(session.subdomain, 'parent.updated', 'parent', parentId, {
+      fields: Object.keys(input).filter((key) => key !== 'expectedVersion'),
+    });
+    return c.json({ parent: updated });
+  });
+
+  app.delete('/api/admin/parents/:id', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+    const parentId = c.req.param('id');
+    if (!parentId) throw new AppError(400, 'INVALID_PARENT_ID', 'अभिभावक आईडी आवश्यक है।');
+
+    const deleted = await repository.deleteParent(session.subdomain, parentId);
+    if (!deleted) throw new AppError(404, 'PARENT_NOT_FOUND', 'अभिभावक रिकॉर्ड नहीं मिला।');
+
+    await audit(session.subdomain, 'parent.deleted', 'parent', parentId, {});
+    return c.json({ ok: true });
+  });
+
+  app.post('/api/admin/students/:id/parents', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+    const studentId = c.req.param('id');
+    if (!studentId) throw new AppError(400, 'INVALID_STUDENT_ID', 'छात्र आईडी आवश्यक है।');
+    const input = linkParentSchema.parse(await readJson(c));
+
+    const student = await repository.findStudentById(session.subdomain, studentId);
+    if (!student) throw new AppError(404, 'STUDENT_NOT_FOUND', 'छात्र रिकॉर्ड नहीं मिला।');
+    const parent = await repository.findParentById(session.subdomain, input.parentId);
+    if (!parent) throw new AppError(404, 'PARENT_NOT_FOUND', 'अभिभावक रिकॉर्ड नहीं मिला।');
+
+    const linked = await repository.linkStudentParent(
+      session.subdomain,
+      student.id,
+      parent.id
+    );
+    if (!linked) {
+      throw new AppError(
+        409,
+        'PARENT_ALREADY_LINKED',
+        'यह अभिभावक इस छात्र से पहले से जुड़ा हुआ है।'
+      );
+    }
+
+    await audit(session.subdomain, 'student_parent.linked', 'student', student.id, {
+      parentId: parent.id,
+    });
+    return c.json({ parent }, 201);
+  });
+
+  app.get('/api/admin/students/:id/parents', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+    const studentId = c.req.param('id');
+    if (!studentId) throw new AppError(400, 'INVALID_STUDENT_ID', 'छात्र आईडी आवश्यक है।');
+    const student = await repository.findStudentById(session.subdomain, studentId);
+    if (!student) throw new AppError(404, 'STUDENT_NOT_FOUND', 'छात्र रिकॉर्ड नहीं मिला।');
+    const parents = await repository.listParentsByStudent(session.subdomain, student.id);
+    return c.json({ parents });
+  });
+
+  app.delete('/api/admin/students/:id/parents/:parentId', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+    const studentId = c.req.param('id');
+    const parentId = c.req.param('parentId');
+    if (!studentId) throw new AppError(400, 'INVALID_STUDENT_ID', 'छात्र आईडी आवश्यक है।');
+    if (!parentId) throw new AppError(400, 'INVALID_PARENT_ID', 'अभिभावक आईडी आवश्यक है।');
+
+    const student = await repository.findStudentById(session.subdomain, studentId);
+    if (!student) throw new AppError(404, 'STUDENT_NOT_FOUND', 'छात्र रिकॉर्ड नहीं मिला।');
+
+    const unlinked = await repository.unlinkStudentParent(
+      session.subdomain,
+      student.id,
+      parentId
+    );
+    if (!unlinked) {
+      throw new AppError(404, 'PARENT_NOT_FOUND', 'यह अभिभावक इस छात्र से जुड़ा नहीं है।');
+    }
+
+    await audit(session.subdomain, 'student_parent.unlinked', 'student', student.id, {
+      parentId,
+    });
+    return c.json({ ok: true });
+  });
+
+  app.get('/api/admin/parents/:id/students', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+    const parentId = c.req.param('id');
+    if (!parentId) throw new AppError(400, 'INVALID_PARENT_ID', 'अभिभावक आईडी आवश्यक है।');
+    const parent = await repository.findParentById(session.subdomain, parentId);
+    if (!parent) throw new AppError(404, 'PARENT_NOT_FOUND', 'अभिभावक रिकॉर्ड नहीं मिला।');
+    const students = await repository.listStudentsByParent(session.subdomain, parent.id);
+    return c.json({ students });
+  });
+
   /** DPDP data portability: school apna poora data ek JSON file me le sakta hai. */
   app.get('/api/admin/export.json', async (c) => {
     const session = c.get('session');
@@ -2038,6 +2251,14 @@ function parseLessonQuery(c: Context<AppEnv>) {
     Object.entries(raw).filter(([, value]) => value !== '')
   );
   return lessonQuerySchema.parse(cleaned);
+}
+
+function parseParentQuery(c: Context<AppEnv>) {
+  const raw = Object.fromEntries(new URL(c.req.url).searchParams.entries());
+  const cleaned = Object.fromEntries(
+    Object.entries(raw).filter(([, value]) => value !== '')
+  );
+  return parentQuerySchema.parse(cleaned);
 }
 
 const MAX_BODY_BYTES = 256 * 1024;

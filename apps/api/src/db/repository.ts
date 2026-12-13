@@ -16,6 +16,7 @@ import type {
   SchoolExam,
   SchoolFeatureFlags,
   SchoolLesson,
+  SchoolParent,
   SchoolStaffMember,
   SchoolStudent,
   StaffStatus,
@@ -33,10 +34,12 @@ import {
   exams,
   leads,
   lessons,
+  parents,
   passwordResets,
   schools,
   sessions,
   staffMembers,
+  studentParents,
   studentResults,
   students,
   type AnnouncementRow,
@@ -44,6 +47,7 @@ import {
   type ExamRow,
   type LeadRow,
   type LessonRow,
+  type ParentRow,
   type SchoolRow,
   type SessionRow,
   type StaffRow,
@@ -202,6 +206,17 @@ export interface LessonPageQuery {
 
 export interface LessonPage {
   lessons: SchoolLesson[];
+  totalCount: number;
+}
+
+export interface ParentPageQuery {
+  searchQuery?: string;
+  limit: number;
+  offset: number;
+}
+
+export interface ParentPage {
+  parents: SchoolParent[];
   totalCount: number;
 }
 
@@ -414,6 +429,44 @@ export interface Repository {
     }
   ): Promise<SchoolLesson | null>;
   deleteLesson(schoolSubdomain: string, lessonId: string): Promise<boolean>;
+  /** Naya guardian banao; phone school ke andar unique (duplicate par error). */
+  createParent(parent: SchoolParent): Promise<SchoolParent>;
+  findParentById(schoolSubdomain: string, parentId: string): Promise<SchoolParent | null>;
+  listParentsPage(schoolSubdomain: string, query: ParentPageQuery): Promise<ParentPage>;
+  updateParent(
+    schoolSubdomain: string,
+    parentId: string,
+    updates: {
+      fullName?: string;
+      relation?: string;
+      phone?: string;
+      email?: string | null;
+      address?: string;
+      notes?: string;
+      updatedAt: string;
+      expectedVersion?: number;
+    }
+  ): Promise<SchoolParent | null>;
+  deleteParent(schoolSubdomain: string, parentId: string): Promise<boolean>;
+  /** Student-parent link banao; pehle se link ho to false (dobara nahi banta). */
+  linkStudentParent(
+    schoolSubdomain: string,
+    studentId: string,
+    parentId: string
+  ): Promise<boolean>;
+  unlinkStudentParent(
+    schoolSubdomain: string,
+    studentId: string,
+    parentId: string
+  ): Promise<boolean>;
+  listParentsByStudent(
+    schoolSubdomain: string,
+    studentId: string
+  ): Promise<SchoolParent[]>;
+  listStudentsByParent(
+    schoolSubdomain: string,
+    parentId: string
+  ): Promise<SchoolStudent[]>;
   /** Galat PIN par counter badhao; limit cross hone par account lock karo. */
   recordLoginFailure(
     subdomain: string,
@@ -533,6 +586,22 @@ export class LessonConflictError extends Error {
   constructor(public readonly current: SchoolLesson) {
     super('Lesson was modified by another session');
     this.name = 'LessonConflictError';
+  }
+}
+
+/** Phone number usi school me pehle se kisi parent ke paas hai. */
+export class DuplicatePhoneError extends Error {
+  constructor(phone: string) {
+    super(`Phone number already exists: ${phone}`);
+    this.name = 'DuplicatePhoneError';
+  }
+}
+
+/** Parent optimistic-locking conflict. */
+export class ParentConflictError extends Error {
+  constructor(public readonly current: SchoolParent) {
+    super('Parent was modified by another session');
+    this.name = 'ParentConflictError';
   }
 }
 
@@ -738,6 +807,22 @@ function toLesson(row: LessonRow): SchoolLesson {
     endTime: row.endTime,
     period: row.period,
     room: row.room,
+    notes: row.notes,
+    version: row.version,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function toParent(row: ParentRow): SchoolParent {
+  return {
+    id: row.id,
+    schoolSubdomain: row.schoolSubdomain,
+    fullName: row.fullName,
+    relation: row.relation,
+    phone: row.phone,
+    email: row.email,
+    address: row.address,
     notes: row.notes,
     version: row.version,
     createdAt: row.createdAt.toISOString(),
@@ -2231,6 +2316,254 @@ export class DrizzleRepository implements Repository {
       return rows.length > 0;
     } catch (error) {
       if (isInvalidTextRepresentation(error)) return false;
+      throw error;
+    }
+  }
+
+  async createParent(parent: SchoolParent): Promise<SchoolParent> {
+    try {
+      const rows = await this.db
+        .insert(parents)
+        .values({
+          schoolSubdomain: normalizeSubdomain(parent.schoolSubdomain),
+          fullName: parent.fullName,
+          relation: parent.relation,
+          phone: parent.phone,
+          email: parent.email,
+          address: parent.address,
+          notes: parent.notes,
+          createdAt: new Date(parent.createdAt),
+          updatedAt: new Date(parent.updatedAt),
+        })
+        .returning();
+      return toParent(rows[0]);
+    } catch (error) {
+      if (isUniqueViolation(error)) throw new DuplicatePhoneError(parent.phone);
+      throw error;
+    }
+  }
+
+  async findParentById(
+    schoolSubdomain: string,
+    parentId: string
+  ): Promise<SchoolParent | null> {
+    try {
+      const rows = await this.db
+        .select()
+        .from(parents)
+        .where(
+          and(
+            eq(parents.id, parentId),
+            eq(parents.schoolSubdomain, normalizeSubdomain(schoolSubdomain))
+          )
+        )
+        .limit(1);
+      return rows[0] ? toParent(rows[0]) : null;
+    } catch (error) {
+      if (isInvalidTextRepresentation(error)) return null;
+      throw error;
+    }
+  }
+
+  async listParentsPage(
+    schoolSubdomain: string,
+    query: ParentPageQuery
+  ): Promise<ParentPage> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    const conditions = [eq(parents.schoolSubdomain, target)];
+    const needle = (query.searchQuery ?? '').trim().toLowerCase();
+    const escaped = `%${needle.replace(/[%_\\]/g, '\\$&')}%`;
+    const whereClause = needle
+      ? and(
+          ...conditions,
+          sql`(
+            lower(${parents.fullName}) like ${escaped} escape '\\'
+            or lower(${parents.phone}) like ${escaped} escape '\\'
+            or lower(coalesce(${parents.email}, '')) like ${escaped} escape '\\'
+          )`
+        )
+      : and(...conditions);
+
+    const [countRows, rows] = await Promise.all([
+      this.db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(parents)
+        .where(whereClause),
+      this.db
+        .select()
+        .from(parents)
+        .where(whereClause)
+        .orderBy(desc(parents.createdAt))
+        .limit(Math.max(1, Math.min(query.limit, 500)))
+        .offset(Math.max(0, query.offset)),
+    ]);
+
+    return {
+      parents: rows.map(toParent),
+      totalCount: countRows[0]?.count ?? 0,
+    };
+  }
+
+  async updateParent(
+    schoolSubdomain: string,
+    parentId: string,
+    updates: {
+      fullName?: string;
+      relation?: string;
+      phone?: string;
+      email?: string | null;
+      address?: string;
+      notes?: string;
+      updatedAt: string;
+      expectedVersion?: number;
+    }
+  ): Promise<SchoolParent | null> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    try {
+      const rows = await this.db
+        .update(parents)
+        .set({
+          ...(updates.fullName !== undefined ? { fullName: updates.fullName } : {}),
+          ...(updates.relation !== undefined ? { relation: updates.relation } : {}),
+          ...(updates.phone !== undefined ? { phone: updates.phone } : {}),
+          ...(updates.email !== undefined ? { email: updates.email } : {}),
+          ...(updates.address !== undefined ? { address: updates.address } : {}),
+          ...(updates.notes !== undefined ? { notes: updates.notes } : {}),
+          updatedAt: new Date(updates.updatedAt),
+          version: sql`${parents.version} + 1`,
+        })
+        .where(
+          and(
+            eq(parents.id, parentId),
+            eq(parents.schoolSubdomain, target),
+            ...(updates.expectedVersion !== undefined
+              ? [eq(parents.version, updates.expectedVersion)]
+              : [])
+          )
+        )
+        .returning();
+      if (rows[0]) return toParent(rows[0]);
+
+      if (updates.expectedVersion !== undefined) {
+        const current = await this.db
+          .select()
+          .from(parents)
+          .where(and(eq(parents.id, parentId), eq(parents.schoolSubdomain, target)))
+          .limit(1);
+        if (current[0]) throw new ParentConflictError(toParent(current[0]));
+      }
+      return null;
+    } catch (error) {
+      if (isUniqueViolation(error)) throw new DuplicatePhoneError(updates.phone ?? '');
+      if (isInvalidTextRepresentation(error)) return null;
+      throw error;
+    }
+  }
+
+  async deleteParent(schoolSubdomain: string, parentId: string): Promise<boolean> {
+    try {
+      const rows = await this.db
+        .delete(parents)
+        .where(
+          and(
+            eq(parents.id, parentId),
+            eq(parents.schoolSubdomain, normalizeSubdomain(schoolSubdomain))
+          )
+        )
+        .returning({ id: parents.id });
+      return rows.length > 0;
+    } catch (error) {
+      if (isInvalidTextRepresentation(error)) return false;
+      throw error;
+    }
+  }
+
+  async linkStudentParent(
+    schoolSubdomain: string,
+    studentId: string,
+    parentId: string
+  ): Promise<boolean> {
+    try {
+      await this.db.insert(studentParents).values({
+        schoolSubdomain: normalizeSubdomain(schoolSubdomain),
+        studentId,
+        parentId,
+      });
+      return true;
+    } catch (error) {
+      // Composite-PK violation = pehle se linked.
+      if (isUniqueViolation(error)) return false;
+      throw error;
+    }
+  }
+
+  async unlinkStudentParent(
+    schoolSubdomain: string,
+    studentId: string,
+    parentId: string
+  ): Promise<boolean> {
+    try {
+      const rows = await this.db
+        .delete(studentParents)
+        .where(
+          and(
+            eq(studentParents.schoolSubdomain, normalizeSubdomain(schoolSubdomain)),
+            eq(studentParents.studentId, studentId),
+            eq(studentParents.parentId, parentId)
+          )
+        )
+        .returning({ studentId: studentParents.studentId });
+      return rows.length > 0;
+    } catch (error) {
+      if (isInvalidTextRepresentation(error)) return false;
+      throw error;
+    }
+  }
+
+  async listParentsByStudent(
+    schoolSubdomain: string,
+    studentId: string
+  ): Promise<SchoolParent[]> {
+    try {
+      const target = normalizeSubdomain(schoolSubdomain);
+      const rows = await this.db
+        .select({ parent: parents })
+        .from(studentParents)
+        .innerJoin(parents, eq(parents.id, studentParents.parentId))
+        .where(
+          and(
+            eq(studentParents.schoolSubdomain, target),
+            eq(studentParents.studentId, studentId)
+          )
+        )
+        .orderBy(asc(studentParents.createdAt));
+      return rows.map((row) => toParent(row.parent));
+    } catch (error) {
+      if (isInvalidTextRepresentation(error)) return [];
+      throw error;
+    }
+  }
+
+  async listStudentsByParent(
+    schoolSubdomain: string,
+    parentId: string
+  ): Promise<SchoolStudent[]> {
+    try {
+      const target = normalizeSubdomain(schoolSubdomain);
+      const rows = await this.db
+        .select({ student: students })
+        .from(studentParents)
+        .innerJoin(students, eq(students.id, studentParents.studentId))
+        .where(
+          and(
+            eq(studentParents.schoolSubdomain, target),
+            eq(studentParents.parentId, parentId)
+          )
+        )
+        .orderBy(asc(students.createdAt));
+      return rows.map((row) => toStudent(row.student));
+    } catch (error) {
+      if (isInvalidTextRepresentation(error)) return [];
       throw error;
     }
   }

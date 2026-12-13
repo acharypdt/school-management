@@ -13,6 +13,7 @@ import type {
   SchoolExam,
   SchoolFeatureFlags,
   SchoolLesson,
+  SchoolParent,
   SchoolStaffMember,
   SchoolStudent,
   StaffStatus,
@@ -42,6 +43,8 @@ import type {
   LessonPage,
   LessonPageQuery,
   NewAuditEntry,
+  ParentPage,
+  ParentPageQuery,
   Repository,
   ResultListQuery,
   SchoolRecord,
@@ -56,9 +59,11 @@ import {
   DuplicateAdmissionError,
   DuplicateReferenceError,
   DuplicateStaffCodeError,
+  DuplicatePhoneError,
   ExamConflictError,
   LeadConflictError,
   LessonConflictError,
+  ParentConflictError,
   StaffConflictError,
   StudentConflictError,
 } from '../db/repository';
@@ -73,6 +78,8 @@ export class FakeRepository implements Repository {
   staff: SchoolStaffMember[] = [];
   exams: SchoolExam[] = [];
   lessons: SchoolLesson[] = [];
+  parents: SchoolParent[] = [];
+  studentParents: Array<{ schoolSubdomain: string; studentId: string; parentId: string }> = [];
   audit: AuditEntry[] = [];
   passwordResets: Array<{
     subdomain: string;
@@ -1019,6 +1026,178 @@ export class FakeRepository implements Repository {
     if (index === -1) return false;
     this.lessons.splice(index, 1);
     return true;
+  }
+
+  async createParent(parent: SchoolParent): Promise<SchoolParent> {
+    const target = normalizeSubdomain(parent.schoolSubdomain);
+    if (
+      this.parents.some(
+        (existing) =>
+          existing.schoolSubdomain === target && existing.phone === parent.phone
+      )
+    ) {
+      throw new DuplicatePhoneError(parent.phone);
+    }
+    this.parents.push(parent);
+    return parent;
+  }
+
+  async findParentById(
+    schoolSubdomain: string,
+    parentId: string
+  ): Promise<SchoolParent | null> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    return (
+      this.parents.find(
+        (parent) => parent.id === parentId && parent.schoolSubdomain === target
+      ) ?? null
+    );
+  }
+
+  async listParentsPage(
+    schoolSubdomain: string,
+    query: ParentPageQuery
+  ): Promise<ParentPage> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    let filtered = this.parents
+      .filter((parent) => parent.schoolSubdomain === target)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+    const needle = (query.searchQuery ?? '').trim().toLowerCase();
+    if (needle) {
+      filtered = filtered.filter((parent) =>
+        [parent.fullName, parent.phone, parent.email ?? '']
+          .join(' ')
+          .toLowerCase()
+          .includes(needle)
+      );
+    }
+
+    const limit = Math.max(1, Math.min(query.limit, 500));
+    const offset = Math.max(0, query.offset);
+    return {
+      parents: filtered.slice(offset, offset + limit),
+      totalCount: filtered.length,
+    };
+  }
+
+  async updateParent(
+    schoolSubdomain: string,
+    parentId: string,
+    updates: {
+      fullName?: string;
+      relation?: string;
+      phone?: string;
+      email?: string | null;
+      address?: string;
+      notes?: string;
+      updatedAt: string;
+      expectedVersion?: number;
+    }
+  ): Promise<SchoolParent | null> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    const index = this.parents.findIndex(
+      (parent) => parent.id === parentId && parent.schoolSubdomain === target
+    );
+    if (index === -1) return null;
+    const existing = this.parents[index];
+    if (
+      updates.expectedVersion !== undefined &&
+      existing.version !== updates.expectedVersion
+    ) {
+      throw new ParentConflictError(existing);
+    }
+    if (
+      updates.phone !== undefined &&
+      this.parents.some(
+        (other) =>
+          other.id !== parentId &&
+          other.schoolSubdomain === target &&
+          other.phone === updates.phone
+      )
+    ) {
+      throw new DuplicatePhoneError(updates.phone);
+    }
+    const updated: SchoolParent = {
+      ...existing,
+      ...(updates.fullName !== undefined ? { fullName: updates.fullName } : {}),
+      ...(updates.relation !== undefined ? { relation: updates.relation } : {}),
+      ...(updates.phone !== undefined ? { phone: updates.phone } : {}),
+      ...(updates.email !== undefined ? { email: updates.email } : {}),
+      ...(updates.address !== undefined ? { address: updates.address } : {}),
+      ...(updates.notes !== undefined ? { notes: updates.notes } : {}),
+      version: existing.version + 1,
+      updatedAt: updates.updatedAt,
+    };
+    this.parents[index] = updated;
+    return updated;
+  }
+
+  async deleteParent(schoolSubdomain: string, parentId: string): Promise<boolean> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    const index = this.parents.findIndex(
+      (parent) => parent.id === parentId && parent.schoolSubdomain === target
+    );
+    if (index === -1) return false;
+    this.parents.splice(index, 1);
+    this.studentParents = this.studentParents.filter((link) => link.parentId !== parentId);
+    return true;
+  }
+
+  async linkStudentParent(
+    schoolSubdomain: string,
+    studentId: string,
+    parentId: string
+  ): Promise<boolean> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    const already = this.studentParents.some(
+      (link) =>
+        link.schoolSubdomain === target &&
+        link.studentId === studentId &&
+        link.parentId === parentId
+    );
+    if (already) return false;
+    this.studentParents.push({ schoolSubdomain: target, studentId, parentId });
+    return true;
+  }
+
+  async unlinkStudentParent(
+    schoolSubdomain: string,
+    studentId: string,
+    parentId: string
+  ): Promise<boolean> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    const index = this.studentParents.findIndex(
+      (link) =>
+        link.schoolSubdomain === target &&
+        link.studentId === studentId &&
+        link.parentId === parentId
+    );
+    if (index === -1) return false;
+    this.studentParents.splice(index, 1);
+    return true;
+  }
+
+  async listParentsByStudent(
+    schoolSubdomain: string,
+    studentId: string
+  ): Promise<SchoolParent[]> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    const ids = this.studentParents
+      .filter((link) => link.schoolSubdomain === target && link.studentId === studentId)
+      .map((link) => link.parentId);
+    return this.parents.filter((parent) => ids.includes(parent.id));
+  }
+
+  async listStudentsByParent(
+    schoolSubdomain: string,
+    parentId: string
+  ): Promise<SchoolStudent[]> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    const ids = this.studentParents
+      .filter((link) => link.schoolSubdomain === target && link.parentId === parentId)
+      .map((link) => link.studentId);
+    return this.students.filter((student) => ids.includes(student.id));
   }
 
   async recordLoginFailure(
