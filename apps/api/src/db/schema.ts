@@ -16,12 +16,16 @@ import {
   ANNOUNCEMENT_AUDIENCE_ORDER,
   ATTENDANCE_STATUS_ORDER,
   LEAD_STATUS_ORDER,
+  STAFF_STATUS_ORDER,
+  STAFF_TYPE_ORDER,
   STUDENT_STATUS_ORDER,
   type AnnouncementAudience,
   type AttendanceStatus,
   type FormFieldsConfig,
   type LeadStatus,
   type SchoolFeatureFlags,
+  type StaffStatus,
+  type StaffType,
   type StudentGender,
   type StudentStatus,
 } from '@pragya/shared';
@@ -314,6 +318,57 @@ export const announcements = pgTable(
   ]
 );
 
+/**
+ * Staff/teacher records. Staff code school ke andar unique hai;
+ * subjectsTaught/classesAssigned string arrays hain (classes school
+ * config ki classes se validate hote hain app layer par).
+ */
+export const staffMembers = pgTable(
+  'staff_members',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    schoolSubdomain: text('school_subdomain')
+      .notNull()
+      .references(() => schools.subdomain, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    staffCode: text('staff_code').notNull(),
+    fullName: text('full_name').notNull(),
+    designation: text('designation').notNull(),
+    staffType: text('staff_type').$type<StaffType>().notNull().default('TEACHING'),
+    phone: text('phone').notNull(),
+    email: text('email'),
+    qualification: text('qualification'),
+    subjectsTaught: jsonb('subjects_taught').$type<string[]>().notNull(),
+    classesAssigned: jsonb('classes_assigned').$type<string[]>().notNull(),
+    dateOfBirth: date('date_of_birth', { mode: 'string' }),
+    joinedAt: date('joined_at', { mode: 'string' }),
+    status: text('status').$type<StaffStatus>().notNull().default('ACTIVE'),
+    notes: text('notes').notNull().default(''),
+    /** Optimistic-locking revision. */
+    version: integer('version').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('staff_school_code_key').on(table.schoolSubdomain, table.staffCode),
+    index('staff_school_created_idx').on(table.schoolSubdomain, table.createdAt),
+    index('staff_school_type_idx').on(table.schoolSubdomain, table.staffType),
+    check(
+      'staff_type_check',
+      sql`${table.staffType} in (${sql.join(
+        STAFF_TYPE_ORDER.map((t) => sql.raw(`'${t.replace(/'/g, "''")}'`)),
+        sql`, `
+      )})`
+    ),
+    check(
+      'staff_status_check',
+      sql`${table.status} in (${sql.join(
+        STAFF_STATUS_ORDER.map((s) => sql.raw(`'${s.replace(/'/g, "''")}'`)),
+        sql`, `
+      )})`
+    ),
+  ]
+);
+
 export type SchoolRow = typeof schools.$inferSelect;
 export type NewSchoolRow = typeof schools.$inferInsert;
 export type LeadRow = typeof leads.$inferSelect;
@@ -326,6 +381,8 @@ export type AttendanceRow = typeof attendanceRecords.$inferSelect;
 export type NewAttendanceRow = typeof attendanceRecords.$inferInsert;
 export type AnnouncementRow = typeof announcements.$inferSelect;
 export type NewAnnouncementRow = typeof announcements.$inferInsert;
+export type StaffRow = typeof staffMembers.$inferSelect;
+export type NewStaffRow = typeof staffMembers.$inferInsert;
 
 /**
  * Audit trail: kaun sa lead ya setting kab badla. School-scoped, sirf admin

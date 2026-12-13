@@ -4,6 +4,7 @@ import type {
   AdmissionLead,
   AttendanceRecord,
   SchoolAnnouncement,
+  SchoolStaffMember,
   SchoolStudent,
   StudentResult,
 } from '@pragya/shared';
@@ -11,7 +12,9 @@ import {
   AnnouncementConflictError,
   DuplicateAdmissionError,
   DuplicateReferenceError,
+  DuplicateStaffCodeError,
   LeadConflictError,
+  StaffConflictError,
   StudentConflictError,
   toSchoolConfig,
   type CreateSchoolRecordInput,
@@ -152,6 +155,31 @@ function makeAnnouncement(
     publishedAt: now,
     expiresAt: null,
     createdBy: 'admin:testalpha',
+    version: 0,
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
+function makeStaff(
+  overrides: Partial<SchoolStaffMember> & { schoolSubdomain: string; staffCode: string }
+): SchoolStaffMember {
+  const now = '2026-06-15T08:00:00.000Z';
+  return {
+    id: crypto.randomUUID(),
+    fullName: 'Sunita Sharma',
+    designation: 'शिक्षक (Teacher)',
+    staffType: 'TEACHING',
+    phone: '9876543210',
+    email: null,
+    qualification: null,
+    subjectsTaught: ['गणित (Maths)'],
+    classesAssigned: ['Class 1'],
+    dateOfBirth: null,
+    joinedAt: '2026-06-01',
+    status: 'ACTIVE',
+    notes: '',
     version: 0,
     createdAt: now,
     updatedAt: now,
@@ -981,6 +1009,115 @@ describe('DrizzleRepository — announcements', () => {
 
     await db.delete(schools).where(eq(schools.subdomain, 'testalpha'));
     expect(await repository.findAnnouncementById('testalpha', saved.id)).toBeNull();
+  });
+});
+
+describe('DrizzleRepository — staff', () => {
+  it('creates staff, enforces per-school code uniqueness, filters and isolates', async () => {
+    const { repository } = ctx;
+    await repository.createSchool(baseSchool);
+    await repository.createSchool({
+      ...baseSchool,
+      subdomain: 'testbeta',
+      adminEmail: 'beta@example.com',
+    });
+
+    const saved = await repository.createStaffMember(
+      makeStaff({ schoolSubdomain: 'testalpha', staffCode: 'STF-001' })
+    );
+    expect(saved.version).toBe(0);
+    expect(saved.subjectsTaught).toEqual(['गणित (Maths)']);
+
+    await expect(
+      repository.createStaffMember(
+        makeStaff({ schoolSubdomain: 'testalpha', staffCode: 'STF-001' })
+      )
+    ).rejects.toBeInstanceOf(DuplicateStaffCodeError);
+
+    // Doosre school me wahi code chalega.
+    const betaSaved = await repository.createStaffMember(
+      makeStaff({ schoolSubdomain: 'testbeta', staffCode: 'STF-001' })
+    );
+    expect(betaSaved.schoolSubdomain).toBe('testbeta');
+
+    expect((await repository.findStaffById('testalpha', saved.id))?.id).toBe(saved.id);
+    expect(await repository.findStaffById('testbeta', saved.id)).toBeNull();
+    expect(await repository.findStaffById('testalpha', 'not-a-uuid')).toBeNull();
+    expect((await repository.findStaffByCode('testalpha', ' stf-001 '))?.id).toBe(saved.id);
+
+    await repository.createStaffMember(
+      makeStaff({
+        schoolSubdomain: 'testalpha',
+        staffCode: 'STF-002',
+        fullName: 'Ramesh Gupta',
+        designation: 'लिपिक (Clerk)',
+        staffType: 'NON_TEACHING',
+        status: 'INACTIVE',
+      })
+    );
+
+    const teaching = await repository.listStaffPage('testalpha', {
+      staffType: 'TEACHING',
+      limit: 10,
+      offset: 0,
+    });
+    expect(teaching.totalCount).toBe(1);
+
+    const searched = await repository.listStaffPage('testalpha', {
+      searchQuery: 'ramesh',
+      limit: 10,
+      offset: 0,
+    });
+    expect(searched.staff.map((m) => m.fullName)).toEqual(['Ramesh Gupta']);
+
+    const betaList = await repository.listStaffPage('testbeta', { limit: 10, offset: 0 });
+    expect(betaList.totalCount).toBe(1);
+  });
+
+  it('updates with version conflict, rejects cross-tenant and cascades with school', async () => {
+    const { repository, db } = ctx;
+    await repository.createSchool(baseSchool);
+    await repository.createSchool({
+      ...baseSchool,
+      subdomain: 'testbeta',
+      adminEmail: 'beta@example.com',
+    });
+    const saved = await repository.createStaffMember(
+      makeStaff({ schoolSubdomain: 'testalpha', staffCode: 'STF-001' })
+    );
+
+    const updated = await repository.updateStaffMember('testalpha', saved.id, {
+      designation: 'वरिष्ठ शिक्षक (Senior Teacher)',
+      email: null,
+      updatedAt: '2026-06-20T08:00:00.000Z',
+      expectedVersion: 0,
+    });
+    expect(updated?.version).toBe(1);
+    expect(updated?.designation).toBe('वरिष्ठ शिक्षक (Senior Teacher)');
+
+    await expect(
+      repository.updateStaffMember('testalpha', saved.id, {
+        fullName: 'Stale',
+        updatedAt: '2026-06-20T08:01:00.000Z',
+        expectedVersion: 0,
+      })
+    ).rejects.toBeInstanceOf(StaffConflictError);
+
+    expect(
+      await repository.updateStaffMember('testbeta', saved.id, {
+        fullName: 'Hijack',
+        updatedAt: '2026-06-20T08:02:00.000Z',
+      })
+    ).toBeNull();
+    expect(
+      await repository.updateStaffMember('testalpha', 'not-a-uuid', {
+        fullName: 'x',
+        updatedAt: '2026-06-20T08:03:00.000Z',
+      })
+    ).toBeNull();
+
+    await db.delete(schools).where(eq(schools.subdomain, 'testalpha'));
+    expect(await repository.findStaffById('testalpha', saved.id)).toBeNull();
   });
 });
 

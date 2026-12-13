@@ -9,7 +9,10 @@ import type {
   SchoolAnnouncement,
   SchoolConfig,
   SchoolFeatureFlags,
+  SchoolStaffMember,
   SchoolStudent,
+  StaffStatus,
+  StaffType,
   StudentGender,
   StudentResult,
   StudentStatus,
@@ -33,6 +36,8 @@ import type {
   Repository,
   ResultListQuery,
   SchoolRecord,
+  StaffPage,
+  StaffPageQuery,
   StudentPage,
   StudentPageQuery,
   UpdateSchoolPatch,
@@ -41,7 +46,9 @@ import {
   AnnouncementConflictError,
   DuplicateAdmissionError,
   DuplicateReferenceError,
+  DuplicateStaffCodeError,
   LeadConflictError,
+  StaffConflictError,
   StudentConflictError,
 } from '../db/repository';
 
@@ -52,6 +59,7 @@ export class FakeRepository implements Repository {
   results: Array<Omit<StudentResult, 'percentage' | 'grade'>> = [];
   attendance: AttendanceRecord[] = [];
   announcements: SchoolAnnouncement[] = [];
+  staff: SchoolStaffMember[] = [];
   audit: AuditEntry[] = [];
   passwordResets: Array<{
     subdomain: string;
@@ -651,6 +659,142 @@ export class FakeRepository implements Repository {
     if (index === -1) return false;
     this.announcements.splice(index, 1);
     return true;
+  }
+
+  async createStaffMember(member: SchoolStaffMember): Promise<SchoolStaffMember> {
+    const target = normalizeSubdomain(member.schoolSubdomain);
+    if (
+      this.staff.some(
+        (existing) =>
+          existing.schoolSubdomain === target && existing.staffCode === member.staffCode
+      )
+    ) {
+      throw new DuplicateStaffCodeError(member.staffCode);
+    }
+    this.staff.push(member);
+    return member;
+  }
+
+  async findStaffById(
+    schoolSubdomain: string,
+    staffId: string
+  ): Promise<SchoolStaffMember | null> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    return (
+      this.staff.find(
+        (member) => member.id === staffId && member.schoolSubdomain === target
+      ) ?? null
+    );
+  }
+
+  async findStaffByCode(
+    schoolSubdomain: string,
+    staffCode: string
+  ): Promise<SchoolStaffMember | null> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    const needle = staffCode.trim().toUpperCase();
+    return (
+      this.staff.find(
+        (member) => member.schoolSubdomain === target && member.staffCode === needle
+      ) ?? null
+    );
+  }
+
+  async listStaffPage(
+    schoolSubdomain: string,
+    query: StaffPageQuery
+  ): Promise<StaffPage> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    let filtered = this.staff
+      .filter((member) => member.schoolSubdomain === target)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+    if (query.staffType && query.staffType !== 'ALL') {
+      filtered = filtered.filter((member) => member.staffType === query.staffType);
+    }
+    if (query.status && query.status !== 'ALL') {
+      filtered = filtered.filter((member) => member.status === query.status);
+    }
+    const needle = (query.searchQuery ?? '').trim().toLowerCase();
+    if (needle) {
+      filtered = filtered.filter((member) =>
+        [
+          member.fullName,
+          member.designation,
+          member.phone,
+          member.email ?? '',
+          member.staffCode,
+          ...member.subjectsTaught,
+        ]
+          .join(' ')
+          .toLowerCase()
+          .includes(needle)
+      );
+    }
+
+    const limit = Math.max(1, Math.min(query.limit, 500));
+    const offset = Math.max(0, query.offset);
+    return {
+      staff: filtered.slice(offset, offset + limit),
+      totalCount: filtered.length,
+    };
+  }
+
+  async updateStaffMember(
+    schoolSubdomain: string,
+    staffId: string,
+    updates: {
+      fullName?: string;
+      designation?: string;
+      staffType?: StaffType;
+      phone?: string;
+      email?: string | null;
+      qualification?: string | null;
+      subjectsTaught?: string[];
+      classesAssigned?: string[];
+      dateOfBirth?: string | null;
+      joinedAt?: string | null;
+      status?: StaffStatus;
+      notes?: string;
+      updatedAt: string;
+      expectedVersion?: number;
+    }
+  ): Promise<SchoolStaffMember | null> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    const index = this.staff.findIndex(
+      (member) => member.id === staffId && member.schoolSubdomain === target
+    );
+    if (index === -1) return null;
+    const existing = this.staff[index];
+    if (
+      updates.expectedVersion !== undefined &&
+      existing.version !== updates.expectedVersion
+    ) {
+      throw new StaffConflictError(existing);
+    }
+    const updated: SchoolStaffMember = {
+      ...existing,
+      ...(updates.fullName !== undefined ? { fullName: updates.fullName } : {}),
+      ...(updates.designation !== undefined ? { designation: updates.designation } : {}),
+      ...(updates.staffType !== undefined ? { staffType: updates.staffType } : {}),
+      ...(updates.phone !== undefined ? { phone: updates.phone } : {}),
+      ...(updates.email !== undefined ? { email: updates.email } : {}),
+      ...(updates.qualification !== undefined ? { qualification: updates.qualification } : {}),
+      ...(updates.subjectsTaught !== undefined
+        ? { subjectsTaught: updates.subjectsTaught }
+        : {}),
+      ...(updates.classesAssigned !== undefined
+        ? { classesAssigned: updates.classesAssigned }
+        : {}),
+      ...(updates.dateOfBirth !== undefined ? { dateOfBirth: updates.dateOfBirth } : {}),
+      ...(updates.joinedAt !== undefined ? { joinedAt: updates.joinedAt } : {}),
+      ...(updates.status !== undefined ? { status: updates.status } : {}),
+      ...(updates.notes !== undefined ? { notes: updates.notes } : {}),
+      version: existing.version + 1,
+      updatedAt: updates.updatedAt,
+    };
+    this.staff[index] = updated;
+    return updated;
   }
 
   async recordLoginFailure(

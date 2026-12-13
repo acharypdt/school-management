@@ -2026,3 +2026,136 @@ describe('admin announcements', () => {
     expect(actions).toContain('announcement.deleted');
   });
 });
+
+describe('admin staff', () => {
+  let repo: FakeRepository;
+  let app: ReturnType<typeof appFor>;
+
+  beforeEach(async () => {
+    repo = await seededRepository();
+    app = appFor(repo);
+  });
+
+  async function alphaCookie() {
+    return (await login(app, 'testalpha', 'AlphaPass123')).cookie;
+  }
+
+  async function createStaff(
+    cookie: string,
+    overrides: Record<string, unknown> = {}
+  ) {
+    const response = await request(
+      app,
+      '/api/admin/staff',
+      postJson(
+        {
+          fullName: 'Sunita Sharma (सुनीता शर्मा)',
+          designation: 'शिक्षक (Teacher)',
+          phone: '9876543210',
+          subjectsTaught: ['गणित (Maths)'],
+          classesAssigned: ['कक्षा 6 (Class 6)'],
+          ...overrides,
+        },
+        { cookie }
+      )
+    );
+    return {
+      response,
+      body: (await response.json()) as {
+        staff?: {
+          id: string;
+          staffCode: string;
+          staffType: string;
+          version: number;
+        };
+        error?: { code: string };
+      },
+    };
+  }
+
+  it('requires auth, generates staff codes and reads back', async () => {
+    const unauthenticated = await request(app, '/api/admin/staff');
+    expect(unauthenticated.status).toBe(401);
+
+    const cookie = await alphaCookie();
+    const { response, body } = await createStaff(cookie, {
+      email: 'sunita@testalpha.example.com',
+      qualification: 'M.Sc, B.Ed',
+    });
+    expect(response.status).toBe(201);
+    expect(body.staff?.staffCode).toMatch(/^STF-TEST-/);
+    expect(body.staff?.staffType).toBe('TEACHING');
+
+    const fetched = await request(app, `/api/admin/staff/${body.staff!.id}`, {
+      headers: { cookie },
+    });
+    expect(fetched.status).toBe(200);
+
+    const duplicate = await createStaff(cookie, { staffCode: body.staff!.staffCode });
+    expect(duplicate.response.status).toBe(409);
+    expect(duplicate.body.error?.code).toBe('STAFF_CODE_EXISTS');
+
+    const badClass = await createStaff(cookie, {
+      classesAssigned: ['कक्षा 99 (Class 99)'],
+    });
+    expect(badClass.response.status).toBe(400);
+    expect(badClass.body.error?.code).toBe('INVALID_CLASS');
+  });
+
+  it('patches with optimistic locking and isolates tenants', async () => {
+    const cookie = await alphaCookie();
+    const { body } = await createStaff(cookie);
+    const id = body.staff!.id;
+    await createStaff(cookie, {
+      fullName: 'Ramesh Gupta (रमेश गुप्ता)',
+      designation: 'लिपिक (Clerk)',
+      staffType: 'NON_TEACHING',
+      phone: '9811111111',
+      status: 'INACTIVE',
+    });
+
+    const updated = await request(
+      app,
+      `/api/admin/staff/${id}`,
+      patchJson({ designation: 'वरिष्ठ शिक्षक (Senior Teacher)', expectedVersion: 0 }, { cookie })
+    );
+    expect(updated.status).toBe(200);
+    const updatedBody = (await updated.json()) as { staff: { version: number } };
+    expect(updatedBody.staff.version).toBe(1);
+
+    const stale = await request(
+      app,
+      `/api/admin/staff/${id}`,
+      patchJson({ fullName: 'Stale Name', expectedVersion: 0 }, { cookie })
+    );
+    expect(stale.status).toBe(409);
+    const staleBody = (await stale.json()) as { error: { code: string } };
+    expect(staleBody.error.code).toBe('STAFF_CONFLICT');
+
+    const teaching = await request(app, '/api/admin/staff?staffType=TEACHING', {
+      headers: { cookie },
+    });
+    const teachingBody = (await teaching.json()) as { totalCount: number };
+    expect(teachingBody.totalCount).toBe(1);
+
+    const searched = await request(app, '/api/admin/staff?searchQuery=Ramesh', {
+      headers: { cookie },
+    });
+    const searchedBody = (await searched.json()) as { totalCount: number };
+    expect(searchedBody.totalCount).toBe(1);
+
+    const betaCookie = (await login(app, 'testbeta', 'BetaPass123')).cookie;
+    const crossTenant = await request(app, `/api/admin/staff/${id}`, {
+      headers: { cookie: betaCookie },
+    });
+    expect(crossTenant.status).toBe(404);
+
+    const auditResponse = await request(app, '/api/admin/audit?limit=50', {
+      headers: { cookie },
+    });
+    const auditBody = (await auditResponse.json()) as { entries: Array<{ action: string }> };
+    const actions = auditBody.entries.map((entry) => entry.action);
+    expect(actions).toContain('staff.created');
+    expect(actions).toContain('staff.updated');
+  });
+});

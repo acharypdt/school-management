@@ -29,6 +29,7 @@ describe('database migrations', () => {
       'password_resets',
       'schools',
       'sessions',
+      'staff_members',
       'student_results',
       'students',
     ]);
@@ -151,6 +152,24 @@ describe('database migrations', () => {
       db.exec(`
         INSERT INTO announcements (school_subdomain, title, body, audience, created_by)
         VALUES ('testschool', 'Bad', 'Bad body', 'HACKED', 'admin:testschool')
+      `)
+    ).rejects.toThrow();
+
+    // Staff: per-school unique staff code + staffType check.
+    await db.exec(`
+      INSERT INTO staff_members (school_subdomain, staff_code, full_name, designation, staff_type, phone, subjects_taught, classes_assigned)
+      VALUES ('testschool', 'STF-001', 'सुनीता शर्मा', 'शिक्षक', 'TEACHING', '9876543210', '["गणित"]'::jsonb, '["Class 1"]'::jsonb)
+    `);
+    await expect(
+      db.exec(`
+        INSERT INTO staff_members (school_subdomain, staff_code, full_name, designation, staff_type, phone, subjects_taught, classes_assigned)
+        VALUES ('testschool', 'STF-001', 'Dup', 'शिक्षक', 'TEACHING', '9876543210', '[]'::jsonb, '[]'::jsonb)
+      `)
+    ).rejects.toThrow();
+    await expect(
+      db.exec(`
+        INSERT INTO staff_members (school_subdomain, staff_code, full_name, designation, staff_type, phone, subjects_taught, classes_assigned)
+        VALUES ('testschool', 'STF-002', 'Bad', 'x', 'PRINCIPAL', '9876543210', '[]'::jsonb, '[]'::jsonb)
       `)
     ).rejects.toThrow();
 

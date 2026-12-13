@@ -317,6 +317,56 @@ export interface SchoolAnnouncement {
   updatedAt: string; // ISO timestamp
 }
 
+/** Staff prakar: padhane wala (teacher) ya dusra staff. */
+export type StaffType = 'TEACHING' | 'NON_TEACHING';
+
+export const STAFF_TYPE_ORDER: StaffType[] = ['TEACHING', 'NON_TEACHING'];
+
+export const STAFF_TYPE_LABELS: Record<
+  StaffType,
+  { hi: string; en: string; bilingual: string }
+> = {
+  TEACHING: { hi: 'शिक्षक', en: 'Teaching', bilingual: 'शिक्षक · Teaching' },
+  NON_TEACHING: { hi: 'गैर-शिक्षण स्टाफ', en: 'Non-Teaching', bilingual: 'गैर-शिक्षण · Non-Teaching' },
+};
+
+export type StaffStatus = 'ACTIVE' | 'INACTIVE';
+
+export const STAFF_STATUS_ORDER: StaffStatus[] = ['ACTIVE', 'INACTIVE'];
+
+export const STAFF_STATUS_LABELS: Record<
+  StaffStatus,
+  { hi: string; en: string; bilingual: string }
+> = {
+  ACTIVE: { hi: 'एक्टिव (कार्यरत)', en: 'Active', bilingual: 'एक्टिव · Active' },
+  INACTIVE: { hi: 'इनएक्टिव (बंद)', en: 'Inactive', bilingual: 'इनएक्टिव · Inactive' },
+};
+
+/** Ek staff/teacher record. Staff code school ke andar unique hai. */
+export interface SchoolStaffMember {
+  id: string;
+  schoolSubdomain: string; // Strict tenant isolation key
+  staffCode: string;
+  fullName: string;
+  designation: string;
+  staffType: StaffType;
+  phone: string;
+  email: string | null;
+  qualification: string | null;
+  subjectsTaught: string[];
+  classesAssigned: string[];
+  /** YYYY-MM-DD ya null. */
+  dateOfBirth: string | null;
+  /** YYYY-MM-DD ya null. */
+  joinedAt: string | null;
+  status: StaffStatus;
+  notes: string;
+  /** Optimistic-locking revision. */
+  version: number;
+  createdAt: string; // ISO timestamp
+  updatedAt: string; // ISO timestamp
+}
+
 /**
  * नियम 1: सबडोमेन सामान्यीकरण (Subdomain Normalization & Validation)
  */

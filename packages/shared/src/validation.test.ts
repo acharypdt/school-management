@@ -7,6 +7,7 @@ import {
   createAttendanceSchema,
   createLeadSchema,
   createResultSchema,
+  createStaffSchema,
   createStudentSchema,
   isValidPhone,
   isValidSubdomain,
@@ -252,6 +253,35 @@ describe('request schemas', () => {
         title: 'x',
         body: 'y',
         expiresAt: 'not-a-date',
+      })
+    ).toThrow();
+  });
+
+  it('validates staff create schema defaults and rejects bad email/type', () => {
+    const parsed = createStaffSchema.parse({
+      fullName: 'Sunita Sharma',
+      designation: 'शिक्षक (Teacher)',
+      phone: '9876543210',
+    });
+    expect(parsed.staffType).toBe('TEACHING');
+    expect(parsed.status).toBe('ACTIVE');
+    expect(parsed.subjectsTaught).toEqual([]);
+    expect(parsed.classesAssigned).toEqual([]);
+
+    expect(() =>
+      createStaffSchema.parse({
+        fullName: 'Sunita Sharma',
+        designation: 'शिक्षक',
+        phone: '9876543210',
+        email: 'not-an-email',
+      })
+    ).toThrow();
+    expect(() =>
+      createStaffSchema.parse({
+        fullName: 'Sunita Sharma',
+        designation: 'शिक्षक',
+        phone: '9876543210',
+        staffType: 'PRINCIPAL',
       })
     ).toThrow();
   });

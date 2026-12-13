@@ -3,6 +3,8 @@ import {
   ANNOUNCEMENT_AUDIENCE_ORDER,
   ATTENDANCE_STATUS_ORDER,
   LEAD_STATUS_ORDER,
+  STAFF_STATUS_ORDER,
+  STAFF_TYPE_ORDER,
   STUDENT_STATUS_ORDER,
   isValidPhone,
   isValidSubdomain,
@@ -284,6 +286,64 @@ export const announcementQuerySchema = z.object({
   searchQuery: z.string().trim().max(200).optional(),
 });
 
+const stringListSchema = z.array(z.string().trim().min(1).max(120)).max(80);
+
+export const createStaffSchema = z.object({
+  /** Diya ho to wahi code use hoga; warna server unique banayega. */
+  staffCode: z.string().trim().min(3, 'स्टाफ कोड कम से कम 3 अक्षरों का हो।').max(40).optional(),
+  fullName: z.string().trim().min(2, 'कृपया पूरा नाम दर्ज करें।').max(120),
+  designation: z.string().trim().min(1, 'कृपया पद (designation) दर्ज करें।').max(120),
+  staffType: z.enum(STAFF_TYPE_ORDER).optional().default('TEACHING'),
+  phone: phoneSchema,
+  email: emailSchema.optional().nullable(),
+  qualification: z.string().trim().max(200).optional().nullable(),
+  subjectsTaught: stringListSchema.optional().default([]),
+  classesAssigned: stringListSchema.optional().default([]),
+  dateOfBirth: isoDateSchema.optional().nullable(),
+  joinedAt: isoDateSchema.optional().nullable(),
+  status: z.enum(STAFF_STATUS_ORDER).optional().default('ACTIVE'),
+  notes: z.string().max(4000).optional().default(''),
+});
+
+export const updateStaffSchema = z
+  .object({
+    fullName: z.string().trim().min(2, 'कृपया पूरा नाम दर्ज करें।').max(120).optional(),
+    designation: z.string().trim().min(1, 'कृपया पद (designation) दर्ज करें।').max(120).optional(),
+    staffType: z.enum(STAFF_TYPE_ORDER).optional(),
+    phone: phoneSchema.optional(),
+    email: emailSchema.optional().nullable(),
+    qualification: z.string().trim().max(200).optional().nullable(),
+    subjectsTaught: stringListSchema.optional(),
+    classesAssigned: stringListSchema.optional(),
+    dateOfBirth: isoDateSchema.optional().nullable(),
+    joinedAt: isoDateSchema.optional().nullable(),
+    status: z.enum(STAFF_STATUS_ORDER).optional(),
+    notes: z.string().max(4000).optional(),
+    expectedVersion: z.number().int().min(0).optional(),
+  })
+  .refine(
+    (value) =>
+      value.fullName !== undefined ||
+      value.designation !== undefined ||
+      value.staffType !== undefined ||
+      value.phone !== undefined ||
+      value.email !== undefined ||
+      value.qualification !== undefined ||
+      value.subjectsTaught !== undefined ||
+      value.classesAssigned !== undefined ||
+      value.dateOfBirth !== undefined ||
+      value.joinedAt !== undefined ||
+      value.status !== undefined ||
+      value.notes !== undefined,
+    { message: 'कम से एक फ़ील्ड बदलना आवश्यक है।' }
+  );
+
+export const staffQuerySchema = z.object({
+  staffType: z.union([z.enum(STAFF_TYPE_ORDER), z.literal('ALL')]).optional(),
+  status: z.union([z.enum(STAFF_STATUS_ORDER), z.literal('ALL')]).optional(),
+  searchQuery: z.string().trim().max(200).optional(),
+});
+
 export const referenceLookupSchema = z.object({
   schoolSubdomain: subdomainSchema,
   referenceNumber: z.string().trim().min(6).max(40),
@@ -400,3 +460,6 @@ export type AttendanceQueryInput = z.infer<typeof attendanceQuerySchema>;
 export type CreateAnnouncementApiInput = z.infer<typeof createAnnouncementSchema>;
 export type UpdateAnnouncementApiInput = z.infer<typeof updateAnnouncementSchema>;
 export type AnnouncementQueryInput = z.infer<typeof announcementQuerySchema>;
+export type CreateStaffApiInput = z.infer<typeof createStaffSchema>;
+export type UpdateStaffApiInput = z.infer<typeof updateStaffSchema>;
+export type StaffQueryInput = z.infer<typeof staffQuerySchema>;
