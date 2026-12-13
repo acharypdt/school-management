@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Plus_Jakarta_Sans, Noto_Sans_Devanagari, JetBrains_Mono, Fraunces } from 'next/font/google';
+import { Plus_Jakarta_Sans, Noto_Sans_Devanagari, JetBrains_Mono, Baloo_2 } from 'next/font/google';
 import './globals.css';
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -8,10 +8,12 @@ const plusJakarta = Plus_Jakarta_Sans({
   variable: '--font-jakarta',
 });
 
-const fraunces = Fraunces({
-  subsets: ['latin'],
-  weight: ['600', '700'],
-  variable: '--font-fraunces',
+// Display face: Baloo 2 has proper Devanagari, so Hindi school-name headings
+// render in a designed rounded face instead of a fallback sans.
+const baloo = Baloo_2({
+  subsets: ['devanagari', 'latin'],
+  weight: ['600', '700', '800'],
+  variable: '--font-baloo',
 });
 
 const notoDevanagari = Noto_Sans_Devanagari({
@@ -60,7 +62,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html
       lang="hi"
-      className={`${plusJakarta.variable} ${notoDevanagari.variable} ${jetbrainsMono.variable} ${fraunces.variable}`}
+      className={`${plusJakarta.variable} ${notoDevanagari.variable} ${jetbrainsMono.variable} ${baloo.variable}`}
     >
       <head>
         {apiOrigin && (
@@ -72,7 +74,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body
         suppressHydrationWarning
-        className="bg-navy-50 text-navy-950 font-sans antialiased selection:bg-brand-800 selection:text-white"
+        className="bg-surface-muted text-fg font-sans antialiased selection:bg-marigold-700 selection:text-white"
       >
         {children}
       </body>

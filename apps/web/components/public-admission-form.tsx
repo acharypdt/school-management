@@ -214,7 +214,7 @@ export function PublicAdmissionForm({
               <button
                 type="button"
                 onClick={() => handleCopyRef(submittedLead.referenceNumber)}
-                className="inline-flex items-center gap-1.5 min-h-11 px-4 text-small font-medium text-fg bg-surface-muted hover:bg-navy-100 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 min-h-11 px-4 text-small font-medium text-fg bg-surface-muted hover:bg-peacock-100 rounded-lg transition-colors whitespace-nowrap shrink-0"
               >
                 <Copy className="w-3.5 h-3.5" />
                 <span>{copiedRef ? 'कॉपी हो गया (Copied)' : 'रेफरेंस कॉपी करें'}</span>
@@ -421,7 +421,7 @@ export function PublicAdmissionForm({
                 type="submit"
                 disabled={submitting}
                 aria-busy={submitting}
-                className="pm-btn-amber min-h-12 w-full sm:w-auto px-6"
+                className="pm-btn-marigold min-h-12 w-full sm:w-auto px-6"
               >
                 {submitting ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -438,7 +438,7 @@ export function PublicAdmissionForm({
       {/* दायां कॉलम: स्कूल विवरण, उपलब्ध कक्षाएं और रेफरेंस नंबर स्टेटस ट्रैकर */}
       <div className="lg:col-span-5 space-y-6">
         <div className="pm-card pm-rise-1 p-6">
-          <h2 className="text-base font-bold text-navy-950">
+          <h2 className="text-base font-bold text-peacock-950">
             स्कूल प्रवेश जानकारी (School Admission Details)
           </h2>
           <div className="mt-3 space-y-2.5 text-small text-fg-muted">
@@ -474,7 +474,7 @@ export function PublicAdmissionForm({
 
         {school.features.referenceStatusLookup && (
           <div className="pm-card pm-rise-2 p-6">
-            <h2 className="text-base font-bold text-navy-950">
+            <h2 className="text-base font-bold text-peacock-950">
               {t.lookupRefHeading}
             </h2>
             <p className="mt-1 text-small text-fg-muted">

@@ -313,13 +313,13 @@ export function AdminDashboard({
                   }
                   className={`min-h-11 p-3 rounded-lg border text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
                     isSelected
-                      ? 'bg-navy-900 text-white border-navy-900 shadow-sm'
+                      ? 'bg-peacock-900 text-white border-peacock-900 shadow-sm'
                       : 'bg-surface-muted text-fg border-border'
                   }`}
                 >
                   <div
                     className={`text-xs font-medium truncate ${
-                      isSelected ? 'text-navy-100' : 'text-fg-muted'
+                      isSelected ? 'text-peacock-100' : 'text-fg-muted'
                     }`}
                   >
                     {lang === 'hi'
@@ -357,7 +357,7 @@ export function AdminDashboard({
                   }
                   className={`min-h-11 px-3 py-2.5 rounded-lg border text-left flex items-center justify-between gap-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
                     isSelected
-                      ? 'bg-navy-900 text-white border-navy-900 shadow-sm'
+                      ? 'bg-peacock-900 text-white border-peacock-900 shadow-sm'
                       : 'bg-surface-muted text-fg border-border'
                   }`}
                 >
@@ -650,7 +650,7 @@ export function AdminDashboard({
           </div>
         )}
         {hasMoreLeads && onLoadMoreLeads && (
-          <div className="px-5 py-4 border-t border-navy-100 bg-navy-50/60 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div className="px-5 py-4 border-t border-peacock-100 bg-peacock-50/60 flex flex-col sm:flex-row items-center justify-between gap-3">
             <p className="text-xs text-fg-muted">
               {filteredLeads.length} लीड्स लोड हैं — बाकी देखने के लिए और लोड करें।
             </p>
