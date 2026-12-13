@@ -28,6 +28,7 @@ packages/
 - Enrolled students module: lead → student conversion (ek lead = ek student), per-school unique admission numbers, class/status/search filters, optimistic-locking edits, audit trail
 - Student results: exam/subject marks with derived grade bands (CBSE A1–E) and percentage summaries, phone-verified parent result lookup by admission number
 - Daily attendance: single + bulk class register (upsert/re-mark), date-range history with attendance percentage summary, class day-register view
+- Announcements: admin CRUD with audience targeting (ALL/students/parents/staff), pinning and expiry, public active-announcements listing
 - Strict tenant isolation by `school_subdomain` on every query
 - Platform-token protected onboarding of new schools (no code changes)
 - School configuration panel: classes, visible form fields, features
@@ -155,6 +156,12 @@ tenant-scoped lead edits (optimistic-locking version, filters, CSV, load-more) v
 | `GET` | `/api/admin/attendance/register` | session | din ka class register (`?date=&className=`) |
 | `PATCH` | `/api/admin/attendance/:id` | session | status/notes correction |
 | `DELETE` | `/api/admin/attendance/:id` | session | attendance record delete |
+| `POST` | `/api/admin/announcements` | session | announcement banao (audience/class/pin/expiry) |
+| `GET` | `/api/admin/announcements` | session | list — pinned pehle; `?active=true` sirf chalu wali |
+| `GET` | `/api/admin/announcements/:id` | session | ek announcement |
+| `PATCH` | `/api/admin/announcements/:id` | session | update; optional `expectedVersion` — stale edit 409 |
+| `DELETE` | `/api/admin/announcements/:id` | session | announcement delete |
+| `GET` | `/api/public/announcements` | public + rate limit | active announcements (`?schoolSubdomain=&audience=PARENTS|STUDENTS`) |
 | `GET` | `/api/admin/audit` | session | tenant-scoped audit trail |
 | `GET` | `/api/admin/export.json` | session | tenant-scoped DPDP JSON data export |
 

@@ -22,6 +22,7 @@ describe('database migrations', () => {
        WHERE table_schema = 'public' ORDER BY table_name`
     );
     expect(tables.rows.map((row) => row.table_name)).toEqual([
+      'announcements',
       'attendance_records',
       'audit_logs',
       'leads',
@@ -138,6 +139,18 @@ describe('database migrations', () => {
       db.exec(`
         INSERT INTO attendance_records (school_subdomain, student_id, date, status, recorded_by)
         VALUES ('testschool', '${studentId}', '2026-12-10', 'ABSENT', 'admin:testschool')
+      `)
+    ).rejects.toThrow();
+
+    // Announcements: valid row insert, galat audience DB check se reject.
+    await db.exec(`
+      INSERT INTO announcements (school_subdomain, title, body, created_by)
+      VALUES ('testschool', 'छुट्टी की सूचना', 'कल स्कूल बंद रहेगा।', 'admin:testschool')
+    `);
+    await expect(
+      db.exec(`
+        INSERT INTO announcements (school_subdomain, title, body, audience, created_by)
+        VALUES ('testschool', 'Bad', 'Bad body', 'HACKED', 'admin:testschool')
       `)
     ).rejects.toThrow();
 

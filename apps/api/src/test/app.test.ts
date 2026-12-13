@@ -1857,3 +1857,172 @@ describe('admin attendance', () => {
     expect(actions).toContain('attendance.deleted');
   });
 });
+
+describe('admin announcements', () => {
+  let repo: FakeRepository;
+  let app: ReturnType<typeof appFor>;
+
+  beforeEach(async () => {
+    repo = await seededRepository();
+    app = appFor(repo);
+  });
+
+  async function alphaCookie() {
+    return (await login(app, 'testalpha', 'AlphaPass123')).cookie;
+  }
+
+  async function createAnnouncement(
+    cookie: string,
+    overrides: Record<string, unknown> = {}
+  ) {
+    const response = await request(
+      app,
+      '/api/admin/announcements',
+      postJson(
+        {
+          title: 'छुट्टी की सूचना',
+          body: 'कल स्कूल बंद रहेगा।',
+          ...overrides,
+        },
+        { cookie }
+      )
+    );
+    return {
+      response,
+      body: (await response.json()) as {
+        announcement?: { id: string; audience: string; pinned: boolean; version: number };
+        error?: { code: string };
+      },
+    };
+  }
+
+  it('requires auth and creates/reads announcements', async () => {
+    const unauthenticated = await request(
+      app,
+      '/api/admin/announcements',
+      postJson({ title: 'x', body: 'y' })
+    );
+    expect(unauthenticated.status).toBe(401);
+
+    const cookie = await alphaCookie();
+    const { response, body } = await createAnnouncement(cookie);
+    expect(response.status).toBe(201);
+    expect(body.announcement?.audience).toBe('ALL');
+    expect(body.announcement?.pinned).toBe(false);
+
+    const fetched = await request(
+      app,
+      `/api/admin/announcements/${body.announcement!.id}`,
+      { headers: { cookie } }
+    );
+    expect(fetched.status).toBe(200);
+
+    const badClass = await createAnnouncement(cookie, { className: 'कक्षा 99 (Class 99)' });
+    expect(badClass.response.status).toBe(400);
+    expect(badClass.body.error?.code).toBe('INVALID_CLASS');
+  });
+
+  it('patches with optimistic locking and deletes', async () => {
+    const cookie = await alphaCookie();
+    const { body } = await createAnnouncement(cookie);
+    const id = body.announcement!.id;
+
+    const updated = await request(
+      app,
+      `/api/admin/announcements/${id}`,
+      patchJson({ pinned: true, expectedVersion: 0 }, { cookie })
+    );
+    expect(updated.status).toBe(200);
+    const updatedBody = (await updated.json()) as {
+      announcement: { version: number; pinned: boolean };
+    };
+    expect(updatedBody.announcement.version).toBe(1);
+    expect(updatedBody.announcement.pinned).toBe(true);
+
+    const stale = await request(
+      app,
+      `/api/admin/announcements/${id}`,
+      patchJson({ title: 'पुराना', expectedVersion: 0 }, { cookie })
+    );
+    expect(stale.status).toBe(409);
+    const staleBody = (await stale.json()) as { error: { code: string } };
+    expect(staleBody.error.code).toBe('ANNOUNCEMENT_CONFLICT');
+
+    const deleted = await request(app, `/api/admin/announcements/${id}`, {
+      method: 'DELETE',
+      headers: { cookie },
+    });
+    expect(deleted.status).toBe(200);
+    const deletedAgain = await request(app, `/api/admin/announcements/${id}`, {
+      method: 'DELETE',
+      headers: { cookie },
+    });
+    expect(deletedAgain.status).toBe(404);
+  });
+
+  it('serves only active ALL+PARENTS announcements publicly, pinned first', async () => {
+    const cookie = await alphaCookie();
+    await createAnnouncement(cookie, { title: 'सभी के लिए सूचना' });
+    await createAnnouncement(cookie, { title: 'अभिभावक सूचना', audience: 'PARENTS' });
+    await createAnnouncement(cookie, { title: 'स्टाफ मीटिंग', audience: 'STAFF' });
+    await createAnnouncement(cookie, {
+      title: 'पुरानी सूचना',
+      expiresAt: '2026-01-01T00:00:00.000Z',
+    });
+    await createAnnouncement(cookie, { title: 'पिन वाली सूचना', pinned: true });
+
+    const pub = await request(app, '/api/public/announcements?schoolSubdomain=testalpha');
+    expect(pub.status).toBe(200);
+    const pubBody = (await pub.json()) as {
+      announcements: Array<{ title: string; pinned: boolean }>;
+    };
+    const titles = pubBody.announcements.map((item) => item.title);
+    expect(titles).toContain('सभी के लिए सूचना');
+    expect(titles).toContain('अभिभावक सूचना');
+    expect(titles).toContain('पिन वाली सूचना');
+    expect(titles).not.toContain('स्टाफ मीटिंग');
+    expect(titles).not.toContain('पुरानी सूचना');
+    expect(pubBody.announcements[0].pinned).toBe(true);
+
+    // Students audience par PARENTS wali nahi dikhti, ALL wali dikhti hai.
+    const studentView = await request(
+      app,
+      '/api/public/announcements?schoolSubdomain=testalpha&audience=STUDENTS'
+    );
+    const studentBody = (await studentView.json()) as {
+      announcements: Array<{ title: string }>;
+    };
+    const studentTitles = studentBody.announcements.map((item) => item.title);
+    expect(studentTitles).toContain('सभी के लिए सूचना');
+    expect(studentTitles).not.toContain('अभिभावक सूचना');
+
+    const noSchool = await request(app, '/api/public/announcements');
+    expect(noSchool.status).toBe(400);
+
+    const unknownSchool = await request(
+      app,
+      '/api/public/announcements?schoolSubdomain=nope-school'
+    );
+    expect(unknownSchool.status).toBe(404);
+  });
+
+  it('writes audit entries for announcement lifecycle', async () => {
+    const cookie = await alphaCookie();
+    const { body } = await createAnnouncement(cookie);
+    const id = body.announcement!.id;
+    await request(app, `/api/admin/announcements/${id}`, patchJson({ pinned: true }, { cookie }));
+    await request(app, `/api/admin/announcements/${id}`, {
+      method: 'DELETE',
+      headers: { cookie },
+    });
+
+    const auditResponse = await request(app, '/api/admin/audit?limit=50', {
+      headers: { cookie },
+    });
+    const auditBody = (await auditResponse.json()) as { entries: Array<{ action: string }> };
+    const actions = auditBody.entries.map((entry) => entry.action);
+    expect(actions).toContain('announcement.created');
+    expect(actions).toContain('announcement.updated');
+    expect(actions).toContain('announcement.deleted');
+  });
+});

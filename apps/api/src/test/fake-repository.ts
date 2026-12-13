@@ -1,10 +1,12 @@
 import type {
   AdmissionLead,
+  AnnouncementAudience,
   AttendanceRecord,
   AttendanceStatus,
   AuditEntry,
   FormFieldsConfig,
   LeadStatus,
+  SchoolAnnouncement,
   SchoolConfig,
   SchoolFeatureFlags,
   SchoolStudent,
@@ -21,6 +23,8 @@ import {
 } from '@pragya/shared';
 import type { DashboardCounts } from '@pragya/shared';
 import type {
+  AnnouncementPage,
+  AnnouncementPageQuery,
   AttendanceListQuery,
   CreateSchoolRecordInput,
   LeadPage,
@@ -34,6 +38,7 @@ import type {
   UpdateSchoolPatch,
 } from '../db/repository';
 import {
+  AnnouncementConflictError,
   DuplicateAdmissionError,
   DuplicateReferenceError,
   LeadConflictError,
@@ -46,6 +51,7 @@ export class FakeRepository implements Repository {
   students: SchoolStudent[] = [];
   results: Array<Omit<StudentResult, 'percentage' | 'grade'>> = [];
   attendance: AttendanceRecord[] = [];
+  announcements: SchoolAnnouncement[] = [];
   audit: AuditEntry[] = [];
   passwordResets: Array<{
     subdomain: string;
@@ -530,6 +536,120 @@ export class FakeRepository implements Repository {
     );
     if (index === -1) return false;
     this.attendance.splice(index, 1);
+    return true;
+  }
+
+  async createAnnouncement(announcement: SchoolAnnouncement): Promise<SchoolAnnouncement> {
+    this.announcements.push(announcement);
+    return announcement;
+  }
+
+  async listAnnouncementsPage(
+    schoolSubdomain: string,
+    query: AnnouncementPageQuery
+  ): Promise<AnnouncementPage> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    const now = query.now ?? new Date();
+    let filtered = this.announcements
+      .filter((item) => item.schoolSubdomain === target)
+      .sort((a, b) => {
+        if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+        return b.publishedAt.localeCompare(a.publishedAt);
+      });
+
+    if (query.publicAudience) {
+      filtered = filtered.filter(
+        (item) => item.audience === 'ALL' || item.audience === query.publicAudience
+      );
+    } else if (query.audience && query.audience !== 'ALL') {
+      filtered = filtered.filter((item) => item.audience === query.audience);
+    }
+    if (query.className && query.className !== 'ALL') {
+      filtered = filtered.filter((item) => item.className === query.className);
+    }
+    if (query.activeOnly) {
+      filtered = filtered.filter((item) => {
+        const published = new Date(item.publishedAt).getTime() <= now.getTime();
+        const notExpired =
+          item.expiresAt === null || new Date(item.expiresAt).getTime() > now.getTime();
+        return published && notExpired;
+      });
+    }
+    const needle = (query.searchQuery ?? '').trim().toLowerCase();
+    if (needle) {
+      filtered = filtered.filter((item) =>
+        `${item.title} ${item.body}`.toLowerCase().includes(needle)
+      );
+    }
+
+    const limit = Math.max(1, Math.min(query.limit, 500));
+    const offset = Math.max(0, query.offset);
+    return {
+      announcements: filtered.slice(offset, offset + limit),
+      totalCount: filtered.length,
+    };
+  }
+
+  async findAnnouncementById(
+    schoolSubdomain: string,
+    announcementId: string
+  ): Promise<SchoolAnnouncement | null> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    return (
+      this.announcements.find(
+        (item) => item.id === announcementId && item.schoolSubdomain === target
+      ) ?? null
+    );
+  }
+
+  async updateAnnouncement(
+    schoolSubdomain: string,
+    announcementId: string,
+    updates: {
+      title?: string;
+      body?: string;
+      audience?: AnnouncementAudience;
+      className?: string | null;
+      pinned?: boolean;
+      expiresAt?: string | null;
+      updatedAt: string;
+      expectedVersion?: number;
+    }
+  ): Promise<SchoolAnnouncement | null> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    const index = this.announcements.findIndex(
+      (item) => item.id === announcementId && item.schoolSubdomain === target
+    );
+    if (index === -1) return null;
+    const existing = this.announcements[index];
+    if (
+      updates.expectedVersion !== undefined &&
+      existing.version !== updates.expectedVersion
+    ) {
+      throw new AnnouncementConflictError(existing);
+    }
+    const updated: SchoolAnnouncement = {
+      ...existing,
+      ...(updates.title !== undefined ? { title: updates.title } : {}),
+      ...(updates.body !== undefined ? { body: updates.body } : {}),
+      ...(updates.audience !== undefined ? { audience: updates.audience } : {}),
+      ...(updates.className !== undefined ? { className: updates.className } : {}),
+      ...(updates.pinned !== undefined ? { pinned: updates.pinned } : {}),
+      ...(updates.expiresAt !== undefined ? { expiresAt: updates.expiresAt } : {}),
+      version: existing.version + 1,
+      updatedAt: updates.updatedAt,
+    };
+    this.announcements[index] = updated;
+    return updated;
+  }
+
+  async deleteAnnouncement(schoolSubdomain: string, announcementId: string): Promise<boolean> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    const index = this.announcements.findIndex(
+      (item) => item.id === announcementId && item.schoolSubdomain === target
+    );
+    if (index === -1) return false;
+    this.announcements.splice(index, 1);
     return true;
   }
 

@@ -2,12 +2,14 @@ import { and, asc, desc, eq, lt, sql } from 'drizzle-orm';
 import { LEAD_STATUS_ORDER, computeGradeBand, computePercentage } from '@pragya/shared';
 import type {
   AdmissionLead,
+  AnnouncementAudience,
   AttendanceRecord,
   AttendanceStatus,
   AuditEntry,
   DashboardCounts,
   FormFieldsConfig,
   LeadStatus,
+  SchoolAnnouncement,
   SchoolConfig,
   SchoolFeatureFlags,
   SchoolStudent,
@@ -18,6 +20,7 @@ import type {
 import { normalizeSubdomain } from '@pragya/shared';
 import type { Database } from './client';
 import {
+  announcements,
   attendanceRecords,
   auditLogs,
   leads,
@@ -26,6 +29,7 @@ import {
   sessions,
   studentResults,
   students,
+  type AnnouncementRow,
   type AttendanceRow,
   type LeadRow,
   type SchoolRow,
@@ -129,6 +133,24 @@ export interface AttendanceListQuery {
   from?: string;
   to?: string;
   status?: AttendanceStatus | 'ALL';
+}
+
+export interface AnnouncementPageQuery {
+  audience?: AnnouncementAudience | 'ALL';
+  /** Public listing mode: 'ALL' audience + ye wali audience dono dikhao. */
+  publicAudience?: 'PARENTS' | 'STUDENTS';
+  className?: string;
+  searchQuery?: string;
+  /** Sirf published aur expiry ke andar wali (public listing ke liye). */
+  activeOnly?: boolean;
+  now?: Date;
+  limit: number;
+  offset: number;
+}
+
+export interface AnnouncementPage {
+  announcements: SchoolAnnouncement[];
+  totalCount: number;
 }
 
 export interface SessionRecord {
@@ -247,6 +269,30 @@ export interface Repository {
     updates: { status?: AttendanceStatus; notes?: string; updatedAt: string }
   ): Promise<AttendanceRecord | null>;
   deleteAttendance(schoolSubdomain: string, attendanceId: string): Promise<boolean>;
+  createAnnouncement(announcement: SchoolAnnouncement): Promise<SchoolAnnouncement>;
+  listAnnouncementsPage(
+    schoolSubdomain: string,
+    query: AnnouncementPageQuery
+  ): Promise<AnnouncementPage>;
+  findAnnouncementById(
+    schoolSubdomain: string,
+    announcementId: string
+  ): Promise<SchoolAnnouncement | null>;
+  updateAnnouncement(
+    schoolSubdomain: string,
+    announcementId: string,
+    updates: {
+      title?: string;
+      body?: string;
+      audience?: AnnouncementAudience;
+      className?: string | null;
+      pinned?: boolean;
+      expiresAt?: string | null;
+      updatedAt: string;
+      expectedVersion?: number;
+    }
+  ): Promise<SchoolAnnouncement | null>;
+  deleteAnnouncement(schoolSubdomain: string, announcementId: string): Promise<boolean>;
   /** Galat PIN par counter badhao; limit cross hone par account lock karo. */
   recordLoginFailure(
     subdomain: string,
@@ -326,6 +372,14 @@ export class StudentConflictError extends Error {
   constructor(public readonly current: SchoolStudent) {
     super('Student was modified by another session');
     this.name = 'StudentConflictError';
+  }
+}
+
+/** Announcement optimistic-locking conflict. */
+export class AnnouncementConflictError extends Error {
+  constructor(public readonly current: SchoolAnnouncement) {
+    super('Announcement was modified by another session');
+    this.name = 'AnnouncementConflictError';
   }
 }
 
@@ -455,6 +509,24 @@ function toAttendance(row: AttendanceRow): AttendanceRecord {
     status: row.status,
     notes: row.notes,
     recordedBy: row.recordedBy,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function toAnnouncement(row: AnnouncementRow): SchoolAnnouncement {
+  return {
+    id: row.id,
+    schoolSubdomain: row.schoolSubdomain,
+    title: row.title,
+    body: row.body,
+    audience: row.audience,
+    className: row.className,
+    pinned: row.pinned,
+    publishedAt: row.publishedAt.toISOString(),
+    expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
+    createdBy: row.createdBy,
+    version: row.version,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -1258,6 +1330,177 @@ export class DrizzleRepository implements Repository {
           )
         )
         .returning({ id: attendanceRecords.id });
+      return rows.length > 0;
+    } catch (error) {
+      if (isInvalidTextRepresentation(error)) return false;
+      throw error;
+    }
+  }
+
+  async createAnnouncement(announcement: SchoolAnnouncement): Promise<SchoolAnnouncement> {
+    const rows = await this.db
+      .insert(announcements)
+      .values({
+        schoolSubdomain: normalizeSubdomain(announcement.schoolSubdomain),
+        title: announcement.title,
+        body: announcement.body,
+        audience: announcement.audience,
+        className: announcement.className,
+        pinned: announcement.pinned,
+        publishedAt: new Date(announcement.publishedAt),
+        expiresAt: announcement.expiresAt ? new Date(announcement.expiresAt) : null,
+        createdBy: announcement.createdBy,
+        createdAt: new Date(announcement.createdAt),
+        updatedAt: new Date(announcement.updatedAt),
+      })
+      .returning();
+    return toAnnouncement(rows[0]);
+  }
+
+  async listAnnouncementsPage(
+    schoolSubdomain: string,
+    query: AnnouncementPageQuery
+  ): Promise<AnnouncementPage> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    const now = query.now ?? new Date();
+    const conditions = [eq(announcements.schoolSubdomain, target)];
+
+    if (query.publicAudience) {
+      conditions.push(
+        sql`${announcements.audience} in ('ALL', ${query.publicAudience})`
+      );
+    } else if (query.audience && query.audience !== 'ALL') {
+      conditions.push(eq(announcements.audience, query.audience));
+    }
+    if (query.className && query.className !== 'ALL') {
+      conditions.push(eq(announcements.className, query.className));
+    }
+    if (query.activeOnly) {
+      conditions.push(
+        sql`${announcements.publishedAt} <= ${now} and (${announcements.expiresAt} is null or ${announcements.expiresAt} > ${now})`
+      );
+    }
+    const needle = (query.searchQuery ?? '').trim().toLowerCase();
+    const whereClause = needle
+      ? and(
+          ...conditions,
+          sql`(
+            lower(${announcements.title}) like ${`%${needle.replace(/[%_\\]/g, '\\$&')}%`} escape '\\'
+            or lower(${announcements.body}) like ${`%${needle.replace(/[%_\\]/g, '\\$&')}%`} escape '\\'
+          )`
+        )
+      : and(...conditions);
+
+    const [countRows, rows] = await Promise.all([
+      this.db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(announcements)
+        .where(whereClause),
+      this.db
+        .select()
+        .from(announcements)
+        .where(whereClause)
+        .orderBy(desc(announcements.pinned), desc(announcements.publishedAt))
+        .limit(Math.max(1, Math.min(query.limit, 500)))
+        .offset(Math.max(0, query.offset)),
+    ]);
+
+    return {
+      announcements: rows.map(toAnnouncement),
+      totalCount: countRows[0]?.count ?? 0,
+    };
+  }
+
+  async findAnnouncementById(
+    schoolSubdomain: string,
+    announcementId: string
+  ): Promise<SchoolAnnouncement | null> {
+    try {
+      const rows = await this.db
+        .select()
+        .from(announcements)
+        .where(
+          and(
+            eq(announcements.id, announcementId),
+            eq(announcements.schoolSubdomain, normalizeSubdomain(schoolSubdomain))
+          )
+        )
+        .limit(1);
+      return rows[0] ? toAnnouncement(rows[0]) : null;
+    } catch (error) {
+      if (isInvalidTextRepresentation(error)) return null;
+      throw error;
+    }
+  }
+
+  async updateAnnouncement(
+    schoolSubdomain: string,
+    announcementId: string,
+    updates: {
+      title?: string;
+      body?: string;
+      audience?: AnnouncementAudience;
+      className?: string | null;
+      pinned?: boolean;
+      expiresAt?: string | null;
+      updatedAt: string;
+      expectedVersion?: number;
+    }
+  ): Promise<SchoolAnnouncement | null> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    try {
+      const rows = await this.db
+        .update(announcements)
+        .set({
+          ...(updates.title !== undefined ? { title: updates.title } : {}),
+          ...(updates.body !== undefined ? { body: updates.body } : {}),
+          ...(updates.audience !== undefined ? { audience: updates.audience } : {}),
+          ...(updates.className !== undefined ? { className: updates.className } : {}),
+          ...(updates.pinned !== undefined ? { pinned: updates.pinned } : {}),
+          ...(updates.expiresAt !== undefined
+            ? { expiresAt: updates.expiresAt ? new Date(updates.expiresAt) : null }
+            : {}),
+          updatedAt: new Date(updates.updatedAt),
+          version: sql`${announcements.version} + 1`,
+        })
+        .where(
+          and(
+            eq(announcements.id, announcementId),
+            eq(announcements.schoolSubdomain, target),
+            ...(updates.expectedVersion !== undefined
+              ? [eq(announcements.version, updates.expectedVersion)]
+              : [])
+          )
+        )
+        .returning();
+      if (rows[0]) return toAnnouncement(rows[0]);
+
+      if (updates.expectedVersion !== undefined) {
+        const current = await this.db
+          .select()
+          .from(announcements)
+          .where(and(eq(announcements.id, announcementId), eq(announcements.schoolSubdomain, target)))
+          .limit(1);
+        if (current[0]) throw new AnnouncementConflictError(toAnnouncement(current[0]));
+      }
+      return null;
+    } catch (error) {
+      if (isInvalidTextRepresentation(error)) return null;
+      throw error;
+    }
+  }
+
+  async deleteAnnouncement(schoolSubdomain: string, announcementId: string): Promise<boolean> {
+    try {
+      const rows = await this.db
+        .delete(announcements)
+        .where(
+          and(
+            eq(announcements.id, announcementId),
+            eq(announcements.schoolSubdomain, normalizeSubdomain(schoolSubdomain))
+          )
+        )
+        .returning({ id: announcements.id });
       return rows.length > 0;
     } catch (error) {
       if (isInvalidTextRepresentation(error)) return false;

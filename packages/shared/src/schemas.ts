@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  ANNOUNCEMENT_AUDIENCE_ORDER,
   ATTENDANCE_STATUS_ORDER,
   LEAD_STATUS_ORDER,
   STUDENT_STATUS_ORDER,
@@ -238,6 +239,51 @@ export const attendanceQuerySchema = z
     message: 'शुरुआती तिथि आखिरी तिथि से बाद में नहीं हो सकती।',
   });
 
+const isoDateTimeSchema = z
+  .string()
+  .trim()
+  .min(10)
+  .max(40)
+  .refine((value) => !Number.isNaN(Date.parse(value)), {
+    message: 'कृपया मान्य तिथि-समय दर्ज करें।',
+  });
+
+export const createAnnouncementSchema = z.object({
+  title: z.string().trim().min(1, 'कृपया शीर्षक दर्ज करें।').max(200),
+  body: z.string().trim().min(1, 'कृपया सूचना का विवरण लिखें।').max(5000),
+  audience: z.enum(ANNOUNCEMENT_AUDIENCE_ORDER).optional().default('ALL'),
+  className: z.string().trim().min(1).max(120).optional().nullable(),
+  pinned: z.boolean().optional().default(false),
+  expiresAt: isoDateTimeSchema.optional().nullable(),
+});
+
+export const updateAnnouncementSchema = z
+  .object({
+    title: z.string().trim().min(1, 'कृपया शीर्षक दर्ज करें।').max(200).optional(),
+    body: z.string().trim().min(1, 'कृपया सूचना का विवरण लिखें।').max(5000).optional(),
+    audience: z.enum(ANNOUNCEMENT_AUDIENCE_ORDER).optional(),
+    className: z.string().trim().min(1).max(120).optional().nullable(),
+    pinned: z.boolean().optional(),
+    expiresAt: isoDateTimeSchema.optional().nullable(),
+    expectedVersion: z.number().int().min(0).optional(),
+  })
+  .refine(
+    (value) =>
+      value.title !== undefined ||
+      value.body !== undefined ||
+      value.audience !== undefined ||
+      value.className !== undefined ||
+      value.pinned !== undefined ||
+      value.expiresAt !== undefined,
+    { message: 'कम से एक फ़ील्ड बदलना आवश्यक है।' }
+  );
+
+export const announcementQuerySchema = z.object({
+  audience: z.union([z.enum(ANNOUNCEMENT_AUDIENCE_ORDER), z.literal('ALL')]).optional(),
+  className: z.string().trim().max(120).optional(),
+  searchQuery: z.string().trim().max(200).optional(),
+});
+
 export const referenceLookupSchema = z.object({
   schoolSubdomain: subdomainSchema,
   referenceNumber: z.string().trim().min(6).max(40),
@@ -351,3 +397,6 @@ export type CreateAttendanceApiInput = z.infer<typeof createAttendanceSchema>;
 export type BulkAttendanceApiInput = z.infer<typeof bulkAttendanceSchema>;
 export type UpdateAttendanceApiInput = z.infer<typeof updateAttendanceSchema>;
 export type AttendanceQueryInput = z.infer<typeof attendanceQuerySchema>;
+export type CreateAnnouncementApiInput = z.infer<typeof createAnnouncementSchema>;
+export type UpdateAnnouncementApiInput = z.infer<typeof updateAnnouncementSchema>;
+export type AnnouncementQueryInput = z.infer<typeof announcementQuerySchema>;
