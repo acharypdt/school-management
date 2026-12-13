@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, lt, sql } from 'drizzle-orm';
 import { LEAD_STATUS_ORDER } from '@pragya/shared';
 import type {
   AdmissionLead,
@@ -11,7 +11,16 @@ import type {
 } from '@pragya/shared';
 import { normalizeSubdomain } from '@pragya/shared';
 import type { Database } from './client';
-import { auditLogs, leads, passwordResets, schools, type LeadRow, type SchoolRow } from './schema';
+import {
+  auditLogs,
+  leads,
+  passwordResets,
+  schools,
+  sessions,
+  type LeadRow,
+  type SchoolRow,
+  type SessionRow,
+} from './schema';
 
 export interface SchoolRecord {
   id: string;
@@ -85,6 +94,14 @@ export interface LeadPage {
   totalCount: number;
 }
 
+export interface SessionRecord {
+  id: string;
+  schoolSubdomain: string;
+  createdAt: string;
+  expiresAt: string;
+  revokedAt: string | null;
+}
+
 export interface Repository {
   listSchools(): Promise<SchoolRecord[]>;
   getSchool(subdomain: string): Promise<SchoolRecord | null>;
@@ -135,6 +152,14 @@ export interface Repository {
   consumePasswordReset(tokenHash: string): Promise<boolean>;
   /** School ke saare pending reset tokens invalidate karo (password change par). */
   invalidatePasswordResets(subdomain: string): Promise<void>;
+  /** Server-side session row banao (JWT `jti` hi id hai). */
+  createSession(input: { id: string; schoolSubdomain: string; expiresAt: Date }): Promise<void>;
+  /** jti se session row lao; expiry/revocation caller (middleware) check karta hai. */
+  findSession(id: string): Promise<SessionRecord | null>;
+  /** Ek device ka session revoke karo (logout). */
+  revokeSession(id: string): Promise<boolean>;
+  /** School ke saare active sessions revoke karo (password change/reset). */
+  revokeSchoolSessions(subdomain: string): Promise<void>;
   /** DB connectivity check (health endpoint ke liye). */
   ping(): Promise<boolean>;
   /** Audit trail me ek entry likho. */
@@ -194,6 +219,16 @@ function toSchoolRecord(row: SchoolRow): SchoolRecord {
     createdAt: row.createdAt.toISOString(),
     failedLoginAttempts: row.failedLoginAttempts,
     lockedUntil: row.lockedUntil ? row.lockedUntil.toISOString() : null,
+  };
+}
+
+function toSessionRecord(row: SessionRow): SessionRecord {
+  return {
+    id: row.id,
+    schoolSubdomain: row.schoolSubdomain,
+    createdAt: row.createdAt.toISOString(),
+    expiresAt: row.expiresAt.toISOString(),
+    revokedAt: row.revokedAt ? row.revokedAt.toISOString() : null,
   };
 }
 
@@ -668,6 +703,66 @@ export class DrizzleRepository implements Repository {
         and(
           eq(passwordResets.schoolSubdomain, normalizeSubdomain(subdomain)),
           sql`${passwordResets.usedAt} is null`
+        )
+      );
+  }
+
+  async createSession(input: {
+    id: string;
+    schoolSubdomain: string;
+    expiresAt: Date;
+  }): Promise<void> {
+    const target = normalizeSubdomain(input.schoolSubdomain);
+    // Opportunistic cleanup: is school ke expired rows hata do taaki table
+    // unlimited na bade (logout/password-change rows short-lived hain).
+    await this.db
+      .delete(sessions)
+      .where(and(eq(sessions.schoolSubdomain, target), lt(sessions.expiresAt, new Date())));
+    await this.db.insert(sessions).values({
+      id: input.id,
+      schoolSubdomain: target,
+      expiresAt: input.expiresAt,
+    });
+  }
+
+  async findSession(id: string): Promise<SessionRecord | null> {
+    try {
+      const rows = await this.db
+        .select()
+        .from(sessions)
+        .where(eq(sessions.id, id))
+        .limit(1);
+      return rows[0] ? toSessionRecord(rows[0]) : null;
+    } catch (error) {
+      // jti UUID hona chahiye; koi malformed value aaye to 401 path chale,
+      // 500 nahi (token signature valid ho tab bhi DB cast fail ho sakta hai).
+      if (isInvalidTextRepresentation(error)) return null;
+      throw error;
+    }
+  }
+
+  async revokeSession(id: string): Promise<boolean> {
+    try {
+      const rows = await this.db
+        .update(sessions)
+        .set({ revokedAt: new Date() })
+        .where(and(eq(sessions.id, id), sql`${sessions.revokedAt} is null`))
+        .returning({ id: sessions.id });
+      return rows.length > 0;
+    } catch (error) {
+      if (isInvalidTextRepresentation(error)) return false;
+      throw error;
+    }
+  }
+
+  async revokeSchoolSessions(subdomain: string): Promise<void> {
+    await this.db
+      .update(sessions)
+      .set({ revokedAt: new Date() })
+      .where(
+        and(
+          eq(sessions.schoolSubdomain, normalizeSubdomain(subdomain)),
+          sql`${sessions.revokedAt} is null`
         )
       );
   }

@@ -19,6 +19,12 @@ export interface SessionPayload {
   sub: string;
   subdomain: string;
   role: 'school_admin';
+  /**
+   * Session ka unique id (JWT `jti`). Server-side sessions table me yahi
+   * primary key hai — logout/password-change par row revoke ho jati hai,
+   * isliye chori hui cookie revoke ke baad kaam nahi karti.
+   */
+  jti: string;
   iat: number;
   exp: number;
 }
@@ -130,7 +136,7 @@ async function hmacKey(secret: string): Promise<CryptoKey> {
 }
 
 export async function createSessionToken(
-  payload: Omit<SessionPayload, 'iat' | 'exp'>,
+  payload: Omit<SessionPayload, 'iat' | 'exp' | 'jti'> & { jti?: string },
   secret: string,
   ttlSeconds = 8 * 60 * 60,
   nowSeconds = Math.floor(Date.now() / 1000)
@@ -138,6 +144,9 @@ export async function createSessionToken(
   const header = toBase64Url(encoder.encode(JSON.stringify({ alg: 'HS256', typ: 'JWT' })));
   const fullPayload: SessionPayload = {
     ...payload,
+    // Caller apna jti de sakta hai (login usse pehle sessions row insert karta
+    // hai); warna yahi generate hota hai.
+    jti: payload.jti ?? crypto.randomUUID(),
     iat: nowSeconds,
     exp: nowSeconds + ttlSeconds,
   };
@@ -190,6 +199,8 @@ export async function verifySessionToken(
       candidate.role !== 'school_admin' ||
       typeof candidate.sub !== 'string' ||
       typeof candidate.subdomain !== 'string' ||
+      typeof candidate.jti !== 'string' ||
+      candidate.jti.length === 0 ||
       typeof candidate.exp !== 'number' ||
       candidate.exp <= Math.floor(Date.now() / 1000)
     ) {

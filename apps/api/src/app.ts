@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { secureHeaders } from 'hono/secure-headers';
+import { getCookie } from 'hono/cookie';
 import type { Context } from 'hono';
 import {
   createAdmissionLead,
@@ -14,6 +15,7 @@ import {
   toPublicSchool,
   toDateKey,
   verifyPassword,
+  verifySessionToken,
   type AdmissionLead,
   type CreateLeadInput,
   type NewSchoolConfigInput,
@@ -56,8 +58,10 @@ import {
 } from './lib/email';
 import type { RateLimitBinding } from './lib/rate-limit';
 import {
+  createRequireSession,
   deleteSessionCookie,
-  requireSession,
+  SESSION_COOKIE,
+  SESSION_TTL_SECONDS,
   setSessionCookie,
   type AppEnv,
 } from './middleware/session';
@@ -87,6 +91,10 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
     new DrizzleRepository(
       createDb(env.DATABASE_URL || 'postgresql://invalid:invalid@localhost:5432/invalid')
     );
+
+  // Har protected route par signed token + server-side session row dono check
+  // hote hain (logout/password-change se revocation turant asar karti hai).
+  const requireSession = createRequireSession(repository);
 
   const rateLimiter = createRateLimiter({
     windowMs: numericEnv(env.RATE_LIMIT_WINDOW_MS, 60_000),
@@ -132,6 +140,25 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
     } catch (error) {
       console.error('Audit write failed', error);
     }
+  }
+
+  /**
+   * Naya session banao: jti generate karke signed token + server-side row +
+   * cookie, taaki token ko revoke kiya ja sake.
+   */
+  async function startSession(c: Context<AppEnv>, record: SchoolRecord): Promise<void> {
+    const jti = crypto.randomUUID();
+    const token = await createSessionToken(
+      { sub: record.id, subdomain: record.subdomain, role: 'school_admin', jti },
+      env.SESSION_SECRET,
+      SESSION_TTL_SECONDS
+    );
+    await repository.createSession({
+      id: jti,
+      schoolSubdomain: record.subdomain,
+      expiresAt: new Date(Date.now() + SESSION_TTL_SECONDS * 1000),
+    });
+    setSessionCookie(c, token, env);
   }
 
   /**
@@ -249,11 +276,7 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
 
     const created = await createTenant(input);
     await audit(created.subdomain, 'school.created', 'school', created.id, { via: 'self_signup' });
-    const token = await createSessionToken(
-      { sub: created.id, subdomain: created.subdomain, role: 'school_admin' },
-      env.SESSION_SECRET
-    );
-    setSessionCookie(c, token, env);
+    await startSession(c, created);
 
     return c.json({ school: toPublicSchool(toSchoolConfig(created)) }, 201);
   });
@@ -410,12 +433,7 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
 
     await repository.resetLoginFailures(record.subdomain);
     await audit(record.subdomain, 'auth.login', 'school', record.id);
-
-    const token = await createSessionToken(
-      { sub: record.id, subdomain: record.subdomain, role: 'school_admin' },
-      env.SESSION_SECRET
-    );
-    setSessionCookie(c, token, env);
+    await startSession(c, record);
 
     return c.json({ school: toPublicSchool(toSchoolConfig(record)) });
   });
@@ -474,11 +492,26 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
     await repository.updateAdminPassword(record.subdomain, await hashPassword(input.newPassword));
     await repository.resetLoginFailures(record.subdomain);
     await repository.invalidatePasswordResets(record.subdomain);
+    // Password reset ka matlab: har purana session (kisi bhi device ka) band.
+    await repository.revokeSchoolSessions(record.subdomain);
     await audit(record.subdomain, 'auth.password_reset', 'school', record.id);
     return c.json({ ok: true });
   });
 
-  app.post('/api/auth/logout', (c) => {
+  app.post('/api/auth/logout', async (c) => {
+    const token = getCookie(c, SESSION_COOKIE);
+    if (token) {
+      const session = await verifySessionToken(token, env.SESSION_SECRET);
+      if (session) {
+        // Cookie hamesha delete hoti hai; revoke fail ho to bhi client logout
+        // rahe (aur DB down ho to middleware khud fail-closed hai).
+        try {
+          await repository.revokeSession(session.jti);
+        } catch (error) {
+          console.warn('Session revoke failed during logout', error);
+        }
+      }
+    }
     deleteSessionCookie(c, env);
     return c.json({ ok: true });
   });
@@ -504,6 +537,10 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
     await repository.updateAdminPassword(record.subdomain, await hashPassword(input.newPassword));
     await repository.invalidatePasswordResets(record.subdomain);
     await repository.resetLoginFailures(record.subdomain);
+    // Password badla to baaki sab devices logout; current device ke liye naya
+    // session issue karke user ko logged-in rakho.
+    await repository.revokeSchoolSessions(record.subdomain);
+    await startSession(c, record);
     await audit(record.subdomain, 'auth.password_changed', 'school', record.id);
 
     return c.json({ ok: true });

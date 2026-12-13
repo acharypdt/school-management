@@ -29,6 +29,13 @@ export class FakeRepository implements Repository {
     expiresAt: string;
     usedAt: string | null;
   }> = [];
+  sessions: Array<{
+    id: string;
+    schoolSubdomain: string;
+    createdAt: string;
+    expiresAt: string;
+    revokedAt: string | null;
+  }> = [];
 
   async listSchools(): Promise<SchoolRecord[]> {
     return [...this.schools].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
@@ -285,6 +292,51 @@ export class FakeRepository implements Repository {
     const target = normalizeSubdomain(subdomain);
     for (const row of this.passwordResets) {
       if (row.subdomain === target && row.usedAt === null) row.usedAt = new Date().toISOString();
+    }
+  }
+
+  async createSession(input: {
+    id: string;
+    schoolSubdomain: string;
+    expiresAt: Date;
+  }): Promise<void> {
+    const target = normalizeSubdomain(input.schoolSubdomain);
+    const now = Date.now();
+    this.sessions = this.sessions.filter(
+      (row) => !(row.schoolSubdomain === target && new Date(row.expiresAt).getTime() <= now)
+    );
+    this.sessions.push({
+      id: input.id,
+      schoolSubdomain: target,
+      createdAt: new Date().toISOString(),
+      expiresAt: input.expiresAt.toISOString(),
+      revokedAt: null,
+    });
+  }
+
+  async findSession(id: string): Promise<{
+    id: string;
+    schoolSubdomain: string;
+    createdAt: string;
+    expiresAt: string;
+    revokedAt: string | null;
+  } | null> {
+    const row = this.sessions.find((candidate) => candidate.id === id);
+    return row ? { ...row } : null;
+  }
+
+  async revokeSession(id: string): Promise<boolean> {
+    const row = this.sessions.find((candidate) => candidate.id === id && candidate.revokedAt === null);
+    if (!row) return false;
+    row.revokedAt = new Date().toISOString();
+    return true;
+  }
+
+  async revokeSchoolSessions(subdomain: string): Promise<void> {
+    const target = normalizeSubdomain(subdomain);
+    const now = new Date().toISOString();
+    for (const row of this.sessions) {
+      if (row.schoolSubdomain === target && row.revokedAt === null) row.revokedAt = now;
     }
   }
 }

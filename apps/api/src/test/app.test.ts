@@ -414,6 +414,52 @@ describe('admin authentication and tenant isolation', () => {
     const cross = await request(app, '/api/schools/testbeta', patchJson(payload, { cookie }));
     expect(cross.status).toBe(403);
   });
+
+  it('revokes the server-side session on logout, so the cookie cannot be replayed', async () => {
+    const { cookie } = await login(app, 'testalpha', 'AlphaPass123');
+    expect((await request(app, '/api/auth/me', { headers: { cookie } })).status).toBe(200);
+
+    const loggedOut = await request(app, '/api/auth/logout', {
+      method: 'POST',
+      headers: { cookie },
+    });
+    expect(loggedOut.status).toBe(200);
+
+    // Wahi chori hui cookie dobara bhejo — token signature valid hai, lekin
+    // server-side session revoked hai isliye 401.
+    const replay = await request(app, '/api/auth/me', { headers: { cookie } });
+    expect(replay.status).toBe(401);
+  });
+
+  it('password change revokes other devices but keeps the current one logged in', async () => {
+    const laptop = await login(app, 'testalpha', 'AlphaPass123');
+    const phone = await login(app, 'testalpha', 'AlphaPass123');
+    expect((await request(app, '/api/auth/me', { headers: { cookie: phone.cookie } })).status).toBe(
+      200
+    );
+
+    const changed = await request(app, '/api/auth/change-password', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie: laptop.cookie },
+      body: JSON.stringify({ currentPassword: 'AlphaPass123', newPassword: 'FreshPass456' }),
+    });
+    expect(changed.status).toBe(200);
+
+    // Dusre device (phone) ka purana session revoke; current device ko naya
+    // cookie mila (password change ke baad bhi logged-in).
+    expect((await request(app, '/api/auth/me', { headers: { cookie: phone.cookie } })).status).toBe(
+      401
+    );
+    const newCookie = (changed.headers.get('set-cookie') ?? '').split(';')[0];
+    expect(newCookie).toContain('pm_session=');
+    expect((await request(app, '/api/auth/me', { headers: { cookie: newCookie } })).status).toBe(
+      200
+    );
+    // Revoked laptop cookie bhi ab kaam nahi karti (naya token alag jti hai).
+    expect((await request(app, '/api/auth/me', { headers: { cookie: laptop.cookie } })).status).toBe(
+      401
+    );
+  });
 });
 
 describe('platform school onboarding', () => {
@@ -891,6 +937,42 @@ describe('email + password auth: forgot / reset', () => {
       postJson({ token, newPassword: 'ReusePass000' })
     );
     expect(reuse.status).toBe(400);
+  });
+
+  it('password reset revokes every existing session', async () => {
+    const repo = await seededRepository();
+    let resetUrl = '';
+    const app = createApp(env, repo, {
+      email: {
+        sendPasswordReset: async (mail) => {
+          resetUrl = mail.resetUrl;
+          return { sent: true };
+        },
+      },
+    });
+
+    const session = await login(app, 'testalpha', 'AlphaPass123');
+    expect((await request(app, '/api/auth/me', { headers: { cookie: session.cookie } })).status).toBe(
+      200
+    );
+
+    await request(
+      app,
+      '/api/auth/forgot-password',
+      postJson({ email: 'principal@testalpha.example.com' })
+    );
+    const token = new URL(resetUrl).searchParams.get('reset_token') ?? '';
+    const reset = await request(
+      app,
+      '/api/auth/reset-password',
+      postJson({ token, newPassword: 'AfterReset123' })
+    );
+    expect(reset.status).toBe(200);
+
+    // Password reset ke baad purane device ka session turant band.
+    expect((await request(app, '/api/auth/me', { headers: { cookie: session.cookie } })).status).toBe(
+      401
+    );
   });
 
   it('lets a password-less (legacy PIN-only) school set password via forgot link', async () => {

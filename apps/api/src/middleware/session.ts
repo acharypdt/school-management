@@ -14,25 +14,59 @@ export type AppEnv = {
   };
 };
 
-export const requireSession: MiddlewareHandler<AppEnv> = async (c, next) => {
-  const token = getCookie(c, SESSION_COOKIE);
-  if (!token) {
-    throw new AppError(401, 'UNAUTHENTICATED', 'कृपया पहले एडमिन लॉगिन करें।');
-  }
+/**
+ * Middleware ko sirf itna chahiye — repository ka poora interface nahi, taaki
+ * session layer DB implementation se decoupled rahe (aur tests me easy fake).
+ */
+export interface SessionStore {
+  findSession(id: string): Promise<{
+    schoolSubdomain: string;
+    expiresAt: string;
+    revokedAt: string | null;
+  } | null>;
+}
 
-  const session = await verifySessionToken(token, c.env.SESSION_SECRET);
-  if (!session) {
-    deleteSessionCookie(c, c.env);
-    throw new AppError(
-      401,
-      'SESSION_EXPIRED',
-      'आपका सेशन समाप्त हो गया है। कृपया पुनः लॉगिन करें।'
-    );
-  }
+/**
+ * Signed token ke saath server-side session row bhi validate karo. Token
+ * akela kaafi nahi hai: logout/password-change row revoke karte hain, isliye
+ * chori hui cookie revoke ke baad 401 hi degi.
+ */
+export function createRequireSession(store: SessionStore): MiddlewareHandler<AppEnv> {
+  return async (c, next) => {
+    const token = getCookie(c, SESSION_COOKIE);
+    if (!token) {
+      throw new AppError(401, 'UNAUTHENTICATED', 'कृपया पहले एडमिन लॉगिन करें।');
+    }
 
-  c.set('session', session);
-  await next();
-};
+    const session = await verifySessionToken(token, c.env.SESSION_SECRET);
+    if (!session) {
+      deleteSessionCookie(c, c.env);
+      throw new AppError(
+        401,
+        'SESSION_EXPIRED',
+        'आपका सेशन समाप्त हो गया है। कृपया पुनः लॉगिन करें।'
+      );
+    }
+
+    const record = await store.findSession(session.jti);
+    if (
+      !record ||
+      record.revokedAt !== null ||
+      record.schoolSubdomain !== session.subdomain ||
+      new Date(record.expiresAt).getTime() <= Date.now()
+    ) {
+      deleteSessionCookie(c, c.env);
+      throw new AppError(
+        401,
+        'SESSION_REVOKED',
+        'आपका सेशन समाप्त हो गया है। कृपया पुनः लॉगिन करें।'
+      );
+    }
+
+    c.set('session', session);
+    await next();
+  };
+}
 
 export function setSessionCookie(
   c: Parameters<typeof setCookie>[0],

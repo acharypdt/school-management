@@ -478,3 +478,67 @@ describe('DrizzleRepository — audit trail', () => {
     expect(await repository.listAudit('testalpha', 0)).toHaveLength(1);
   });
 });
+
+describe('DrizzleRepository — sessions', () => {
+  it('stores, revokes and tenant-scopes sessions, and cleans expired rows', async () => {
+    const { repository } = ctx;
+    await repository.createSchool(baseSchool);
+    await repository.createSchool({
+      ...baseSchool,
+      subdomain: 'testbeta',
+      adminEmail: 'admin@testbeta.example.com',
+    });
+
+    const alphaId = crypto.randomUUID();
+    const betaId = crypto.randomUUID();
+    const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
+    await repository.createSession({ id: alphaId, schoolSubdomain: 'testalpha', expiresAt });
+    await repository.createSession({ id: betaId, schoolSubdomain: 'TESTBETA', expiresAt });
+
+    const found = await repository.findSession(alphaId);
+    expect(found).toMatchObject({
+      id: alphaId,
+      schoolSubdomain: 'testalpha',
+      revokedAt: null,
+    });
+    expect(new Date(found!.expiresAt).getTime()).toBe(expiresAt.getTime());
+    expect((await repository.findSession(betaId))?.schoolSubdomain).toBe('testbeta');
+
+    // Malformed ya unknown jti 500 nahi, null deta hai.
+    expect(await repository.findSession('not-a-uuid')).toBeNull();
+    expect(await repository.findSession(crypto.randomUUID())).toBeNull();
+
+    // Logout sirf ek session revoke karta hai, dobara call false.
+    expect(await repository.revokeSession(alphaId)).toBe(true);
+    expect((await repository.findSession(alphaId))?.revokedAt).not.toBeNull();
+    expect(await repository.revokeSession(alphaId)).toBe(false);
+    expect(await repository.revokeSession('not-a-uuid')).toBe(false);
+    expect((await repository.findSession(betaId))?.revokedAt).toBeNull();
+
+    // Password change/reset school ke saare active sessions revoke karta hai.
+    const alphaSecond = crypto.randomUUID();
+    await repository.createSession({
+      id: alphaSecond,
+      schoolSubdomain: 'testalpha',
+      expiresAt,
+    });
+    await repository.revokeSchoolSessions('testalpha');
+    expect((await repository.findSession(alphaSecond))?.revokedAt).not.toBeNull();
+    expect((await repository.findSession(betaId))?.revokedAt).toBeNull();
+
+    // Naya session banane par is school ke expired rows cleanup ho jate hain.
+    const expiredId = crypto.randomUUID();
+    await repository.createSession({
+      id: expiredId,
+      schoolSubdomain: 'testalpha',
+      expiresAt: new Date(Date.now() - 1000),
+    });
+    expect(await repository.findSession(expiredId)).not.toBeNull();
+    await repository.createSession({
+      id: crypto.randomUUID(),
+      schoolSubdomain: 'testalpha',
+      expiresAt,
+    });
+    expect(await repository.findSession(expiredId)).toBeNull();
+  });
+});
