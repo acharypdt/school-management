@@ -125,7 +125,7 @@ export function SchoolSignupPanel({
           <button
             type="button"
             onClick={() => onSelectSchool(created.subdomain)}
-            className="pm-btn-amber min-h-11 px-4"
+            className="pm-btn-marigold min-h-11 px-4"
           >
             अपने स्कूल का डैशबोर्ड खोलें
           </button>
@@ -323,7 +323,7 @@ export function SchoolSignupPanel({
       <button
         type="submit"
         disabled={submitting}
-        className="pm-btn-amber mt-6 min-h-12 w-full sm:w-auto px-6"
+        className="pm-btn-marigold mt-6 min-h-12 w-full sm:w-auto px-6"
       >
         {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Building2 className="w-4 h-4" />}
         <span>{submitting ? 'सेटअप हो रहा है...' : 'स्कूल बनाएँ और लॉग इन करें'}</span>

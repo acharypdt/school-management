@@ -396,7 +396,7 @@ export function NewSchoolConfigPanel({
       {/* दायां कॉलम: लाइव कॉन्फ़िग JSON प्रीव्यू और पंजीकृत स्कूल सबडोमेन */}
       <div className="lg:col-span-5 space-y-6">
         <div className="pm-card p-6">
-          <h2 className="text-sm font-bold text-navy-950 flex items-center gap-2">
+          <h2 className="text-sm font-bold text-peacock-950 flex items-center gap-2">
             <Building2 className="w-4 h-4 text-fg-muted" />
             <span>पंजीकृत आइसोलेटेड स्कूल ({existingSchools.length})</span>
           </h2>
@@ -430,11 +430,11 @@ export function NewSchoolConfigPanel({
         </div>
 
         <div className="pm-card p-6">
-          <h2 className="text-sm font-bold text-navy-950 flex items-center gap-2">
+          <h2 className="text-sm font-bold text-peacock-950 flex items-center gap-2">
             <FileJson className="w-4 h-4 text-fg-muted" />
             <span>लाइव स्कूल कॉन्फ़िगरेशन पेलोड (No-Code Config JSON)</span>
           </h2>
-          <pre className="mt-3 p-3.5 bg-navy-950 text-navy-100 border border-navy-800 rounded-lg text-xs font-mono overflow-x-auto leading-relaxed">
+          <pre className="mt-3 p-3.5 bg-peacock-950 text-peacock-100 border border-peacock-800 rounded-lg text-xs font-mono overflow-x-auto leading-relaxed">
             {liveJsonPreview}
           </pre>
         </div>
