@@ -15,12 +15,14 @@ import {
 import {
   ANNOUNCEMENT_AUDIENCE_ORDER,
   ATTENDANCE_STATUS_ORDER,
+  EXAM_TYPE_ORDER,
   LEAD_STATUS_ORDER,
   STAFF_STATUS_ORDER,
   STAFF_TYPE_ORDER,
   STUDENT_STATUS_ORDER,
   type AnnouncementAudience,
   type AttendanceStatus,
+  type ExamType,
   type FormFieldsConfig,
   type LeadStatus,
   type SchoolFeatureFlags,
@@ -221,6 +223,8 @@ export const studentResults = pgTable(
     studentId: uuid('student_id')
       .notNull()
       .references(() => students.id, { onDelete: 'cascade' }),
+    /** Exam entity se link (optional); exam delete par null ho jata hai. */
+    examId: uuid('exam_id').references(() => exams.id, { onDelete: 'set null' }),
     subject: text('subject').notNull(),
     examName: text('exam_name').notNull(),
     term: text('term').notNull().default(''),
@@ -369,6 +373,44 @@ export const staffMembers = pgTable(
   ]
 );
 
+/**
+ * Exams & assignments: results in entities se link ho sakte hain.
+ * `className` null = saari kakshaon ke liye; exam delete par results
+ * ka examId null ho jata hai (examName free-text barkarar rehta hai).
+ */
+export const exams = pgTable(
+  'exams',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    schoolSubdomain: text('school_subdomain')
+      .notNull()
+      .references(() => schools.subdomain, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    title: text('title').notNull(),
+    examType: text('exam_type').$type<ExamType>().notNull().default('EXAM'),
+    className: text('class_name'),
+    term: text('term').notNull().default(''),
+    examDate: date('exam_date', { mode: 'string' }),
+    maxMarks: integer('max_marks').notNull().default(100),
+    notes: text('notes').notNull().default(''),
+    /** Optimistic-locking revision. */
+    version: integer('version').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('exams_school_created_idx').on(table.schoolSubdomain, table.createdAt),
+    index('exams_school_type_idx').on(table.schoolSubdomain, table.examType),
+    check(
+      'exams_type_check',
+      sql`${table.examType} in (${sql.join(
+        EXAM_TYPE_ORDER.map((t) => sql.raw(`'${t.replace(/'/g, "''")}'`)),
+        sql`, `
+      )})`
+    ),
+    check('exams_max_marks_check', sql`${table.maxMarks} > 0`),
+  ]
+);
+
 export type SchoolRow = typeof schools.$inferSelect;
 export type NewSchoolRow = typeof schools.$inferInsert;
 export type LeadRow = typeof leads.$inferSelect;
@@ -383,6 +425,8 @@ export type AnnouncementRow = typeof announcements.$inferSelect;
 export type NewAnnouncementRow = typeof announcements.$inferInsert;
 export type StaffRow = typeof staffMembers.$inferSelect;
 export type NewStaffRow = typeof staffMembers.$inferInsert;
+export type ExamRow = typeof exams.$inferSelect;
+export type NewExamRow = typeof exams.$inferInsert;
 
 /**
  * Audit trail: kaun sa lead ya setting kab badla. School-scoped, sirf admin

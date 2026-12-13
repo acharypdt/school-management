@@ -201,6 +201,8 @@ export interface StudentResult {
   id: string;
   schoolSubdomain: string;
   studentId: string;
+  /** Agar result kisi exam entity se juda hai to uski id, warna null. */
+  examId: string | null;
   subject: string;
   examName: string;
   term: string;
@@ -210,6 +212,36 @@ export interface StudentResult {
   grade: GradeBand;
   notes: string;
   recordedAt: string; // ISO timestamp
+  createdAt: string; // ISO timestamp
+  updatedAt: string; // ISO timestamp
+}
+
+/** Exam ya assignment — results in entities se link ho sakte hain. */
+export type ExamType = 'EXAM' | 'ASSIGNMENT';
+
+export const EXAM_TYPE_ORDER: ExamType[] = ['EXAM', 'ASSIGNMENT'];
+
+export const EXAM_TYPE_LABELS: Record<
+  ExamType,
+  { hi: string; en: string; bilingual: string }
+> = {
+  EXAM: { hi: 'परीक्षा', en: 'Exam', bilingual: 'परीक्षा · Exam' },
+  ASSIGNMENT: { hi: 'असाइनमेंट', en: 'Assignment', bilingual: 'असाइनमेंट · Assignment' },
+};
+
+export interface SchoolExam {
+  id: string;
+  schoolSubdomain: string;
+  title: string;
+  examType: ExamType;
+  /** Sirf ek class ke liye ho to uska naam, warna null (saari kakshayein). */
+  className: string | null;
+  term: string;
+  /** YYYY-MM-DD ya null. */
+  examDate: string | null;
+  maxMarks: number;
+  notes: string;
+  version: number;
   createdAt: string; // ISO timestamp
   updatedAt: string; // ISO timestamp
 }

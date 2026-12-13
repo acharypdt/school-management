@@ -4,10 +4,12 @@ import type {
   AttendanceRecord,
   AttendanceStatus,
   AuditEntry,
+  ExamType,
   FormFieldsConfig,
   LeadStatus,
   SchoolAnnouncement,
   SchoolConfig,
+  SchoolExam,
   SchoolFeatureFlags,
   SchoolStaffMember,
   SchoolStudent,
@@ -30,6 +32,8 @@ import type {
   AnnouncementPageQuery,
   AttendanceListQuery,
   CreateSchoolRecordInput,
+  ExamPage,
+  ExamPageQuery,
   LeadPage,
   LeadPageQuery,
   NewAuditEntry,
@@ -47,6 +51,7 @@ import {
   DuplicateAdmissionError,
   DuplicateReferenceError,
   DuplicateStaffCodeError,
+  ExamConflictError,
   LeadConflictError,
   StaffConflictError,
   StudentConflictError,
@@ -60,6 +65,7 @@ export class FakeRepository implements Repository {
   attendance: AttendanceRecord[] = [];
   announcements: SchoolAnnouncement[] = [];
   staff: SchoolStaffMember[] = [];
+  exams: SchoolExam[] = [];
   audit: AuditEntry[] = [];
   passwordResets: Array<{
     subdomain: string;
@@ -414,6 +420,7 @@ export class FakeRepository implements Repository {
     updates: {
       subject?: string;
       examName?: string;
+      examId?: string | null;
       term?: string;
       marksObtained?: number;
       maxMarks?: number;
@@ -430,6 +437,7 @@ export class FakeRepository implements Repository {
       ...this.results[index],
       ...(updates.subject !== undefined ? { subject: updates.subject } : {}),
       ...(updates.examName !== undefined ? { examName: updates.examName } : {}),
+      ...(updates.examId !== undefined ? { examId: updates.examId } : {}),
       ...(updates.term !== undefined ? { term: updates.term } : {}),
       ...(updates.marksObtained !== undefined
         ? { marksObtained: updates.marksObtained }
@@ -795,6 +803,106 @@ export class FakeRepository implements Repository {
     };
     this.staff[index] = updated;
     return updated;
+  }
+
+  async createExam(exam: SchoolExam): Promise<SchoolExam> {
+    this.exams.push(exam);
+    return exam;
+  }
+
+  async listExamsPage(
+    schoolSubdomain: string,
+    query: ExamPageQuery
+  ): Promise<ExamPage> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    let filtered = this.exams
+      .filter((exam) => exam.schoolSubdomain === target)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+    if (query.examType && query.examType !== 'ALL') {
+      filtered = filtered.filter((exam) => exam.examType === query.examType);
+    }
+    if (query.className && query.className !== 'ALL') {
+      filtered = filtered.filter((exam) => exam.className === query.className);
+    }
+    const needle = (query.searchQuery ?? '').trim().toLowerCase();
+    if (needle) {
+      filtered = filtered.filter((exam) => exam.title.toLowerCase().includes(needle));
+    }
+
+    const limit = Math.max(1, Math.min(query.limit, 500));
+    const offset = Math.max(0, query.offset);
+    return {
+      exams: filtered.slice(offset, offset + limit),
+      totalCount: filtered.length,
+    };
+  }
+
+  async findExamById(
+    schoolSubdomain: string,
+    examId: string
+  ): Promise<SchoolExam | null> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    return (
+      this.exams.find((exam) => exam.id === examId && exam.schoolSubdomain === target) ?? null
+    );
+  }
+
+  async updateExam(
+    schoolSubdomain: string,
+    examId: string,
+    updates: {
+      title?: string;
+      examType?: ExamType;
+      className?: string | null;
+      term?: string;
+      examDate?: string | null;
+      maxMarks?: number;
+      notes?: string;
+      updatedAt: string;
+      expectedVersion?: number;
+    }
+  ): Promise<SchoolExam | null> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    const index = this.exams.findIndex(
+      (exam) => exam.id === examId && exam.schoolSubdomain === target
+    );
+    if (index === -1) return null;
+    const existing = this.exams[index];
+    if (
+      updates.expectedVersion !== undefined &&
+      existing.version !== updates.expectedVersion
+    ) {
+      throw new ExamConflictError(existing);
+    }
+    const updated: SchoolExam = {
+      ...existing,
+      ...(updates.title !== undefined ? { title: updates.title } : {}),
+      ...(updates.examType !== undefined ? { examType: updates.examType } : {}),
+      ...(updates.className !== undefined ? { className: updates.className } : {}),
+      ...(updates.term !== undefined ? { term: updates.term } : {}),
+      ...(updates.examDate !== undefined ? { examDate: updates.examDate } : {}),
+      ...(updates.maxMarks !== undefined ? { maxMarks: updates.maxMarks } : {}),
+      ...(updates.notes !== undefined ? { notes: updates.notes } : {}),
+      version: existing.version + 1,
+      updatedAt: updates.updatedAt,
+    };
+    this.exams[index] = updated;
+    return updated;
+  }
+
+  async deleteExam(schoolSubdomain: string, examId: string): Promise<boolean> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    const index = this.exams.findIndex(
+      (exam) => exam.id === examId && exam.schoolSubdomain === target
+    );
+    if (index === -1) return false;
+    this.exams.splice(index, 1);
+    // Exam delete par results ka link null (DB FK set-null jaisa hi).
+    this.results = this.results.map((result) =>
+      result.examId === examId ? { ...result, examId: null } : result
+    );
+    return true;
   }
 
   async recordLoginFailure(

@@ -5,6 +5,7 @@ import {
   computePercentage,
   createAnnouncementSchema,
   createAttendanceSchema,
+  createExamSchema,
   createLeadSchema,
   createResultSchema,
   createStaffSchema,
@@ -282,6 +283,38 @@ describe('request schemas', () => {
         designation: 'शिक्षक',
         phone: '9876543210',
         staffType: 'PRINCIPAL',
+      })
+    ).toThrow();
+  });
+
+  it('validates exam schemas and result examId linkage', () => {
+    const parsed = createExamSchema.parse({ title: 'Half Yearly Exam' });
+    expect(parsed.examType).toBe('EXAM');
+    expect(parsed.maxMarks).toBe(100);
+    expect(parsed.className).toBeUndefined();
+
+    expect(() =>
+      createExamSchema.parse({ title: 'x', examType: 'QUIZ' })
+    ).toThrow();
+    expect(() =>
+      createExamSchema.parse({ title: 'x', maxMarks: 0 })
+    ).toThrow();
+
+    // Result me examId diya ho to examName khaali chalega (naam exam se aayega).
+    expect(
+      createResultSchema.parse({
+        subject: 'Maths',
+        examId: 'exam-123',
+        marksObtained: 80,
+        maxMarks: 100,
+      })
+    ).toMatchObject({ examId: 'exam-123', examName: '' });
+    // examId bhi nahi aur examName bhi nahi to reject.
+    expect(() =>
+      createResultSchema.parse({
+        subject: 'Maths',
+        marksObtained: 80,
+        maxMarks: 100,
       })
     ).toThrow();
   });
