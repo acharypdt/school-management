@@ -13,8 +13,10 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import {
+  ATTENDANCE_STATUS_ORDER,
   LEAD_STATUS_ORDER,
   STUDENT_STATUS_ORDER,
+  type AttendanceStatus,
   type FormFieldsConfig,
   type LeadStatus,
   type SchoolFeatureFlags,
@@ -233,6 +235,44 @@ export const studentResults = pgTable(
   ]
 );
 
+/**
+ * Daily attendance: ek student × ek din = ek record (unique constraint).
+ * Re-mark karne par upsert hota hai — register correction aam baat hai.
+ */
+export const attendanceRecords = pgTable(
+  'attendance_records',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    schoolSubdomain: text('school_subdomain')
+      .notNull()
+      .references(() => schools.subdomain, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    studentId: uuid('student_id')
+      .notNull()
+      .references(() => students.id, { onDelete: 'cascade' }),
+    date: date('date', { mode: 'string' }).notNull(),
+    status: text('status').$type<AttendanceStatus>().notNull(),
+    notes: text('notes').notNull().default(''),
+    recordedBy: text('recorded_by').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('attendance_student_date_key').on(
+      table.schoolSubdomain,
+      table.studentId,
+      table.date
+    ),
+    index('attendance_school_date_idx').on(table.schoolSubdomain, table.date),
+    check(
+      'attendance_status_check',
+      sql`${table.status} in (${sql.join(
+        ATTENDANCE_STATUS_ORDER.map((status) => sql.raw(`'${status.replace(/'/g, "''")}'`)),
+        sql`, `
+      )})`
+    ),
+  ]
+);
+
 export type SchoolRow = typeof schools.$inferSelect;
 export type NewSchoolRow = typeof schools.$inferInsert;
 export type LeadRow = typeof leads.$inferSelect;
@@ -241,6 +281,8 @@ export type StudentRow = typeof students.$inferSelect;
 export type NewStudentRow = typeof students.$inferInsert;
 export type StudentResultRow = typeof studentResults.$inferSelect;
 export type NewStudentResultRow = typeof studentResults.$inferInsert;
+export type AttendanceRow = typeof attendanceRecords.$inferSelect;
+export type NewAttendanceRow = typeof attendanceRecords.$inferInsert;
 
 /**
  * Audit trail: kaun sa lead ya setting kab badla. School-scoped, sirf admin

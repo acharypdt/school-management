@@ -12,6 +12,7 @@ import {
   hashResetToken,
   normalizeSubdomain,
   registerSchoolByConfig,
+  summarizeAttendance,
   summarizeResults,
   toPublicSchool,
   toDateKey,
@@ -25,11 +26,15 @@ import {
   type SchoolStudent,
 } from '@pragya/shared';
 import {
+  attendanceQuerySchema,
+  bulkAttendanceSchema,
   changePasswordSchema,
+  createAttendanceSchema,
   createLeadSchema,
   createResultSchema,
   createStudentSchema,
   forgotPasswordSchema,
+  isoDateSchema,
   leadQuerySchema,
   loginSchema,
   publicResultLookupSchema,
@@ -38,6 +43,7 @@ import {
   resetPasswordSchema,
   signupSchema,
   studentQuerySchema,
+  updateAttendanceSchema,
   updateLeadSchema,
   updateResultSchema,
   updateSchoolSchema,
@@ -1089,6 +1095,172 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
     return c.json({ ok: true });
   });
 
+  // ─── Attendance (roz ka register) ───
+
+  app.post('/api/admin/students/:id/attendance', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+    const studentId = c.req.param('id');
+    if (!studentId) throw new AppError(400, 'INVALID_STUDENT_ID', 'छात्र आईडी आवश्यक है।');
+    const student = await repository.findStudentById(session.subdomain, studentId);
+    if (!student) throw new AppError(404, 'STUDENT_NOT_FOUND', 'छात्र रिकॉर्ड नहीं मिला।');
+
+    const input = createAttendanceSchema.parse(await readJson(c));
+    const nowIso = new Date().toISOString();
+    const { record, created } = await repository.upsertAttendance({
+      id: crypto.randomUUID(),
+      schoolSubdomain: session.subdomain,
+      studentId: student.id,
+      date: input.date,
+      status: input.status,
+      notes: input.notes,
+      recordedBy: `admin:${session.subdomain}`,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    });
+
+    await audit(session.subdomain, 'attendance.marked', 'attendance', record.id, {
+      studentId: student.id,
+      date: record.date,
+      status: record.status,
+      created,
+    });
+    return c.json({ record, created }, created ? 201 : 200);
+  });
+
+  /**
+   * Poori class ka register ek saath. Pehle saare students validate hote hain
+   * (ek bhi galat/missing ho to kuch save nahi hota), phir har entry upsert.
+   */
+  app.post('/api/admin/attendance/bulk', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+    const input = bulkAttendanceSchema.parse(await readJson(c));
+
+    // Duplicate studentId entries me aakhiri entry jeet-ti hai.
+    const deduped = new Map(input.entries.map((entry) => [entry.studentId, entry]));
+    for (const studentId of deduped.keys()) {
+      const student = await repository.findStudentById(session.subdomain, studentId);
+      if (!student) throw new AppError(404, 'STUDENT_NOT_FOUND', 'छात्र रिकॉर्ड नहीं मिला।');
+    }
+
+    const nowIso = new Date().toISOString();
+    const records = [];
+    let createdCount = 0;
+    for (const entry of deduped.values()) {
+      const { record, created } = await repository.upsertAttendance({
+        id: crypto.randomUUID(),
+        schoolSubdomain: session.subdomain,
+        studentId: entry.studentId,
+        date: input.date,
+        status: entry.status,
+        notes: entry.notes,
+        recordedBy: `admin:${session.subdomain}`,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      });
+      records.push(record);
+      if (created) createdCount += 1;
+    }
+
+    await audit(session.subdomain, 'attendance.bulk_marked', 'attendance', input.date, {
+      date: input.date,
+      entries: records.length,
+      created: createdCount,
+      updated: records.length - createdCount,
+    });
+    return c.json({
+      records,
+      created: createdCount,
+      updated: records.length - createdCount,
+    });
+  });
+
+  app.get('/api/admin/students/:id/attendance', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+    const studentId = c.req.param('id');
+    if (!studentId) throw new AppError(400, 'INVALID_STUDENT_ID', 'छात्र आईडी आवश्यक है।');
+    const student = await repository.findStudentById(session.subdomain, studentId);
+    if (!student) throw new AppError(404, 'STUDENT_NOT_FOUND', 'छात्र रिकॉर्ड नहीं मिला।');
+
+    const query = parseAttendanceQuery(c);
+    const records = await repository.listAttendanceByStudent(session.subdomain, student.id, {
+      from: query.from,
+      to: query.to,
+      status: query.status,
+    });
+    return c.json({ records, summary: summarizeAttendance(records) });
+  });
+
+  /** Din ka register: class ke saare students + unki aaj ki sthiti (null = mark nahi hua). */
+  app.get('/api/admin/attendance/register', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+    const dateParam = c.req.query('date');
+    if (!dateParam) throw new AppError(400, 'INVALID_DATE', 'तिथि (date) आवश्यक है।');
+    const parsedDate = isoDateSchema.safeParse(dateParam);
+    if (!parsedDate.success) {
+      throw new AppError(400, 'INVALID_DATE', 'कृपया मान्य तिथि दर्ज करें (YYYY-MM-DD)।');
+    }
+    const className = c.req.query('className') || undefined;
+
+    const [pageResult, dayRecords] = await Promise.all([
+      repository.listStudentsPage(session.subdomain, {
+        className,
+        limit: 500,
+        offset: 0,
+      }),
+      repository.listAttendanceByDate(session.subdomain, parsedDate.data),
+    ]);
+    const byStudent = new Map(dayRecords.map((record) => [record.studentId, record]));
+    const entries = pageResult.students.map((student) => {
+      const record = byStudent.get(student.id) ?? null;
+      return { student, record, status: record?.status ?? null };
+    });
+
+    return c.json({
+      date: parsedDate.data,
+      className: className ?? null,
+      totalStudents: entries.length,
+      markedCount: entries.filter((entry) => entry.record !== null).length,
+      entries,
+    });
+  });
+
+  app.patch('/api/admin/attendance/:id', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+    const attendanceId = c.req.param('id');
+    if (!attendanceId) throw new AppError(400, 'INVALID_ATTENDANCE_ID', 'उपस्थिति आईडी आवश्यक है।');
+    const input = updateAttendanceSchema.parse(await readJson(c));
+
+    const updated = await repository.updateAttendance(session.subdomain, attendanceId, {
+      status: input.status,
+      notes: input.notes,
+      updatedAt: new Date().toISOString(),
+    });
+    if (!updated) throw new AppError(404, 'ATTENDANCE_NOT_FOUND', 'उपस्थिति रिकॉर्ड नहीं मिला।');
+
+    await audit(session.subdomain, 'attendance.updated', 'attendance', attendanceId, {
+      fields: Object.keys(input),
+    });
+    return c.json({ record: updated });
+  });
+
+  app.delete('/api/admin/attendance/:id', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+    const attendanceId = c.req.param('id');
+    if (!attendanceId) throw new AppError(400, 'INVALID_ATTENDANCE_ID', 'उपस्थिति आईडी आवश्यक है।');
+
+    const deleted = await repository.deleteAttendance(session.subdomain, attendanceId);
+    if (!deleted) throw new AppError(404, 'ATTENDANCE_NOT_FOUND', 'उपस्थिति रिकॉर्ड नहीं मिला।');
+
+    await audit(session.subdomain, 'attendance.deleted', 'attendance', attendanceId, {});
+    return c.json({ ok: true });
+  });
+
   /** DPDP data portability: school apna poora data ek JSON file me le sakta hai. */
   app.get('/api/admin/export.json', async (c) => {
     const session = c.get('session');
@@ -1173,6 +1345,14 @@ function parseStudentQuery(c: Context<AppEnv>) {
     Object.entries(raw).filter(([, value]) => value !== '')
   );
   return studentQuerySchema.parse(cleaned);
+}
+
+function parseAttendanceQuery(c: Context<AppEnv>) {
+  const raw = Object.fromEntries(new URL(c.req.url).searchParams.entries());
+  const cleaned = Object.fromEntries(
+    Object.entries(raw).filter(([, value]) => value !== '')
+  );
+  return attendanceQuerySchema.parse(cleaned);
 }
 
 /** Server-generated admission number, e.g. ADM-TEST-A1B2C3D4. Collision par caller retry karta hai. */

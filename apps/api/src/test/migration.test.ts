@@ -22,6 +22,7 @@ describe('database migrations', () => {
        WHERE table_schema = 'public' ORDER BY table_name`
     );
     expect(tables.rows.map((row) => row.table_name)).toEqual([
+      'attendance_records',
       'audit_logs',
       'leads',
       'password_resets',
@@ -125,6 +126,18 @@ describe('database migrations', () => {
       db.exec(`
         INSERT INTO student_results (school_subdomain, student_id, subject, exam_name, marks_obtained, max_marks)
         VALUES ('testschool', '${studentId}', 'Maths', 'Half Yearly', 150, 100)
+      `)
+    ).rejects.toThrow();
+
+    // Attendance: ek student × ek din unique hai (dobara insert reject).
+    await db.exec(`
+      INSERT INTO attendance_records (school_subdomain, student_id, date, status, recorded_by)
+      VALUES ('testschool', '${studentId}', '2026-12-10', 'PRESENT', 'admin:testschool')
+    `);
+    await expect(
+      db.exec(`
+        INSERT INTO attendance_records (school_subdomain, student_id, date, status, recorded_by)
+        VALUES ('testschool', '${studentId}', '2026-12-10', 'ABSENT', 'admin:testschool')
       `)
     ).rejects.toThrow();
 

@@ -2,6 +2,8 @@ import { and, asc, desc, eq, lt, sql } from 'drizzle-orm';
 import { LEAD_STATUS_ORDER, computeGradeBand, computePercentage } from '@pragya/shared';
 import type {
   AdmissionLead,
+  AttendanceRecord,
+  AttendanceStatus,
   AuditEntry,
   DashboardCounts,
   FormFieldsConfig,
@@ -16,6 +18,7 @@ import type {
 import { normalizeSubdomain } from '@pragya/shared';
 import type { Database } from './client';
 import {
+  attendanceRecords,
   auditLogs,
   leads,
   passwordResets,
@@ -23,6 +26,7 @@ import {
   sessions,
   studentResults,
   students,
+  type AttendanceRow,
   type LeadRow,
   type SchoolRow,
   type SessionRow,
@@ -121,6 +125,12 @@ export interface ResultListQuery {
   searchQuery?: string;
 }
 
+export interface AttendanceListQuery {
+  from?: string;
+  to?: string;
+  status?: AttendanceStatus | 'ALL';
+}
+
 export interface SessionRecord {
   id: string;
   schoolSubdomain: string;
@@ -213,6 +223,30 @@ export interface Repository {
     }
   ): Promise<StudentResult | null>;
   deleteResult(schoolSubdomain: string, resultId: string): Promise<boolean>;
+  /**
+   * Ek din ki attendance set karo: pehle se record hai to update (created=false),
+   * warna naya banao (created=true). Register correction isi upsert se hota hai.
+   */
+  upsertAttendance(
+    record: AttendanceRecord
+  ): Promise<{ record: AttendanceRecord; created: boolean }>;
+  listAttendanceByStudent(
+    schoolSubdomain: string,
+    studentId: string,
+    query?: AttendanceListQuery
+  ): Promise<AttendanceRecord[]>;
+  /** Ek din ke saare records (class register view ke liye). */
+  listAttendanceByDate(schoolSubdomain: string, date: string): Promise<AttendanceRecord[]>;
+  findAttendanceById(
+    schoolSubdomain: string,
+    attendanceId: string
+  ): Promise<AttendanceRecord | null>;
+  updateAttendance(
+    schoolSubdomain: string,
+    attendanceId: string,
+    updates: { status?: AttendanceStatus; notes?: string; updatedAt: string }
+  ): Promise<AttendanceRecord | null>;
+  deleteAttendance(schoolSubdomain: string, attendanceId: string): Promise<boolean>;
   /** Galat PIN par counter badhao; limit cross hone par account lock karo. */
   recordLoginFailure(
     subdomain: string,
@@ -407,6 +441,20 @@ function toResult(row: StudentResultRow): StudentResult {
     grade: computeGradeBand(percentage),
     notes: row.notes,
     recordedAt: row.recordedAt.toISOString(),
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function toAttendance(row: AttendanceRow): AttendanceRecord {
+  return {
+    id: row.id,
+    schoolSubdomain: row.schoolSubdomain,
+    studentId: row.studentId,
+    date: row.date,
+    status: row.status,
+    notes: row.notes,
+    recordedBy: row.recordedBy,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -1053,6 +1101,163 @@ export class DrizzleRepository implements Repository {
           )
         )
         .returning({ id: studentResults.id });
+      return rows.length > 0;
+    } catch (error) {
+      if (isInvalidTextRepresentation(error)) return false;
+      throw error;
+    }
+  }
+
+  async upsertAttendance(
+    record: AttendanceRecord
+  ): Promise<{ record: AttendanceRecord; created: boolean }> {
+    const target = normalizeSubdomain(record.schoolSubdomain);
+    const existing = await this.db
+      .select()
+      .from(attendanceRecords)
+      .where(
+        and(
+          eq(attendanceRecords.schoolSubdomain, target),
+          eq(attendanceRecords.studentId, record.studentId),
+          eq(attendanceRecords.date, record.date)
+        )
+      )
+      .limit(1);
+
+    if (existing[0]) {
+      const rows = await this.db
+        .update(attendanceRecords)
+        .set({
+          status: record.status,
+          notes: record.notes,
+          recordedBy: record.recordedBy,
+          updatedAt: new Date(record.updatedAt),
+        })
+        .where(eq(attendanceRecords.id, existing[0].id))
+        .returning();
+      return { record: toAttendance(rows[0]), created: false };
+    }
+
+    const rows = await this.db
+      .insert(attendanceRecords)
+      .values({
+        schoolSubdomain: target,
+        studentId: record.studentId,
+        date: record.date,
+        status: record.status,
+        notes: record.notes,
+        recordedBy: record.recordedBy,
+        createdAt: new Date(record.createdAt),
+        updatedAt: new Date(record.updatedAt),
+      })
+      .returning();
+    return { record: toAttendance(rows[0]), created: true };
+  }
+
+  async listAttendanceByStudent(
+    schoolSubdomain: string,
+    studentId: string,
+    query: AttendanceListQuery = {}
+  ): Promise<AttendanceRecord[]> {
+    try {
+      const conditions = [
+        eq(attendanceRecords.schoolSubdomain, normalizeSubdomain(schoolSubdomain)),
+        eq(attendanceRecords.studentId, studentId),
+      ];
+      if (query.from) conditions.push(sql`${attendanceRecords.date} >= ${query.from}`);
+      if (query.to) conditions.push(sql`${attendanceRecords.date} <= ${query.to}`);
+      if (query.status && query.status !== 'ALL') {
+        conditions.push(eq(attendanceRecords.status, query.status));
+      }
+      const rows = await this.db
+        .select()
+        .from(attendanceRecords)
+        .where(and(...conditions))
+        .orderBy(desc(attendanceRecords.date));
+      return rows.map(toAttendance);
+    } catch (error) {
+      if (isInvalidTextRepresentation(error)) return [];
+      throw error;
+    }
+  }
+
+  async listAttendanceByDate(
+    schoolSubdomain: string,
+    date: string
+  ): Promise<AttendanceRecord[]> {
+    const rows = await this.db
+      .select()
+      .from(attendanceRecords)
+      .where(
+        and(
+          eq(attendanceRecords.schoolSubdomain, normalizeSubdomain(schoolSubdomain)),
+          eq(attendanceRecords.date, date)
+        )
+      )
+      .orderBy(asc(attendanceRecords.studentId));
+    return rows.map(toAttendance);
+  }
+
+  async findAttendanceById(
+    schoolSubdomain: string,
+    attendanceId: string
+  ): Promise<AttendanceRecord | null> {
+    try {
+      const rows = await this.db
+        .select()
+        .from(attendanceRecords)
+        .where(
+          and(
+            eq(attendanceRecords.id, attendanceId),
+            eq(attendanceRecords.schoolSubdomain, normalizeSubdomain(schoolSubdomain))
+          )
+        )
+        .limit(1);
+      return rows[0] ? toAttendance(rows[0]) : null;
+    } catch (error) {
+      if (isInvalidTextRepresentation(error)) return null;
+      throw error;
+    }
+  }
+
+  async updateAttendance(
+    schoolSubdomain: string,
+    attendanceId: string,
+    updates: { status?: AttendanceStatus; notes?: string; updatedAt: string }
+  ): Promise<AttendanceRecord | null> {
+    try {
+      const rows = await this.db
+        .update(attendanceRecords)
+        .set({
+          ...(updates.status !== undefined ? { status: updates.status } : {}),
+          ...(updates.notes !== undefined ? { notes: updates.notes } : {}),
+          updatedAt: new Date(updates.updatedAt),
+        })
+        .where(
+          and(
+            eq(attendanceRecords.id, attendanceId),
+            eq(attendanceRecords.schoolSubdomain, normalizeSubdomain(schoolSubdomain))
+          )
+        )
+        .returning();
+      return rows[0] ? toAttendance(rows[0]) : null;
+    } catch (error) {
+      if (isInvalidTextRepresentation(error)) return null;
+      throw error;
+    }
+  }
+
+  async deleteAttendance(schoolSubdomain: string, attendanceId: string): Promise<boolean> {
+    try {
+      const rows = await this.db
+        .delete(attendanceRecords)
+        .where(
+          and(
+            eq(attendanceRecords.id, attendanceId),
+            eq(attendanceRecords.schoolSubdomain, normalizeSubdomain(schoolSubdomain))
+          )
+        )
+        .returning({ id: attendanceRecords.id });
       return rows.length > 0;
     } catch (error) {
       if (isInvalidTextRepresentation(error)) return false;

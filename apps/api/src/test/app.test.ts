@@ -1533,3 +1533,327 @@ describe('student results', () => {
     expect(actions).toContain('result.deleted');
   });
 });
+
+describe('admin attendance', () => {
+  let repo: FakeRepository;
+  let app: ReturnType<typeof appFor>;
+
+  beforeEach(async () => {
+    repo = await seededRepository();
+    app = appFor(repo);
+  });
+
+  async function setupStudents(count: number) {
+    const cookie = (await login(app, 'testalpha', 'AlphaPass123')).cookie;
+    const ids: string[] = [];
+    for (let i = 0; i < count; i += 1) {
+      const created = await request(
+        app,
+        '/api/admin/students',
+        postJson(
+          {
+            studentName: `Student ${i + 1}`,
+            parentName: `Parent ${i + 1}`,
+            phone: `987654321${i}`,
+            className: 'कक्षा 6 (Class 6)',
+          },
+          { cookie }
+        )
+      );
+      const body = (await created.json()) as { student: { id: string } };
+      ids.push(body.student.id);
+    }
+    return { cookie, ids };
+  }
+
+  it('requires auth, marks attendance once and upserts on re-mark', async () => {
+    const { cookie, ids } = await setupStudents(1);
+    const studentId = ids[0];
+
+    const unauthenticated = await request(
+      app,
+      `/api/admin/students/${studentId}/attendance`,
+      postJson({ date: '2026-12-10', status: 'PRESENT' })
+    );
+    expect(unauthenticated.status).toBe(401);
+
+    const first = await request(
+      app,
+      `/api/admin/students/${studentId}/attendance`,
+      postJson({ date: '2026-12-10', status: 'PRESENT' }, { cookie })
+    );
+    expect(first.status).toBe(201);
+    const firstBody = (await first.json()) as {
+      record: { id: string; status: string };
+      created: boolean;
+    };
+    expect(firstBody.created).toBe(true);
+    expect(firstBody.record.status).toBe('PRESENT');
+
+    // Dobara mark = correction (upsert), naya record nahi banta.
+    const remark = await request(
+      app,
+      `/api/admin/students/${studentId}/attendance`,
+      postJson({ date: '2026-12-10', status: 'ABSENT', notes: 'बुखार' }, { cookie })
+    );
+    expect(remark.status).toBe(200);
+    const remarkBody = (await remark.json()) as {
+      record: { id: string; status: string };
+      created: boolean;
+    };
+    expect(remarkBody.created).toBe(false);
+    expect(remarkBody.record.id).toBe(firstBody.record.id);
+    expect(remarkBody.record.status).toBe('ABSENT');
+
+    const missingStudent = await request(
+      app,
+      `/api/admin/students/${crypto.randomUUID()}/attendance`,
+      postJson({ date: '2026-12-10', status: 'PRESENT' }, { cookie })
+    );
+    expect(missingStudent.status).toBe(404);
+  });
+
+  it('bulk-marks a whole class atomically and reports created/updated counts', async () => {
+    const { cookie, ids } = await setupStudents(3);
+    const date = '2026-12-11';
+
+    const bulk = await request(
+      app,
+      '/api/admin/attendance/bulk',
+      postJson(
+        {
+          date,
+          entries: ids.map((studentId, index) => ({
+            studentId,
+            status: index === 2 ? 'ABSENT' : 'PRESENT',
+          })),
+        },
+        { cookie }
+      )
+    );
+    expect(bulk.status).toBe(200);
+    const bulkBody = (await bulk.json()) as {
+      records: unknown[];
+      created: number;
+      updated: number;
+    };
+    expect(bulkBody.records).toHaveLength(3);
+    expect(bulkBody.created).toBe(3);
+    expect(bulkBody.updated).toBe(0);
+
+    // Dobara bulk = saare updates.
+    const rebuk = await request(
+      app,
+      '/api/admin/attendance/bulk',
+      postJson(
+        {
+          date,
+          entries: ids.map((studentId) => ({ studentId, status: 'LATE' })),
+        },
+        { cookie }
+      )
+    );
+    const rebukBody = (await rebuk.json()) as { created: number; updated: number };
+    expect(rebukBody.created).toBe(0);
+    expect(rebukBody.updated).toBe(3);
+
+    // Ek galat studentId ho to poora bulk reject, kuch save nahi hota.
+    const before = await request(
+      app,
+      `/api/admin/attendance/register?date=${date}`,
+      { headers: { cookie } }
+    );
+    const beforeBody = (await before.json()) as { markedCount: number };
+    const badBulk = await request(
+      app,
+      '/api/admin/attendance/bulk',
+      postJson(
+        {
+          date: '2026-12-12',
+          entries: [
+            { studentId: ids[0], status: 'PRESENT' },
+            { studentId: crypto.randomUUID(), status: 'PRESENT' },
+          ],
+        },
+        { cookie }
+      )
+    );
+    expect(badBulk.status).toBe(404);
+    const afterBad = await request(
+      app,
+      '/api/admin/attendance/register?date=2026-12-12',
+      { headers: { cookie } }
+    );
+    const afterBody = (await afterBad.json()) as { markedCount: number };
+    expect(afterBody.markedCount).toBe(0);
+    expect(beforeBody.markedCount).toBe(3);
+  });
+
+  it('serves the daily class register and validates the date', async () => {
+    const { cookie, ids } = await setupStudents(2);
+    await request(
+      app,
+      '/api/admin/attendance/bulk',
+      postJson(
+        {
+          date: '2026-12-10',
+          entries: [{ studentId: ids[0], status: 'PRESENT' }],
+        },
+        { cookie }
+      )
+    );
+
+    const register = await request(
+      app,
+      '/api/admin/attendance/register?date=2026-12-10&className=' +
+        encodeURIComponent('कक्षा 6 (Class 6)'),
+      { headers: { cookie } }
+    );
+    expect(register.status).toBe(200);
+    const registerBody = (await register.json()) as {
+      totalStudents: number;
+      markedCount: number;
+      entries: Array<{ status: string | null }>;
+    };
+    expect(registerBody.totalStudents).toBe(2);
+    expect(registerBody.markedCount).toBe(1);
+    expect(registerBody.entries.map((entry) => entry.status).sort()).toEqual([
+      'PRESENT',
+      null,
+    ]);
+
+    const noDate = await request(app, '/api/admin/attendance/register', {
+      headers: { cookie },
+    });
+    expect(noDate.status).toBe(400);
+
+    const futureDate = await request(
+      app,
+      '/api/admin/attendance/register?date=2999-01-01',
+      { headers: { cookie } }
+    );
+    expect(futureDate.status).toBe(400);
+  });
+
+  it('summarizes a student history over a date range', async () => {
+    const { cookie, ids } = await setupStudents(1);
+    const studentId = ids[0];
+    const days: Array<[string, string]> = [
+      ['2026-12-08', 'PRESENT'],
+      ['2026-12-09', 'PRESENT'],
+      ['2026-12-10', 'LATE'],
+      ['2026-12-11', 'HALF_DAY'],
+      ['2026-12-12', 'ABSENT'],
+    ];
+    for (const [date, status] of days) {
+      await request(
+        app,
+        `/api/admin/students/${studentId}/attendance`,
+        postJson({ date, status }, { cookie })
+      );
+    }
+
+    const history = await request(app, `/api/admin/students/${studentId}/attendance`, {
+      headers: { cookie },
+    });
+    const historyBody = (await history.json()) as {
+      records: unknown[];
+      summary: {
+        present: number;
+        absent: number;
+        late: number;
+        halfDay: number;
+        total: number;
+        attendancePercentage: number;
+      };
+    };
+    expect(historyBody.records).toHaveLength(5);
+    expect(historyBody.summary).toEqual({
+      present: 2,
+      absent: 1,
+      late: 1,
+      halfDay: 1,
+      total: 5,
+      attendancePercentage: 70,
+    });
+
+    const ranged = await request(
+      app,
+      `/api/admin/students/${studentId}/attendance?from=2026-12-10&to=2026-12-11`,
+      { headers: { cookie } }
+    );
+    const rangedBody = (await ranged.json()) as { records: unknown[] };
+    expect(rangedBody.records).toHaveLength(2);
+
+    const absentOnly = await request(
+      app,
+      `/api/admin/students/${studentId}/attendance?status=ABSENT`,
+      { headers: { cookie } }
+    );
+    const absentBody = (await absentOnly.json()) as { records: unknown[] };
+    expect(absentBody.records).toHaveLength(1);
+  });
+
+  it('patches and deletes records with tenant isolation', async () => {
+    const { cookie, ids } = await setupStudents(1);
+    const marked = await request(
+      app,
+      `/api/admin/students/${ids[0]}/attendance`,
+      postJson({ date: '2026-12-10', status: 'ABSENT' }, { cookie })
+    );
+    const markedBody = (await marked.json()) as { record: { id: string } };
+    const recordId = markedBody.record.id;
+
+    const patched = await request(
+      app,
+      `/api/admin/attendance/${recordId}`,
+      patchJson({ status: 'PRESENT', notes: 'ठीक हो गया' }, { cookie })
+    );
+    expect(patched.status).toBe(200);
+    const patchedBody = (await patched.json()) as { record: { status: string; notes: string } };
+    expect(patchedBody.record.status).toBe('PRESENT');
+    expect(patchedBody.record.notes).toBe('ठीक हो गया');
+
+    const betaCookie = (await login(app, 'testbeta', 'BetaPass123')).cookie;
+    const crossPatch = await request(
+      app,
+      `/api/admin/attendance/${recordId}`,
+      patchJson({ status: 'ABSENT' }, { cookie: betaCookie })
+    );
+    expect(crossPatch.status).toBe(404);
+
+    const deleted = await request(app, `/api/admin/attendance/${recordId}`, {
+      method: 'DELETE',
+      headers: { cookie },
+    });
+    expect(deleted.status).toBe(200);
+
+    const deleteAgain = await request(app, `/api/admin/attendance/${recordId}`, {
+      method: 'DELETE',
+      headers: { cookie },
+    });
+    expect(deleteAgain.status).toBe(404);
+
+    await request(
+      app,
+      '/api/admin/attendance/bulk',
+      postJson(
+        {
+          date: '2026-12-11',
+          entries: [{ studentId: ids[0], status: 'PRESENT' }],
+        },
+        { cookie }
+      )
+    );
+
+    const auditResponse = await request(app, '/api/admin/audit?limit=50', {
+      headers: { cookie },
+    });
+    const auditBody = (await auditResponse.json()) as { entries: Array<{ action: string }> };
+    const actions = auditBody.entries.map((entry) => entry.action);
+    expect(actions).toContain('attendance.marked');
+    expect(actions).toContain('attendance.bulk_marked');
+    expect(actions).toContain('attendance.updated');
+    expect(actions).toContain('attendance.deleted');
+  });
+});

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  bulkAttendanceSchema,
   computeGradeBand,
   computePercentage,
+  createAttendanceSchema,
   createLeadSchema,
   createResultSchema,
   createStudentSchema,
@@ -9,6 +11,7 @@ import {
   isValidSubdomain,
   normalizeSubdomain,
   registerSchoolSchema,
+  summarizeAttendance,
   summarizeResults,
   updateLeadSchema,
   updateStudentSchema,
@@ -180,5 +183,52 @@ describe('request schemas', () => {
         maxMarks: 100,
       })
     ).toMatchObject({ marksObtained: 100, term: '' });
+  });
+
+  it('summarizes attendance and validates attendance schemas', () => {
+    expect(
+      summarizeAttendance([
+        { status: 'PRESENT' },
+        { status: 'PRESENT' },
+        { status: 'LATE' },
+        { status: 'HALF_DAY' },
+        { status: 'ABSENT' },
+      ])
+    ).toEqual({
+      present: 2,
+      absent: 1,
+      late: 1,
+      halfDay: 1,
+      total: 5,
+      // (2 present + 1 late + 0.5 half-day) / 5 = 70%
+      attendancePercentage: 70,
+    });
+    expect(summarizeAttendance([])).toEqual({
+      present: 0,
+      absent: 0,
+      late: 0,
+      halfDay: 0,
+      total: 0,
+      attendancePercentage: 0,
+    });
+
+    // Future date attendance ke liye valid nahi.
+    expect(() =>
+      createAttendanceSchema.parse({ date: '2999-01-01', status: 'PRESENT' })
+    ).toThrow();
+    expect(() =>
+      createAttendanceSchema.parse({ date: '2026-02-30', status: 'PRESENT' })
+    ).toThrow();
+    expect(
+      createAttendanceSchema.parse({ date: '2026-12-10', status: 'LATE' })
+    ).toMatchObject({ date: '2026-12-10', status: 'LATE', notes: '' });
+
+    expect(() => bulkAttendanceSchema.parse({ date: '2026-12-10', entries: [] })).toThrow();
+    expect(
+      bulkAttendanceSchema.parse({
+        date: '2026-12-10',
+        entries: [{ studentId: 's1', status: 'PRESENT' }],
+      }).entries
+    ).toHaveLength(1);
   });
 });
