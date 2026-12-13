@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, lt, sql } from 'drizzle-orm';
-import { LEAD_STATUS_ORDER } from '@pragya/shared';
+import { LEAD_STATUS_ORDER, computeGradeBand, computePercentage } from '@pragya/shared';
 import type {
   AdmissionLead,
   AuditEntry,
@@ -10,6 +10,7 @@ import type {
   SchoolFeatureFlags,
   SchoolStudent,
   StudentGender,
+  StudentResult,
   StudentStatus,
 } from '@pragya/shared';
 import { normalizeSubdomain } from '@pragya/shared';
@@ -20,10 +21,12 @@ import {
   passwordResets,
   schools,
   sessions,
+  studentResults,
   students,
   type LeadRow,
   type SchoolRow,
   type SessionRow,
+  type StudentResultRow,
   type StudentRow,
 } from './schema';
 
@@ -112,6 +115,12 @@ export interface StudentPage {
   totalCount: number;
 }
 
+export interface ResultListQuery {
+  examName?: string;
+  term?: string;
+  searchQuery?: string;
+}
+
 export interface SessionRecord {
   id: string;
   schoolSubdomain: string;
@@ -181,6 +190,29 @@ export interface Repository {
       expectedVersion?: number;
     }
   ): Promise<SchoolStudent | null>;
+  /** Naya result banao (percentage/grade marks se derived hain). */
+  createResult(result: Omit<StudentResult, 'percentage' | 'grade'>): Promise<StudentResult>;
+  /** Ek student ke saare results, exam/subject order me report-jaisa. */
+  listResultsByStudent(
+    schoolSubdomain: string,
+    studentId: string,
+    query?: ResultListQuery
+  ): Promise<StudentResult[]>;
+  findResultById(schoolSubdomain: string, resultId: string): Promise<StudentResult | null>;
+  updateResult(
+    schoolSubdomain: string,
+    resultId: string,
+    updates: {
+      subject?: string;
+      examName?: string;
+      term?: string;
+      marksObtained?: number;
+      maxMarks?: number;
+      notes?: string;
+      updatedAt: string;
+    }
+  ): Promise<StudentResult | null>;
+  deleteResult(schoolSubdomain: string, resultId: string): Promise<boolean>;
   /** Galat PIN par counter badhao; limit cross hone par account lock karo. */
   recordLoginFailure(
     subdomain: string,
@@ -355,6 +387,26 @@ function toStudent(row: StudentRow): SchoolStudent {
     notes: row.notes,
     version: row.version,
     enrolledAt: row.enrolledAt.toISOString(),
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function toResult(row: StudentResultRow): StudentResult {
+  const percentage = computePercentage(row.marksObtained, row.maxMarks);
+  return {
+    id: row.id,
+    schoolSubdomain: row.schoolSubdomain,
+    studentId: row.studentId,
+    subject: row.subject,
+    examName: row.examName,
+    term: row.term,
+    marksObtained: row.marksObtained,
+    maxMarks: row.maxMarks,
+    percentage,
+    grade: computeGradeBand(percentage),
+    notes: row.notes,
+    recordedAt: row.recordedAt.toISOString(),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -864,6 +916,146 @@ export class DrizzleRepository implements Repository {
       return null;
     } catch (error) {
       if (isInvalidTextRepresentation(error)) return null;
+      throw error;
+    }
+  }
+
+  async createResult(
+    result: Omit<StudentResult, 'percentage' | 'grade'>
+  ): Promise<StudentResult> {
+    const rows = await this.db
+      .insert(studentResults)
+      .values({
+        schoolSubdomain: normalizeSubdomain(result.schoolSubdomain),
+        studentId: result.studentId,
+        subject: result.subject,
+        examName: result.examName,
+        term: result.term,
+        marksObtained: result.marksObtained,
+        maxMarks: result.maxMarks,
+        notes: result.notes,
+        recordedAt: new Date(result.recordedAt),
+        createdAt: new Date(result.createdAt),
+        updatedAt: new Date(result.updatedAt),
+      })
+      .returning();
+    return toResult(rows[0]);
+  }
+
+  async listResultsByStudent(
+    schoolSubdomain: string,
+    studentId: string,
+    query: ResultListQuery = {}
+  ): Promise<StudentResult[]> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    try {
+      const conditions = [
+        eq(studentResults.schoolSubdomain, target),
+        eq(studentResults.studentId, studentId),
+      ];
+      if (query.examName) conditions.push(eq(studentResults.examName, query.examName));
+      if (query.term) conditions.push(eq(studentResults.term, query.term));
+
+      const needle = (query.searchQuery ?? '').trim().toLowerCase();
+      const whereClause = needle
+        ? and(
+            ...conditions,
+            sql`(
+              lower(${studentResults.subject}) like ${`%${needle.replace(/[%_\\]/g, '\\$&')}%`} escape '\\'
+              or lower(${studentResults.examName}) like ${`%${needle.replace(/[%_\\]/g, '\\$&')}%`} escape '\\'
+            )`
+          )
+        : and(...conditions);
+
+      const rows = await this.db
+        .select()
+        .from(studentResults)
+        .where(whereClause)
+        .orderBy(asc(studentResults.examName), asc(studentResults.subject));
+      return rows.map(toResult);
+    } catch (error) {
+      if (isInvalidTextRepresentation(error)) return [];
+      throw error;
+    }
+  }
+
+  async findResultById(
+    schoolSubdomain: string,
+    resultId: string
+  ): Promise<StudentResult | null> {
+    try {
+      const rows = await this.db
+        .select()
+        .from(studentResults)
+        .where(
+          and(
+            eq(studentResults.id, resultId),
+            eq(studentResults.schoolSubdomain, normalizeSubdomain(schoolSubdomain))
+          )
+        )
+        .limit(1);
+      return rows[0] ? toResult(rows[0]) : null;
+    } catch (error) {
+      if (isInvalidTextRepresentation(error)) return null;
+      throw error;
+    }
+  }
+
+  async updateResult(
+    schoolSubdomain: string,
+    resultId: string,
+    updates: {
+      subject?: string;
+      examName?: string;
+      term?: string;
+      marksObtained?: number;
+      maxMarks?: number;
+      notes?: string;
+      updatedAt: string;
+    }
+  ): Promise<StudentResult | null> {
+    try {
+      const rows = await this.db
+        .update(studentResults)
+        .set({
+          ...(updates.subject !== undefined ? { subject: updates.subject } : {}),
+          ...(updates.examName !== undefined ? { examName: updates.examName } : {}),
+          ...(updates.term !== undefined ? { term: updates.term } : {}),
+          ...(updates.marksObtained !== undefined
+            ? { marksObtained: updates.marksObtained }
+            : {}),
+          ...(updates.maxMarks !== undefined ? { maxMarks: updates.maxMarks } : {}),
+          ...(updates.notes !== undefined ? { notes: updates.notes } : {}),
+          updatedAt: new Date(updates.updatedAt),
+        })
+        .where(
+          and(
+            eq(studentResults.id, resultId),
+            eq(studentResults.schoolSubdomain, normalizeSubdomain(schoolSubdomain))
+          )
+        )
+        .returning();
+      return rows[0] ? toResult(rows[0]) : null;
+    } catch (error) {
+      if (isInvalidTextRepresentation(error)) return null;
+      throw error;
+    }
+  }
+
+  async deleteResult(schoolSubdomain: string, resultId: string): Promise<boolean> {
+    try {
+      const rows = await this.db
+        .delete(studentResults)
+        .where(
+          and(
+            eq(studentResults.id, resultId),
+            eq(studentResults.schoolSubdomain, normalizeSubdomain(schoolSubdomain))
+          )
+        )
+        .returning({ id: studentResults.id });
+      return rows.length > 0;
+    } catch (error) {
+      if (isInvalidTextRepresentation(error)) return false;
       throw error;
     }
   }

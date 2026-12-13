@@ -26,6 +26,7 @@ packages/
 - Admin email+password login with HttpOnly signed session cookie, server-side revocable sessions (PBKDF2-SHA256 password hash, 100k iterations)
 - Per-school lead pipeline, filters, search, notes and CSV export
 - Enrolled students module: lead → student conversion (ek lead = ek student), per-school unique admission numbers, class/status/search filters, optimistic-locking edits, audit trail
+- Student results: exam/subject marks with derived grade bands (CBSE A1–E) and percentage summaries, phone-verified parent result lookup by admission number
 - Strict tenant isolation by `school_subdomain` on every query
 - Platform-token protected onboarding of new schools (no code changes)
 - School configuration panel: classes, visible form fields, features
@@ -134,6 +135,7 @@ tenant-scoped lead edits (optimistic-locking version, filters, CSV, load-more) v
 | `GET` | `/api/auth/me` | session | current school session |
 | `POST` | `/api/inquiries` | public + rate limit | create admission lead |
 | `POST` | `/api/reference-lookup` | public + rate limit | phone-verified status lookup |
+| `POST` | `/api/public-results` | public + rate limit | admission number + phone verified results + summary |
 | `GET` | `/api/admin/leads` | session | tenant-scoped leads + counts |
 | `PATCH` | `/api/admin/leads/:id` | session | status/notes update; optional `expectedVersion` — stale edit 409 |
 | `POST` | `/api/admin/leads/:id/convert-to-student` | session | admission lead ko enrolled student me badlo (409 agar pehle se bana hai) |
@@ -142,6 +144,10 @@ tenant-scoped lead edits (optimistic-locking version, filters, CSV, load-more) v
 | `GET` | `/api/admin/students` | session | class/status/search filters + pagination |
 | `GET` | `/api/admin/students/:id` | session | ek student record |
 | `PATCH` | `/api/admin/students/:id` | session | fields update; optional `expectedVersion` — stale edit 409 |
+| `POST` | `/api/admin/students/:id/results` | session | exam/subject result jodo; grade/percentage auto-derive |
+| `GET` | `/api/admin/students/:id/results` | session | results + summary (total, percentage, grade) |
+| `PATCH` | `/api/admin/results/:id` | session | marks/subject update; grade recompute |
+| `DELETE` | `/api/admin/results/:id` | session | result delete |
 | `GET` | `/api/admin/audit` | session | tenant-scoped audit trail |
 | `GET` | `/api/admin/export.json` | session | tenant-scoped DPDP JSON data export |
 

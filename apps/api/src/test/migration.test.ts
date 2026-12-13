@@ -27,6 +27,7 @@ describe('database migrations', () => {
       'password_resets',
       'schools',
       'sessions',
+      'student_results',
       'students',
     ]);
 
@@ -108,6 +109,22 @@ describe('database migrations', () => {
       db.exec(`
         INSERT INTO students (school_subdomain, admission_no, student_name, phone, class_name)
         VALUES ('unknown', 'ADM-TEST-003', 'Bad', '9876543210', 'Class 1')
+      `)
+    ).rejects.toThrow();
+
+    // Student results: valid row insert hoti hai, marks>max DB check se reject.
+    const studentRow = await db.query<{ id: string }>(
+      `SELECT id FROM students WHERE admission_no = 'ADM-TEST-001'`
+    );
+    const studentId = studentRow.rows[0].id;
+    await db.exec(`
+      INSERT INTO student_results (school_subdomain, student_id, subject, exam_name, marks_obtained, max_marks)
+      VALUES ('testschool', '${studentId}', 'Maths', 'Half Yearly', 85, 100)
+    `);
+    await expect(
+      db.exec(`
+        INSERT INTO student_results (school_subdomain, student_id, subject, exam_name, marks_obtained, max_marks)
+        VALUES ('testschool', '${studentId}', 'Maths', 'Half Yearly', 150, 100)
       `)
     ).rejects.toThrow();
 

@@ -198,12 +198,49 @@ export const students = pgTable(
   ]
 );
 
+/**
+ * Student results: ek exam/subject ke marks. Percentage aur grade band
+ * marks se derived hain (computeGradeBand), isliye store nahi hote.
+ * DB check marks range enforce karta hai (0 ≤ obtained ≤ max).
+ */
+export const studentResults = pgTable(
+  'student_results',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    schoolSubdomain: text('school_subdomain')
+      .notNull()
+      .references(() => schools.subdomain, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    studentId: uuid('student_id')
+      .notNull()
+      .references(() => students.id, { onDelete: 'cascade' }),
+    subject: text('subject').notNull(),
+    examName: text('exam_name').notNull(),
+    term: text('term').notNull().default(''),
+    marksObtained: integer('marks_obtained').notNull(),
+    maxMarks: integer('max_marks').notNull(),
+    notes: text('notes').notNull().default(''),
+    recordedAt: timestamp('recorded_at', { withTimezone: true }).defaultNow().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('student_results_school_student_idx').on(table.schoolSubdomain, table.studentId),
+    index('student_results_school_exam_idx').on(table.schoolSubdomain, table.examName),
+    check(
+      'student_results_marks_check',
+      sql`${table.marksObtained} >= 0 and ${table.maxMarks} > 0 and ${table.marksObtained} <= ${table.maxMarks}`
+    ),
+  ]
+);
+
 export type SchoolRow = typeof schools.$inferSelect;
 export type NewSchoolRow = typeof schools.$inferInsert;
 export type LeadRow = typeof leads.$inferSelect;
 export type NewLeadRow = typeof leads.$inferInsert;
 export type StudentRow = typeof students.$inferSelect;
 export type NewStudentRow = typeof students.$inferInsert;
+export type StudentResultRow = typeof studentResults.$inferSelect;
+export type NewStudentResultRow = typeof studentResults.$inferInsert;
 
 /**
  * Audit trail: kaun sa lead ya setting kab badla. School-scoped, sirf admin

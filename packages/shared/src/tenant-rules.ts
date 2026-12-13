@@ -157,6 +157,63 @@ export interface SchoolStudent {
   updatedAt: string; // ISO timestamp
 }
 
+/** CBSE-style grade bands (percentage se derive hote hain, store nahi hote). */
+export type GradeBand = 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2' | 'D1' | 'D2' | 'E';
+
+export const GRADE_BANDS: GradeBand[] = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2', 'D1', 'D2', 'E'];
+
+export function computePercentage(marksObtained: number, maxMarks: number): number {
+  if (!maxMarks || maxMarks <= 0) return 0;
+  return Math.round((marksObtained / maxMarks) * 10000) / 100;
+}
+
+export function computeGradeBand(percentage: number): GradeBand {
+  if (percentage >= 91) return 'A1';
+  if (percentage >= 81) return 'A2';
+  if (percentage >= 71) return 'B1';
+  if (percentage >= 61) return 'B2';
+  if (percentage >= 51) return 'C1';
+  if (percentage >= 41) return 'C2';
+  if (percentage >= 33) return 'D1';
+  if (percentage >= 21) return 'D2';
+  return 'E';
+}
+
+/** Ek student ke results ka kul-jod (report card summary). */
+export interface ResultSummary {
+  totalObtained: number;
+  totalMax: number;
+  percentage: number;
+  grade: GradeBand;
+}
+
+export function summarizeResults(
+  results: Array<{ marksObtained: number; maxMarks: number }>
+): ResultSummary {
+  const totalObtained = results.reduce((sum, r) => sum + r.marksObtained, 0);
+  const totalMax = results.reduce((sum, r) => sum + r.maxMarks, 0);
+  const percentage = computePercentage(totalObtained, totalMax);
+  return { totalObtained, totalMax, percentage, grade: computeGradeBand(percentage) };
+}
+
+/** Ek exam/subject ka result. `percentage` aur `grade` marks se derived hain. */
+export interface StudentResult {
+  id: string;
+  schoolSubdomain: string;
+  studentId: string;
+  subject: string;
+  examName: string;
+  term: string;
+  marksObtained: number;
+  maxMarks: number;
+  percentage: number;
+  grade: GradeBand;
+  notes: string;
+  recordedAt: string; // ISO timestamp
+  createdAt: string; // ISO timestamp
+  updatedAt: string; // ISO timestamp
+}
+
 /**
  * नियम 1: सबडोमेन सामान्यीकरण (Subdomain Normalization & Validation)
  */
