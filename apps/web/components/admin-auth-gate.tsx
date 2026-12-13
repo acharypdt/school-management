@@ -237,7 +237,7 @@ export function AdminAuthGate({
             />
           </div>
           <div className="flex flex-wrap items-center gap-3 pt-1">
-            <button type="submit" disabled={loading} className="pm-btn-marigold px-5 py-2.5 text-xs cursor-pointer w-full sm:w-auto">
+            <button type="submit" disabled={loading} className="pm-btn-amber px-5 py-2.5 text-xs cursor-pointer w-full sm:w-auto">
               {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShieldCheck className="w-3.5 h-3.5" />}
               <span>{loading ? 'सेट हो रहा है...' : 'पासवर्ड सेट करें'}</span>
             </button>
