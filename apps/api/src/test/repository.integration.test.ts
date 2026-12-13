@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
-import type { AdmissionLead, SchoolStudent, StudentResult } from '@pragya/shared';
+import type { AdmissionLead, AttendanceRecord, SchoolStudent, StudentResult } from '@pragya/shared';
 import {
   DuplicateAdmissionError,
   DuplicateReferenceError,
@@ -107,6 +107,25 @@ function makeResultInput(
     maxMarks: 100,
     notes: '',
     recordedAt: now,
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
+function makeAttendance(
+  overrides: Partial<AttendanceRecord> & {
+    schoolSubdomain: string;
+    studentId: string;
+    date: string;
+  }
+): AttendanceRecord {
+  const now = '2026-06-16T08:00:00.000Z';
+  return {
+    id: crypto.randomUUID(),
+    status: 'PRESENT',
+    notes: '',
+    recordedBy: 'admin:testalpha',
     createdAt: now,
     updatedAt: now,
     ...overrides,
@@ -714,6 +733,108 @@ describe('DrizzleRepository — student results', () => {
     // Student delete hone par results cascade ho jate hain.
     await db.delete(students).where(eq(students.id, student.id));
     expect(await repository.listResultsByStudent('testalpha', student.id)).toEqual([]);
+  });
+});
+
+describe('DrizzleRepository — attendance', () => {
+  it('upserts daily records, filters history and isolates tenants', async () => {
+    const { repository } = ctx;
+    await repository.createSchool(baseSchool);
+    await repository.createSchool({
+      ...baseSchool,
+      subdomain: 'testbeta',
+      adminEmail: 'beta@example.com',
+    });
+    const student = await repository.createStudent(
+      makeStudent({ admissionNo: 'ADM-001', schoolSubdomain: 'testalpha' })
+    );
+
+    const first = await repository.upsertAttendance(
+      makeAttendance({ schoolSubdomain: 'testalpha', studentId: student.id, date: '2026-06-15' })
+    );
+    expect(first.created).toBe(true);
+    expect(first.record.status).toBe('PRESENT');
+
+    // Dobara mark = update, wahi row (created=false), id same.
+    const remark = await repository.upsertAttendance(
+      makeAttendance({
+        schoolSubdomain: 'testalpha',
+        studentId: student.id,
+        date: '2026-06-15',
+        status: 'ABSENT',
+        notes: 'बुखार',
+      })
+    );
+    expect(remark.created).toBe(false);
+    expect(remark.record.id).toBe(first.record.id);
+    expect(remark.record.status).toBe('ABSENT');
+
+    await repository.upsertAttendance(
+      makeAttendance({
+        schoolSubdomain: 'testalpha',
+        studentId: student.id,
+        date: '2026-06-16',
+        status: 'LATE',
+      })
+    );
+
+    const all = await repository.listAttendanceByStudent('testalpha', student.id);
+    expect(all).toHaveLength(2);
+    expect(all[0].date).toBe('2026-06-16'); // newest first
+
+    const absentOnly = await repository.listAttendanceByStudent('testalpha', student.id, {
+      status: 'ABSENT',
+    });
+    expect(absentOnly).toHaveLength(1);
+
+    const ranged = await repository.listAttendanceByStudent('testalpha', student.id, {
+      from: '2026-06-15',
+      to: '2026-06-15',
+    });
+    expect(ranged).toHaveLength(1);
+
+    const dayRecords = await repository.listAttendanceByDate('testalpha', '2026-06-16');
+    expect(dayRecords).toHaveLength(1);
+    expect(await repository.listAttendanceByDate('testbeta', '2026-06-16')).toEqual([]);
+    expect(await repository.listAttendanceByStudent('testbeta', student.id)).toEqual([]);
+    expect(await repository.listAttendanceByStudent('testalpha', 'not-a-uuid')).toEqual([]);
+  });
+
+  it('patches, deletes and cascades with the student', async () => {
+    const { repository, db } = ctx;
+    await repository.createSchool(baseSchool);
+    await repository.createSchool({
+      ...baseSchool,
+      subdomain: 'testbeta',
+      adminEmail: 'beta@example.com',
+    });
+    const student = await repository.createStudent(
+      makeStudent({ admissionNo: 'ADM-001', schoolSubdomain: 'testalpha' })
+    );
+    const { record } = await repository.upsertAttendance(
+      makeAttendance({ schoolSubdomain: 'testalpha', studentId: student.id, date: '2026-06-15' })
+    );
+
+    const updated = await repository.updateAttendance('testalpha', record.id, {
+      status: 'HALF_DAY',
+      updatedAt: '2026-06-16T09:00:00.000Z',
+    });
+    expect(updated?.status).toBe('HALF_DAY');
+
+    expect(
+      await repository.updateAttendance('testbeta', record.id, {
+        status: 'ABSENT',
+        updatedAt: '2026-06-16T09:01:00.000Z',
+      })
+    ).toBeNull();
+    expect(await repository.findAttendanceById('testalpha', 'not-a-uuid')).toBeNull();
+    expect(await repository.deleteAttendance('testbeta', record.id)).toBe(false);
+    expect(await repository.deleteAttendance('testalpha', 'not-a-uuid')).toBe(false);
+
+    // Student delete → attendance cascade.
+    await db.delete(students).where(eq(students.id, student.id));
+    expect(await repository.findAttendanceById('testalpha', record.id)).toBeNull();
+    expect(await repository.listAttendanceByStudent('testalpha', student.id)).toEqual([]);
   });
 });
 

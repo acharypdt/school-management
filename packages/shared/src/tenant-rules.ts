@@ -214,6 +214,72 @@ export interface StudentResult {
   updatedAt: string; // ISO timestamp
 }
 
+/** Daily attendance status. Re-marking (upsert) school register ka roz ka kaam hai. */
+export type AttendanceStatus = 'PRESENT' | 'ABSENT' | 'LATE' | 'HALF_DAY';
+
+export const ATTENDANCE_STATUS_ORDER: AttendanceStatus[] = [
+  'PRESENT',
+  'ABSENT',
+  'LATE',
+  'HALF_DAY',
+];
+
+export const ATTENDANCE_STATUS_LABELS: Record<
+  AttendanceStatus,
+  { hi: string; en: string; bilingual: string }
+> = {
+  PRESENT: { hi: 'उपस्थित', en: 'Present', bilingual: 'उपस्थित · Present' },
+  ABSENT: { hi: 'अनुपस्थित', en: 'Absent', bilingual: 'अनुपस्थित · Absent' },
+  LATE: { hi: 'देर से आया', en: 'Late', bilingual: 'देर से · Late' },
+  HALF_DAY: { hi: 'आधा दिन', en: 'Half Day', bilingual: 'आधा दिन · Half Day' },
+};
+
+export interface AttendanceRecord {
+  id: string;
+  schoolSubdomain: string;
+  studentId: string;
+  /** YYYY-MM-DD */
+  date: string;
+  status: AttendanceStatus;
+  notes: string;
+  recordedBy: string;
+  createdAt: string; // ISO timestamp
+  updatedAt: string; // ISO timestamp
+}
+
+export interface AttendanceSummary {
+  present: number;
+  absent: number;
+  late: number;
+  halfDay: number;
+  total: number;
+  /** (present + late + halfDay×0.5) / total × 100, 2-decimal rounded. */
+  attendancePercentage: number;
+}
+
+export function summarizeAttendance(
+  records: Array<Pick<AttendanceRecord, 'status'>>
+): AttendanceSummary {
+  const summary: AttendanceSummary = {
+    present: 0,
+    absent: 0,
+    late: 0,
+    halfDay: 0,
+    total: records.length,
+    attendancePercentage: 0,
+  };
+  for (const record of records) {
+    summary[record.status === 'HALF_DAY' ? 'halfDay' : record.status.toLowerCase() as 'present' | 'absent' | 'late'] += 1;
+  }
+  if (summary.total > 0) {
+    const effective =
+      summary.present + summary.late + summary.halfDay * 0.5;
+    summary.attendancePercentage =
+      Math.round((effective / summary.total) * 10000) / 100;
+  }
+  return summary;
+}
+
 /**
  * नियम 1: सबडोमेन सामान्यीकरण (Subdomain Normalization & Validation)
  */

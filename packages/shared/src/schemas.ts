@@ -1,5 +1,11 @@
 import { z } from 'zod';
-import { LEAD_STATUS_ORDER, STUDENT_STATUS_ORDER, isValidPhone, isValidSubdomain } from './tenant-rules';
+import {
+  ATTENDANCE_STATUS_ORDER,
+  LEAD_STATUS_ORDER,
+  STUDENT_STATUS_ORDER,
+  isValidPhone,
+  isValidSubdomain,
+} from './tenant-rules';
 
 export const subdomainSchema = z
   .string()
@@ -90,14 +96,17 @@ export const updateLeadSchema = z
     message: 'कम से एक फ़ील्ड (status या notes) आवश्यक है।',
   });
 
-/** YYYY-MM-DD format + asli calendar date (2026-02-30 jaisi galat date reject). */
-const dateOfBirthSchema = z
+/** YYYY-MM-DD format + asli calendar date, aur future date nahi (aaj tak hi valid). */
+export const isoDateSchema = z
   .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, { message: 'जन्म तिथि YYYY-MM-DD प्रारूप में दर्ज करें।' })
+  .regex(/^\d{4}-\d{2}-\d{2}$/, { message: 'तिथि YYYY-MM-DD प्रारूप में दर्ज करें।' })
   .refine((value) => {
     const date = new Date(`${value}T00:00:00.000Z`);
-    return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
-  }, { message: 'कृपया मान्य जन्म तिथि दर्ज करें।' });
+    if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) return false;
+    return value <= new Date().toISOString().slice(0, 10);
+  }, { message: 'कृपया मान्य तिथि दर्ज करें (भविष्य की तिथि नहीं चलती)।' });
+
+const dateOfBirthSchema = isoDateSchema;
 
 export const createStudentSchema = z.object({
   /** Diya ho to wahi admission number use hoga; warna server unique banayega. */
@@ -188,6 +197,46 @@ export const publicResultLookupSchema = z.object({
   admissionNo: z.string().trim().min(3).max(40),
   phone: phoneSchema,
 });
+
+export const createAttendanceSchema = z.object({
+  date: isoDateSchema,
+  status: z.enum(ATTENDANCE_STATUS_ORDER),
+  notes: z.string().max(1000).optional().default(''),
+});
+
+/** Poori class ka register ek saath — har entry ek student ki us din ki sthiti. */
+export const bulkAttendanceSchema = z.object({
+  date: isoDateSchema,
+  entries: z
+    .array(
+      z.object({
+        studentId: z.string().trim().min(1).max(64),
+        status: z.enum(ATTENDANCE_STATUS_ORDER),
+        notes: z.string().max(1000).optional().default(''),
+      })
+    )
+    .min(1, 'कम से कम एक छात्र की उपस्थिति दर्ज करें।')
+    .max(500, 'एक बार में अधिकतम 500 छात्रों की उपस्थिति दर्ज हो सकती है।'),
+});
+
+export const updateAttendanceSchema = z
+  .object({
+    status: z.enum(ATTENDANCE_STATUS_ORDER).optional(),
+    notes: z.string().max(1000).optional(),
+  })
+  .refine((value) => value.status !== undefined || value.notes !== undefined, {
+    message: 'कम से एक फ़ील्ड बदलना आवश्यक है।',
+  });
+
+export const attendanceQuerySchema = z
+  .object({
+    from: isoDateSchema.optional(),
+    to: isoDateSchema.optional(),
+    status: z.union([z.enum(ATTENDANCE_STATUS_ORDER), z.literal('ALL')]).optional(),
+  })
+  .refine((value) => value.from === undefined || value.to === undefined || value.from <= value.to, {
+    message: 'शुरुआती तिथि आखिरी तिथि से बाद में नहीं हो सकती।',
+  });
 
 export const referenceLookupSchema = z.object({
   schoolSubdomain: subdomainSchema,
@@ -298,3 +347,7 @@ export type StudentQueryInput = z.infer<typeof studentQuerySchema>;
 export type CreateResultApiInput = z.infer<typeof createResultSchema>;
 export type UpdateResultApiInput = z.infer<typeof updateResultSchema>;
 export type PublicResultLookupInput = z.infer<typeof publicResultLookupSchema>;
+export type CreateAttendanceApiInput = z.infer<typeof createAttendanceSchema>;
+export type BulkAttendanceApiInput = z.infer<typeof bulkAttendanceSchema>;
+export type UpdateAttendanceApiInput = z.infer<typeof updateAttendanceSchema>;
+export type AttendanceQueryInput = z.infer<typeof attendanceQuerySchema>;

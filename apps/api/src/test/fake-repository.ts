@@ -1,5 +1,7 @@
 import type {
   AdmissionLead,
+  AttendanceRecord,
+  AttendanceStatus,
   AuditEntry,
   FormFieldsConfig,
   LeadStatus,
@@ -19,6 +21,7 @@ import {
 } from '@pragya/shared';
 import type { DashboardCounts } from '@pragya/shared';
 import type {
+  AttendanceListQuery,
   CreateSchoolRecordInput,
   LeadPage,
   LeadPageQuery,
@@ -42,6 +45,7 @@ export class FakeRepository implements Repository {
   leads: AdmissionLead[] = [];
   students: SchoolStudent[] = [];
   results: Array<Omit<StudentResult, 'percentage' | 'grade'>> = [];
+  attendance: AttendanceRecord[] = [];
   audit: AuditEntry[] = [];
   passwordResets: Array<{
     subdomain: string;
@@ -431,6 +435,101 @@ export class FakeRepository implements Repository {
     );
     if (index === -1) return false;
     this.results.splice(index, 1);
+    return true;
+  }
+
+  async upsertAttendance(
+    record: AttendanceRecord
+  ): Promise<{ record: AttendanceRecord; created: boolean }> {
+    const target = normalizeSubdomain(record.schoolSubdomain);
+    const index = this.attendance.findIndex(
+      (existing) =>
+        existing.schoolSubdomain === target &&
+        existing.studentId === record.studentId &&
+        existing.date === record.date
+    );
+    if (index !== -1) {
+      const updated: AttendanceRecord = {
+        ...this.attendance[index],
+        status: record.status,
+        notes: record.notes,
+        recordedBy: record.recordedBy,
+        updatedAt: record.updatedAt,
+      };
+      this.attendance[index] = updated;
+      return { record: updated, created: false };
+    }
+    this.attendance.push(record);
+    return { record, created: true };
+  }
+
+  async listAttendanceByStudent(
+    schoolSubdomain: string,
+    studentId: string,
+    query: AttendanceListQuery = {}
+  ): Promise<AttendanceRecord[]> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    return this.attendance
+      .filter(
+        (record) =>
+          record.schoolSubdomain === target &&
+          record.studentId === studentId &&
+          (query.from === undefined || record.date >= query.from) &&
+          (query.to === undefined || record.date <= query.to) &&
+          (query.status === undefined || query.status === 'ALL' || record.status === query.status)
+      )
+      .sort((a, b) => b.date.localeCompare(a.date));
+  }
+
+  async listAttendanceByDate(
+    schoolSubdomain: string,
+    date: string
+  ): Promise<AttendanceRecord[]> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    return this.attendance
+      .filter((record) => record.schoolSubdomain === target && record.date === date)
+      .sort((a, b) => a.studentId.localeCompare(b.studentId));
+  }
+
+  async findAttendanceById(
+    schoolSubdomain: string,
+    attendanceId: string
+  ): Promise<AttendanceRecord | null> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    return (
+      this.attendance.find(
+        (record) => record.id === attendanceId && record.schoolSubdomain === target
+      ) ?? null
+    );
+  }
+
+  async updateAttendance(
+    schoolSubdomain: string,
+    attendanceId: string,
+    updates: { status?: AttendanceStatus; notes?: string; updatedAt: string }
+  ): Promise<AttendanceRecord | null> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    const index = this.attendance.findIndex(
+      (record) => record.id === attendanceId && record.schoolSubdomain === target
+    );
+    if (index === -1) return null;
+    const updated: AttendanceRecord = {
+      ...this.attendance[index],
+      ...(updates.status !== undefined ? { status: updates.status } : {}),
+      ...(updates.notes !== undefined ? { notes: updates.notes } : {}),
+      updatedAt: updates.updatedAt,
+    };
+    this.attendance[index] = updated;
+    return updated;
+  }
+
+  async deleteAttendance(schoolSubdomain: string, attendanceId: string): Promise<boolean> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    const index = this.attendance.findIndex(
+      (record) => record.id === attendanceId && record.schoolSubdomain === target
+    );
+    if (index === -1) return false;
+    this.attendance.splice(index, 1);
     return true;
   }
 

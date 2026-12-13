@@ -27,6 +27,7 @@ packages/
 - Per-school lead pipeline, filters, search, notes and CSV export
 - Enrolled students module: lead → student conversion (ek lead = ek student), per-school unique admission numbers, class/status/search filters, optimistic-locking edits, audit trail
 - Student results: exam/subject marks with derived grade bands (CBSE A1–E) and percentage summaries, phone-verified parent result lookup by admission number
+- Daily attendance: single + bulk class register (upsert/re-mark), date-range history with attendance percentage summary, class day-register view
 - Strict tenant isolation by `school_subdomain` on every query
 - Platform-token protected onboarding of new schools (no code changes)
 - School configuration panel: classes, visible form fields, features
@@ -148,6 +149,12 @@ tenant-scoped lead edits (optimistic-locking version, filters, CSV, load-more) v
 | `GET` | `/api/admin/students/:id/results` | session | results + summary (total, percentage, grade) |
 | `PATCH` | `/api/admin/results/:id` | session | marks/subject update; grade recompute |
 | `DELETE` | `/api/admin/results/:id` | session | result delete |
+| `POST` | `/api/admin/students/:id/attendance` | session | ek din ki attendance mark (re-mark = update/upsert) |
+| `POST` | `/api/admin/attendance/bulk` | session | poori class ka register ek saath; created/updated counts |
+| `GET` | `/api/admin/students/:id/attendance` | session | date-range history + summary (percentage sathit) |
+| `GET` | `/api/admin/attendance/register` | session | din ka class register (`?date=&className=`) |
+| `PATCH` | `/api/admin/attendance/:id` | session | status/notes correction |
+| `DELETE` | `/api/admin/attendance/:id` | session | attendance record delete |
 | `GET` | `/api/admin/audit` | session | tenant-scoped audit trail |
 | `GET` | `/api/admin/export.json` | session | tenant-scoped DPDP JSON data export |
 
