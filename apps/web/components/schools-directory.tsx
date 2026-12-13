@@ -22,13 +22,19 @@ export function SchoolsDirectory({ schools, lang, onSelectSchool }: SchoolsDirec
   const [cityFilter, setCityFilter] = useState('ALL');
   const [classFilter, setClassFilter] = useState('ALL');
 
-  const cities = useMemo(
-    () =>
-      Array.from(
-        new Set(schools.map((school) => (lang === 'hi' ? school.cityHi : school.cityEn)))
-      ).sort(),
-    [schools, lang]
-  );
+  const cities = useMemo(() => {
+    // Value hamesha cityEn (stable key) hai — language switch par filter nahi tootta.
+    const byCity = new Map<string, PublicSchool>();
+    for (const school of schools) {
+      if (!byCity.has(school.cityEn)) byCity.set(school.cityEn, school);
+    }
+    return [...byCity.entries()]
+      .map(([value, school]) => ({
+        value,
+        label: lang === 'hi' ? school.cityHi : school.cityEn,
+      }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [schools, lang]);
 
   const allClasses = useMemo(
     () => Array.from(new Set(schools.flatMap((school) => school.classes))).sort(),
@@ -38,8 +44,7 @@ export function SchoolsDirectory({ schools, lang, onSelectSchool }: SchoolsDirec
   const filtered = useMemo(() => {
     const needle = searchQuery.trim().toLowerCase();
     return schools.filter((school) => {
-      const city = lang === 'hi' ? school.cityHi : school.cityEn;
-      if (cityFilter !== 'ALL' && city !== cityFilter) return false;
+      if (cityFilter !== 'ALL' && school.cityEn !== cityFilter) return false;
       if (classFilter !== 'ALL' && !school.classes.includes(classFilter)) return false;
       if (!needle) return true;
       const haystack = [
@@ -54,7 +59,7 @@ export function SchoolsDirectory({ schools, lang, onSelectSchool }: SchoolsDirec
         .toLowerCase();
       return haystack.includes(needle);
     });
-  }, [schools, searchQuery, cityFilter, classFilter, lang]);
+  }, [schools, searchQuery, cityFilter, classFilter]);
 
   return (
     <div className="space-y-6">
@@ -109,8 +114,8 @@ export function SchoolsDirectory({ schools, lang, onSelectSchool }: SchoolsDirec
                 {lang === 'hi' ? 'सभी शहर (All Cities)' : 'All Cities'}
               </option>
               {cities.map((city) => (
-                <option key={city} value={city}>
-                  {city}
+                <option key={city.value} value={city.value}>
+                  {city.label}
                 </option>
               ))}
             </select>
@@ -157,6 +162,19 @@ export function SchoolsDirectory({ schools, lang, onSelectSchool }: SchoolsDirec
               ? 'शहर या कक्षा का फ़िल्टर बदलकर फिर कोशिश करें।'
               : 'Try a different city or class filter.'}
           </p>
+          <button
+            type="button"
+            onClick={() => {
+              setSearchQuery('');
+              setCityFilter('ALL');
+              setClassFilter('ALL');
+            }}
+            className="pm-btn-primary px-4 mt-4 cursor-pointer"
+          >
+            <span>
+              {lang === 'hi' ? 'फ़िल्टर रीसेट करें' : 'Reset filters'}
+            </span>
+          </button>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -238,12 +256,13 @@ export function SchoolsDirectory({ schools, lang, onSelectSchool }: SchoolsDirec
                     href={`https://wa.me/${school.whatsappNumber}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    aria-label={`${displayName} — ${
+                    aria-label={`${displayName}: ${
                       lang === 'hi' ? 'व्हाट्सएप पर संपर्क' : 'Contact on WhatsApp'
                     }`}
                     className="pm-btn-ghost min-h-11 px-3 cursor-pointer"
                   >
                     <MessageCircle className="w-4 h-4 text-success-700" aria-hidden="true" />
+                    <span>{lang === 'hi' ? 'व्हाट्सएप' : 'WhatsApp'}</span>
                   </a>
                 </div>
               </article>
