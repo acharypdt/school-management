@@ -10,8 +10,7 @@ export function BrandLogo({ size = 40 }: { size?: number }) {
       width={size}
       height={size}
       viewBox="0 0 64 64"
-      role="img"
-      aria-label="प्रज्ञा मित्र लोगो"
+      aria-hidden="true"
       className="shrink-0"
     >
       <defs>

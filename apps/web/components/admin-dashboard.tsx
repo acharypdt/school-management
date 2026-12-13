@@ -177,14 +177,14 @@ export function AdminDashboard({
       {/* टेनेंट आइसोलेशन और स्कूल हेडर बार */}
       <div className="pm-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 text-xs text-emerald-800 font-medium">
-            <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0" />
+          <div className="flex items-center gap-2 text-xs text-success-800 font-medium">
+            <ShieldCheck className="w-4 h-4 text-success-700 shrink-0" />
             <span>{t.isolationBadgeText}</span>
           </div>
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 mt-1">
+          <h1 className="text-h2 sm:text-h1 text-fg mt-1">
             {lang === 'hi' ? school.displayNameHi : school.displayNameEn} — एडमिन लीड डैशबोर्ड
           </h1>
-          <div className="text-xs text-slate-500 mt-0.5 font-mono">
+          <div className="text-caption text-fg-muted mt-0.5 font-mono">
             सबडोमेन: {schoolLabel(school.subdomain)} · व्हाट्सएप: +{school.whatsappNumber} · एडमिन: {school.adminEmail}
           </div>
         </div>
@@ -194,7 +194,7 @@ export function AdminDashboard({
             type="button"
             onClick={() => void handleExportCsv()}
             disabled={csvLoading}
-            className="pm-btn-primary px-4 py-2 text-xs whitespace-nowrap cursor-pointer"
+            className="pm-btn-primary px-4 whitespace-nowrap cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
             <span>{csvLoading ? 'एक्सपोर्ट हो रहा है...' : t.exportCsvBtn}</span>
@@ -202,7 +202,7 @@ export function AdminDashboard({
           <button
             type="button"
             onClick={onLogoutAdmin}
-            className="pm-btn-ghost px-3.5 py-2 whitespace-nowrap cursor-pointer"
+            className="pm-btn-ghost px-4 whitespace-nowrap cursor-pointer"
           >
             {t.adminLogoutBtn}
           </button>
@@ -212,7 +212,7 @@ export function AdminDashboard({
       {csvExportNotice && (
         <div
           role="status"
-          className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-lg text-xs font-medium text-emerald-900"
+          className="pm-alert-success"
         >
           {csvExportNotice}
         </div>
@@ -221,7 +221,7 @@ export function AdminDashboard({
       {actionError && (
         <div
           role="alert"
-          className="p-3.5 bg-red-50 border border-red-200 rounded-lg text-xs font-medium text-red-800"
+          className="pm-alert-error"
         >
           {actionError}
         </div>
@@ -229,54 +229,54 @@ export function AdminDashboard({
 
       {/* डैशबोर्ड काउंट्स: आज, इस सप्ताह, कुल, प्रवेश पूर्ण */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="pm-card pm-kpi-accent p-5">
-          <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">{t.kpiToday}</div>
+        <div className="pm-card pm-kpi-accent pm-tilt p-5">
+          <div className="text-caption font-semibold uppercase tracking-wide text-fg-muted">{t.kpiToday}</div>
           <div
-            className="text-3xl font-bold font-mono tabular-nums text-slate-900 mt-2"
+            className="text-3xl font-bold font-mono tabular-nums text-fg mt-2"
             data-testid="count-today"
           >
             {counts.todayCount}
           </div>
-          <div className="text-xs text-slate-500 mt-1">
+          <div className="text-caption text-fg-muted mt-1">
             आज प्राप्त नई इन्क्वायरी
           </div>
         </div>
 
-        <div className="pm-card pm-kpi-accent p-5">
-          <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">{t.kpiThisWeek}</div>
+        <div className="pm-card pm-kpi-accent pm-tilt p-5">
+          <div className="text-caption font-semibold uppercase tracking-wide text-fg-muted">{t.kpiThisWeek}</div>
           <div
-            className="text-3xl font-bold font-mono tabular-nums text-slate-900 mt-2"
+            className="text-3xl font-bold font-mono tabular-nums text-fg mt-2"
             data-testid="count-this-week"
           >
             {counts.thisWeekCount}
           </div>
-          <div className="text-xs text-slate-500 mt-1">
+          <div className="text-caption text-fg-muted mt-1">
             पिछले 7 दिनों में प्राप्त लीड्स
           </div>
         </div>
 
-        <div className="pm-card pm-kpi-accent p-5">
-          <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">{t.kpiTotal}</div>
+        <div className="pm-card pm-kpi-accent pm-tilt p-5">
+          <div className="text-caption font-semibold uppercase tracking-wide text-fg-muted">{t.kpiTotal}</div>
           <div
-            className="text-3xl font-bold font-mono tabular-nums text-slate-900 mt-2"
+            className="text-3xl font-bold font-mono tabular-nums text-fg mt-2"
             data-testid="count-total"
           >
             {counts.totalCount}
           </div>
-          <div className="text-xs text-slate-500 mt-1">
+          <div className="text-caption text-fg-muted mt-1">
             केवल {school.subdomain} स्कूल की लीड्स
           </div>
         </div>
 
-        <div className="pm-card pm-kpi-accent p-5">
-          <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">{t.kpiAdmitted}</div>
+        <div className="pm-card pm-kpi-accent pm-tilt p-5">
+          <div className="text-caption font-semibold uppercase tracking-wide text-fg-muted">{t.kpiAdmitted}</div>
           <div
-            className="text-3xl font-bold font-mono tabular-nums text-emerald-700 mt-2"
+            className="text-3xl font-bold font-mono tabular-nums text-success-700 mt-2"
             data-testid="count-admitted"
           >
             {counts.byStatus.ADMITTED}
           </div>
-          <div className="text-xs text-slate-500 mt-1">
+          <div className="text-caption text-fg-muted mt-1">
             एडमिटेड स्टेटस वाली लीड्स
           </div>
         </div>
@@ -284,12 +284,12 @@ export function AdminDashboard({
 
       {/* स्टेटस के अनुसार और क्लास के अनुसार काउंट्स (Interactive Filter Breakdown) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-6 bg-white border border-slate-200 rounded-xl p-5">
+        <div className="lg:col-span-6 pm-card p-5">
           <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-bold text-slate-900">
+            <h2 className="text-sm font-bold text-fg">
               {t.byStatusHeading}
             </h2>
-            <span className="text-xs text-slate-500">
+            <span className="text-xs text-fg-muted">
               न्यू → कॉन्टैक्टेड → विज़िटेड → एडमिटेड → लॉस्ट
             </span>
           </div>
@@ -300,18 +300,19 @@ export function AdminDashboard({
                 <button
                   key={statusKey}
                   type="button"
+                  aria-pressed={isSelected}
                   onClick={() =>
                     setSelectedStatus(isSelected ? 'ALL' : statusKey)
                   }
-                  className={`p-3 rounded-lg border text-left transition-colors cursor-pointer ${
+                  className={`min-h-11 p-3 rounded-lg border text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
                     isSelected
                       ? 'bg-navy-900 text-white border-navy-900 shadow-sm'
-                      : 'bg-slate-50/70 hover:bg-slate-100 text-slate-900 border-slate-200'
+                      : 'bg-surface-muted text-fg border-border'
                   }`}
                 >
                   <div
                     className={`text-xs font-medium truncate ${
-                      isSelected ? 'text-slate-200' : 'text-slate-600'
+                      isSelected ? 'text-navy-100' : 'text-fg-muted'
                     }`}
                   >
                     {lang === 'hi'
@@ -327,12 +328,12 @@ export function AdminDashboard({
           </div>
         </div>
 
-        <div className="lg:col-span-6 bg-white border border-slate-200 rounded-xl p-5">
+        <div className="lg:col-span-6 pm-card p-5">
           <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-bold text-slate-900">
+            <h2 className="text-sm font-bold text-fg">
               {t.byClassHeading}
             </h2>
-            <span className="text-xs text-slate-500">
+            <span className="text-xs text-fg-muted">
               फ़िल्टर करने के लिए कक्षा चुनें
             </span>
           </div>
@@ -343,13 +344,14 @@ export function AdminDashboard({
                 <button
                   key={clsName}
                   type="button"
+                  aria-pressed={isSelected}
                   onClick={() =>
                     setSelectedClass(isSelected ? 'ALL' : clsName)
                   }
-                  className={`px-3 py-2.5 rounded-lg border text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                  className={`min-h-11 px-3 py-2.5 rounded-lg border text-left flex items-center justify-between gap-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
                     isSelected
                       ? 'bg-navy-900 text-white border-navy-900 shadow-sm'
-                      : 'bg-slate-50/70 hover:bg-slate-100 text-slate-800 border-slate-200'
+                      : 'bg-surface-muted text-fg border-border'
                   }`}
                 >
                   <span className="text-xs font-medium truncate">{clsName}</span>
@@ -366,24 +368,32 @@ export function AdminDashboard({
       {/* एडमिन फ़िल्टर बार: नाम या फोन से सर्च; क्लास, स्टेटस, डेट के अनुसार फ़िल्टर */}
       <div className="pm-card p-5 space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
-          <div className="md:col-span-4 relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="search"
-              aria-label={t.filterSearchPlaceholder}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={t.filterSearchPlaceholder}
-              className="w-full pl-9 pr-3.5 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-600"
-            />
+          <div className="md:col-span-4">
+            <label className="pm-label" htmlFor="filter-search">
+              {t.filterSearchPlaceholder}
+            </label>
+            <div className="relative">
+              <Search aria-hidden="true" className="w-4 h-4 text-fg-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                id="filter-search"
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t.filterSearchPlaceholder}
+                className="pm-input pl-9"
+              />
+            </div>
           </div>
 
           <div className="md:col-span-3">
+            <label className="pm-label" htmlFor="filter-class">
+              कक्षा के अनुसार फ़िल्टर करें
+            </label>
             <select
-              aria-label="कक्षा के अनुसार फ़िल्टर करें"
+              id="filter-class"
               value={selectedClass}
               onChange={(e) => setSelectedClass(e.target.value)}
-              className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-600"
+              className="pm-input"
             >
               <option value="ALL">{t.filterAllClasses}</option>
               {school.classes.map((cls) => (
@@ -395,13 +405,16 @@ export function AdminDashboard({
           </div>
 
           <div className="md:col-span-2">
+            <label className="pm-label" htmlFor="filter-status">
+              स्टेटस के अनुसार फ़िल्टर करें
+            </label>
             <select
-              aria-label="स्टेटस के अनुसार फ़िल्टर करें"
+              id="filter-status"
               value={selectedStatus}
               onChange={(e) =>
                 setSelectedStatus(e.target.value as LeadStatus | 'ALL')
               }
-              className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-600"
+              className="pm-input"
             >
               <option value="ALL">{t.filterAllStatuses}</option>
               {LEAD_STATUS_ORDER.map((st) => (
@@ -412,28 +425,33 @@ export function AdminDashboard({
             </select>
           </div>
 
-          <div className="md:col-span-3 flex items-center gap-2">
-            <select
-              aria-label="तारीख के अनुसार फ़िल्टर करें"
-              value={selectedDateMode}
-              onChange={(e) => setSelectedDateMode(e.target.value)}
-              className="flex-1 px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-600"
-            >
-              <option value="ALL">{t.filterDateAll}</option>
-              <option value="TODAY">{t.filterDateToday}</option>
-              <option value="THIS_WEEK">{t.filterDateWeek}</option>
-              <option value="CUSTOM">विशेष तारीख (Specific Date)</option>
-            </select>
+          <div className="md:col-span-3">
+            <label className="pm-label" htmlFor="filter-date">
+              तारीख के अनुसार फ़िल्टर करें
+            </label>
+            <div className="flex items-center gap-2">
+              <select
+                id="filter-date"
+                value={selectedDateMode}
+                onChange={(e) => setSelectedDateMode(e.target.value)}
+                className="pm-input flex-1"
+              >
+                <option value="ALL">{t.filterDateAll}</option>
+                <option value="TODAY">{t.filterDateToday}</option>
+                <option value="THIS_WEEK">{t.filterDateWeek}</option>
+                <option value="CUSTOM">विशेष तारीख (Specific Date)</option>
+              </select>
 
-            <button
-              type="button"
-              onClick={handleResetFilters}
-              title={t.resetFiltersBtn}
-              className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>रीसेट</span>
-            </button>
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                title={t.resetFiltersBtn}
+                className="pm-btn-ghost min-h-11 px-3 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>रीसेट</span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -441,7 +459,7 @@ export function AdminDashboard({
           <div className="flex items-center gap-3 pt-1">
             <label
               htmlFor="custom-date-filter"
-              className="text-xs font-medium text-slate-700"
+              className="pm-label"
             >
               तारीख चुनें (YYYY-MM-DD):
             </label>
@@ -450,7 +468,7 @@ export function AdminDashboard({
               type="date"
               value={customDate}
               onChange={(e) => setCustomDate(e.target.value)}
-              className="px-3 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded-lg"
+              className="pm-input w-auto"
             />
           </div>
         )}
@@ -458,36 +476,36 @@ export function AdminDashboard({
 
       {/* लीड्स की मुख्य तालिका (Leads Pipeline Table) */}
       <div className="pm-card overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
-          <div className="text-sm font-bold text-slate-900">
+        <div className="px-5 py-3.5 border-b border-border flex items-center justify-between">
+          <div className="text-sm font-bold text-fg">
             सभी एडमिशन लीड्स ({filteredLeads.length} / {isolatedLeads.length})
           </div>
-          <div className="text-xs text-slate-500 font-mono">
+          <div className="text-xs text-fg-muted font-mono">
             टेनेंट: {school.subdomain}
           </div>
         </div>
 
         {filteredLeads.length === 0 ? (
           <div className="p-10 text-center">
-            <p className="text-sm font-medium text-slate-800">
+            <p className="text-small font-medium text-fg-muted">
               चयनित फ़िल्टर के अनुसार कोई एडमिशन लीड नहीं मिली।
             </p>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-small text-fg-muted mt-1">
               आप फ़िल्टर रीसेट कर सकते हैं या पब्लिक एडमिशन फॉर्म से नई इन्क्वायरी जोड़ सकते हैं।
             </p>
             <button
               type="button"
               onClick={handleResetFilters}
-              className="mt-4 px-4 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors"
+              className="pm-btn-primary min-h-11 mt-4"
             >
               {t.resetFiltersBtn}
             </button>
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full min-w-[680px] text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold text-slate-600">
+                <tr className="border-b border-border bg-surface-muted text-caption font-semibold text-fg-muted">
                   <th className="py-3 px-4">{t.tableColRef}</th>
                   <th className="py-3 px-4">{t.tableColStudent}</th>
                   <th className="py-3 px-4">{t.tableColPhone}</th>
@@ -496,7 +514,7 @@ export function AdminDashboard({
                   <th className="py-3 px-4 min-w-[260px]">{t.tableColNotes}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200 text-xs">
+              <tbody className="divide-y divide-border text-xs">
                 {filteredLeads.map((lead) => {
                   const nextStatus = getNextStatus(lead.status);
                   const currentNoteValue =
@@ -507,49 +525,49 @@ export function AdminDashboard({
                   return (
                     <tr
                       key={lead.id}
-                      className="hover:bg-slate-50/70 transition-colors align-top"
+                      className="hover:bg-surface-muted/70 transition-colors align-top"
                     >
                       <td className="py-3.5 px-4 font-mono tabular-nums whitespace-nowrap">
-                        <div className="font-bold text-slate-900">
+                        <div className="font-bold text-fg">
                           {lead.referenceNumber}
                         </div>
-                        <div className="text-slate-500 mt-0.5">
+                        <div className="text-fg-muted mt-0.5">
                           {toDateKey(lead.createdAt)}
                         </div>
                       </td>
 
                       <td className="py-3.5 px-4">
-                        <div className="font-bold text-slate-900 text-sm">
+                        <div className="font-bold text-fg text-sm">
                           {lead.studentName}
                         </div>
                         {lead.parentName && (
-                          <div className="text-slate-600 mt-0.5">
+                          <div className="text-fg-muted mt-0.5">
                             अभिभावक: {lead.parentName}
                           </div>
                         )}
                         {lead.message && (
-                          <div className="text-slate-500 mt-1 max-w-xs leading-relaxed">
+                          <div className="text-fg-muted mt-1 max-w-xs leading-relaxed">
                             संदेश: &ldquo;{lead.message}&rdquo;
                           </div>
                         )}
                       </td>
 
                       <td className="py-3.5 px-4 font-mono tabular-nums whitespace-nowrap">
-                        <div className="font-semibold text-slate-900">
+                        <div className="font-semibold text-fg">
                           {lead.phone}
                         </div>
                         <a
                           href={lead.whatsappUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-emerald-700 hover:underline mt-1 font-sans"
+                          className="inline-flex min-h-11 items-center gap-1 text-success-700 hover:underline mt-1 font-sans"
                         >
                           <span>व्हाट्सएप चैट</span>
                           <ExternalLink className="w-3 h-3" />
                         </a>
                       </td>
 
-                      <td className="py-3.5 px-4 font-medium text-slate-900 whitespace-nowrap">
+                      <td className="py-3.5 px-4 font-medium text-fg whitespace-nowrap">
                         {lead.className}
                       </td>
 
@@ -563,7 +581,7 @@ export function AdminDashboard({
                                 status: e.target.value as LeadStatus,
                               })
                             }
-                            className="w-full px-2.5 py-1.5 text-xs font-semibold bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-600"
+                            className="pm-input min-h-11"
                           >
                             {LEAD_STATUS_ORDER.map((st) => (
                               <option key={st} value={st}>
@@ -578,7 +596,7 @@ export function AdminDashboard({
                               onClick={() =>
                                 void onUpdateLead(lead.id, { status: nextStatus })
                               }
-                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                              className="min-h-11 px-3 text-small text-warning-800 bg-warning-50 border border-warning-200 hover:bg-warning-100 inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
                             >
                               <span>
                                 अगला: {LEAD_STATUS_LABELS[nextStatus].hi}
@@ -602,19 +620,19 @@ export function AdminDashboard({
                               }))
                             }
                             placeholder="काउंसलर / फॉलो-अप नोट लिखें..."
-                            className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-600"
+                            className="pm-input"
                           />
                           <div className="flex items-center justify-between">
                             <button
                               type="button"
                               onClick={() => handleSaveNote(lead)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                              className="pm-btn-primary min-h-11"
                             >
                               <Save className="w-3 h-3" />
                               <span>{t.saveNoteBtn}</span>
                             </button>
                             {savedLeadId === lead.id && (
-                              <span className="text-xs font-medium text-emerald-700">
+                              <span role="status" className="text-caption font-medium text-success-700">
                                 ✓ {t.noteSavedLabel}
                               </span>
                             )}
@@ -630,14 +648,14 @@ export function AdminDashboard({
         )}
         {hasMoreLeads && onLoadMoreLeads && (
           <div className="px-5 py-4 border-t border-navy-100 bg-navy-50/60 flex flex-col sm:flex-row items-center justify-between gap-3">
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-fg-muted">
               {filteredLeads.length} लीड्स लोड हैं — बाकी देखने के लिए और लोड करें।
             </p>
             <button
               type="button"
               onClick={() => void onLoadMoreLeads()}
               disabled={loadingMoreLeads}
-              className="pm-btn-primary px-4 py-2 text-xs cursor-pointer"
+              className="pm-btn-primary px-4 cursor-pointer"
             >
               {loadingMoreLeads ? 'लोड हो रहा है...' : 'और लोड करें'}
             </button>

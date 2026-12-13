@@ -172,20 +172,20 @@ export function SchoolSettingsPanel({
     <form onSubmit={handleSaveAll} className="space-y-6">
       <div className="pm-card p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <div className="text-xs font-semibold text-amber-800">
+          <div className="text-xs font-semibold text-warning-800">
             स्कूल-लेवल कॉन्फ़िगरेशन · {schoolLabel(school.subdomain)}
           </div>
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 mt-1">
+          <h1 className="text-h1 text-fg mt-1">
             {lang === 'hi' ? school.displayNameHi : school.displayNameEn} — स्कूल सेटिंग्स
           </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-caption text-fg-muted mt-0.5">
             डिस्प्ले नेम, व्हाट्सएप नंबर, क्लास लिस्ट, पब्लिक फॉर्म फील्ड्स और प्रति-स्कूल फीचर ऑन/ऑफ नियंत्रित करें।
           </p>
         </div>
 
         <div className="flex items-center gap-3 shrink-0">
           {saveSuccess && (
-            <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-success-700">
               <Check className="w-4 h-4" />
               <span>सेटिंग्स सेव हो गईं!</span>
             </span>
@@ -204,7 +204,7 @@ export function SchoolSettingsPanel({
       {saveError && (
         <div
           role="alert"
-          className="p-3.5 bg-red-50 border border-red-200 rounded-lg text-xs font-medium text-red-800"
+          className="pm-alert-error"
         >
           {saveError}
         </div>
@@ -213,15 +213,15 @@ export function SchoolSettingsPanel({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* 1. स्कूल पहचान और व्हाट्सएप नंबर */}
         <div className="lg:col-span-6 pm-card p-6 space-y-4">
-          <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-            <Sliders className="w-4 h-4 text-slate-700" />
+          <h2 className="text-h2 text-fg flex items-center gap-2">
+            <Sliders className="w-4 h-4 text-fg-muted" />
             <span>1. डिस्प्ले नेम और व्हाट्सएप नंबर</span>
           </h2>
 
           <div>
             <label
               htmlFor="settings-display-hi"
-              className="block text-xs font-semibold text-slate-700 mb-1"
+              className="pm-label"
             >
               स्कूल डिस्प्ले नेम (हिंदी)
             </label>
@@ -230,14 +230,14 @@ export function SchoolSettingsPanel({
               type="text"
               value={displayNameHi}
               onChange={(e) => setDisplayNameHi(e.target.value)}
-              className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg"
+              className="pm-input"
             />
           </div>
 
           <div>
             <label
               htmlFor="settings-display-en"
-              className="block text-xs font-semibold text-slate-700 mb-1"
+              className="pm-label"
             >
               स्कूल डिस्प्ले नेम (English)
             </label>
@@ -246,7 +246,7 @@ export function SchoolSettingsPanel({
               type="text"
               value={displayNameEn}
               onChange={(e) => setDisplayNameEn(e.target.value)}
-              className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg"
+              className="pm-input"
             />
           </div>
 
@@ -254,7 +254,7 @@ export function SchoolSettingsPanel({
             <div>
               <label
                 htmlFor="settings-whatsapp"
-                className="block text-xs font-semibold text-slate-700 mb-1"
+                className="pm-label"
               >
                 स्कूल का व्हाट्सएप नंबर (कोड सहित)
               </label>
@@ -263,14 +263,14 @@ export function SchoolSettingsPanel({
                 type="tel"
                 value={whatsappNumber}
                 onChange={(e) => setWhatsappNumber(e.target.value)}
-                className="w-full px-3.5 py-2 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-lg"
+                className="pm-input font-mono tabular-nums"
               />
             </div>
 
             <div>
               <label
                 htmlFor="settings-city"
-                className="block text-xs font-semibold text-slate-700 mb-1"
+                className="pm-label"
               >
                 शहर / परिसर (City / Campus)
               </label>
@@ -279,7 +279,7 @@ export function SchoolSettingsPanel({
                 type="text"
                 value={cityHi}
                 onChange={(e) => setCityHi(e.target.value)}
-                className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg"
+                className="pm-input"
               />
             </div>
           </div>
@@ -288,27 +288,27 @@ export function SchoolSettingsPanel({
         {/* 2. पब्लिक फॉर्म फील्ड्स और प्रति-स्कूल फीचर ऑन/ऑफ */}
         <div className="lg:col-span-6 pm-card p-6 space-y-5">
           <div>
-            <h2 className="text-base font-bold text-slate-900">
+            <h2 className="text-h2 text-fg">
               2. कौन से पब्लिक फॉर्म फील्ड दिखाने हैं (Form Field Visibility)
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-caption text-fg-muted mt-0.5">
               छात्र का नाम, फ़ोन नंबर और क्लास अनिवार्य हैं। आप अभिभावक का नाम और संदेश फील्ड ऑन/ऑफ कर सकते हैं।
             </p>
 
             <div className="mt-3 space-y-2.5 text-xs">
-              <div className="flex items-center justify-between py-2 px-3 bg-slate-50 border border-slate-200 rounded-lg">
-                <span className="font-medium text-slate-700">
+              <div className="flex items-center justify-between py-2 px-3 bg-surface-muted border border-border rounded-lg">
+                <span className="font-medium text-fg">
                   छात्र का नाम · फ़ोन नंबर · कक्षा (अनिवार्य फील्ड्स)
                 </span>
-                <span className="font-semibold text-slate-500">हमेशा चालू (Required)</span>
+                <span className="font-semibold text-fg-muted">हमेशा चालू (Required)</span>
               </div>
 
-              <div className="flex items-center justify-between py-2 px-3 bg-white border border-slate-200 rounded-lg">
+              <div className="flex items-center justify-between py-2 px-3 bg-white border border-border rounded-lg">
                 <div>
-                  <div className="font-semibold text-slate-900">
+                  <div className="font-semibold text-fg">
                     पैरेंट / अभिभावक का नाम (Parent Name Field)
                   </div>
-                  <div className="text-slate-500">
+                  <div className="text-fg-muted">
                     पब्लिक एडमिशन फॉर्म में पैरेंट का नाम दिखाएं
                   </div>
                 </div>
@@ -316,34 +316,35 @@ export function SchoolSettingsPanel({
                   type="button"
                   role="switch"
                   aria-checked={visibleFields.parentName}
+                  aria-label={`पैरेंट / अभिभावक का नाम (Parent Name Field): ${visibleFields.parentName ? 'चालू' : 'बंद'}`}
                   onClick={() =>
                     setVisibleFields((prev) => ({
                       ...prev,
                       parentName: !prev.parentName,
                     }))
                   }
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md font-semibold text-xs border border-slate-300 cursor-pointer"
+                  className="inline-flex min-h-11 min-w-11 items-center gap-1.5 px-3 py-1.5 rounded-md font-semibold text-xs border border-border-input cursor-pointer"
                 >
                   {visibleFields.parentName ? (
                     <>
-                      <ToggleRight className="w-4 h-4 text-emerald-700" />
-                      <span className="text-emerald-800">चालू (On)</span>
+                      <ToggleRight aria-hidden="true" className="w-4 h-4 text-success-700" />
+                      <span className="text-success-800">चालू (On)</span>
                     </>
                   ) : (
                     <>
-                      <ToggleLeft className="w-4 h-4 text-slate-400" />
-                      <span className="text-slate-600">बंद (Off)</span>
+                      <ToggleLeft aria-hidden="true" className="w-4 h-4 text-fg-faint" />
+                      <span className="text-fg-muted">बंद (Off)</span>
                     </>
                   )}
                 </button>
               </div>
 
-              <div className="flex items-center justify-between py-2 px-3 bg-white border border-slate-200 rounded-lg">
+              <div className="flex items-center justify-between py-2 px-3 bg-white border border-border rounded-lg">
                 <div>
-                  <div className="font-semibold text-slate-900">
+                  <div className="font-semibold text-fg">
                     संदेश / प्रश्न (Message Field)
                   </div>
-                  <div className="text-slate-500">
+                  <div className="text-fg-muted">
                     पब्लिक एडमिशन फॉर्म में मुक्त संदेश बॉक्स दिखाएं
                   </div>
                 </div>
@@ -351,23 +352,24 @@ export function SchoolSettingsPanel({
                   type="button"
                   role="switch"
                   aria-checked={visibleFields.message}
+                  aria-label={`संदेश / प्रश्न (Message Field): ${visibleFields.message ? 'चालू' : 'बंद'}`}
                   onClick={() =>
                     setVisibleFields((prev) => ({
                       ...prev,
                       message: !prev.message,
                     }))
                   }
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md font-semibold text-xs border border-slate-300 cursor-pointer"
+                  className="inline-flex min-h-11 min-w-11 items-center gap-1.5 px-3 py-1.5 rounded-md font-semibold text-xs border border-border-input cursor-pointer"
                 >
                   {visibleFields.message ? (
                     <>
-                      <ToggleRight className="w-4 h-4 text-emerald-700" />
-                      <span className="text-emerald-800">चालू (On)</span>
+                      <ToggleRight aria-hidden="true" className="w-4 h-4 text-success-700" />
+                      <span className="text-success-800">चालू (On)</span>
                     </>
                   ) : (
                     <>
-                      <ToggleLeft className="w-4 h-4 text-slate-400" />
-                      <span className="text-slate-600">बंद (Off)</span>
+                      <ToggleLeft aria-hidden="true" className="w-4 h-4 text-fg-faint" />
+                      <span className="text-fg-muted">बंद (Off)</span>
                     </>
                   )}
                 </button>
@@ -375,21 +377,21 @@ export function SchoolSettingsPanel({
             </div>
           </div>
 
-          <div className="pt-4 border-t border-slate-200">
-            <h2 className="text-base font-bold text-slate-900">
+          <div className="pt-4 border-t border-border">
+            <h2 className="text-h2 text-fg">
               3. प्रति-स्कूल फीचर ऑन/ऑफ (Per-School Feature Flags)
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-caption text-fg-muted mt-0.5">
               प्रत्येक स्कूल के लिए मॉड्यूल्स को स्वतंत्र रूप से चालू या बंद करें (अभी इन्क्वायरी, बाद में और)।
             </p>
 
             <div className="mt-3 space-y-2.5 text-xs">
-              <div className="flex items-center justify-between py-2 px-3 bg-white border border-slate-200 rounded-lg">
+              <div className="flex items-center justify-between py-2 px-3 bg-white border border-border rounded-lg">
                 <div>
-                  <div className="font-semibold text-slate-900">
+                  <div className="font-semibold text-fg">
                     ऑनलाइन एडमिशन इन्क्वायरी मॉड्यूल (Admission Inquiry Feature)
                   </div>
-                  <div className="text-slate-500">
+                  <div className="text-fg-muted">
                     पैरेंट्स के लिए पब्लिक एडमिशन फॉर्म स्वीकार करें
                   </div>
                 </div>
@@ -397,34 +399,35 @@ export function SchoolSettingsPanel({
                   type="button"
                   role="switch"
                   aria-checked={features.admissionInquiry}
+                  aria-label={`ऑनलाइन एडमिशन इन्क्वायरी मॉड्यूल (Admission Inquiry Feature): ${features.admissionInquiry ? 'चालू' : 'बंद'}`}
                   onClick={() =>
                     setFeatures((prev) => ({
                       ...prev,
                       admissionInquiry: !prev.admissionInquiry,
                     }))
                   }
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md font-semibold text-xs border border-slate-300 cursor-pointer"
+                  className="inline-flex min-h-11 min-w-11 items-center gap-1.5 px-3 py-1.5 rounded-md font-semibold text-xs border border-border-input cursor-pointer"
                 >
                   {features.admissionInquiry ? (
                     <>
-                      <ToggleRight className="w-4 h-4 text-emerald-700" />
-                      <span className="text-emerald-800">चालू (On)</span>
+                      <ToggleRight aria-hidden="true" className="w-4 h-4 text-success-700" />
+                      <span className="text-success-800">चालू (On)</span>
                     </>
                   ) : (
                     <>
-                      <ToggleLeft className="w-4 h-4 text-slate-400" />
-                      <span className="text-slate-600">बंद (Off)</span>
+                      <ToggleLeft aria-hidden="true" className="w-4 h-4 text-fg-faint" />
+                      <span className="text-fg-muted">बंद (Off)</span>
                     </>
                   )}
                 </button>
               </div>
 
-              <div className="flex items-center justify-between py-2 px-3 bg-white border border-slate-200 rounded-lg">
+              <div className="flex items-center justify-between py-2 px-3 bg-white border border-border rounded-lg">
                 <div>
-                  <div className="font-semibold text-slate-900">
+                  <div className="font-semibold text-fg">
                     व्हाट्सएप नोटिफिकेशन अलर्ट (WhatsApp Alert Dispatch)
                   </div>
-                  <div className="text-slate-500">
+                  <div className="text-fg-muted">
                     सबमिट करने पर स्कूल के व्हाट्सएप नंबर पर तुरंत सूचित करें
                   </div>
                 </div>
@@ -432,34 +435,35 @@ export function SchoolSettingsPanel({
                   type="button"
                   role="switch"
                   aria-checked={features.whatsappNotification}
+                  aria-label={`व्हाट्सएप नोटिफिकेशन अलर्ट (WhatsApp Alert Dispatch): ${features.whatsappNotification ? 'चालू' : 'बंद'}`}
                   onClick={() =>
                     setFeatures((prev) => ({
                       ...prev,
                       whatsappNotification: !prev.whatsappNotification,
                     }))
                   }
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md font-semibold text-xs border border-slate-300 cursor-pointer"
+                  className="inline-flex min-h-11 min-w-11 items-center gap-1.5 px-3 py-1.5 rounded-md font-semibold text-xs border border-border-input cursor-pointer"
                 >
                   {features.whatsappNotification ? (
                     <>
-                      <ToggleRight className="w-4 h-4 text-emerald-700" />
-                      <span className="text-emerald-800">चालू (On)</span>
+                      <ToggleRight aria-hidden="true" className="w-4 h-4 text-success-700" />
+                      <span className="text-success-800">चालू (On)</span>
                     </>
                   ) : (
                     <>
-                      <ToggleLeft className="w-4 h-4 text-slate-400" />
-                      <span className="text-slate-600">बंद (Off)</span>
+                      <ToggleLeft aria-hidden="true" className="w-4 h-4 text-fg-faint" />
+                      <span className="text-fg-muted">बंद (Off)</span>
                     </>
                   )}
                 </button>
               </div>
 
-              <div className="flex items-center justify-between py-2 px-3 bg-white border border-slate-200 rounded-lg">
+              <div className="flex items-center justify-between py-2 px-3 bg-white border border-border rounded-lg">
                 <div>
-                  <div className="font-semibold text-slate-900">
+                  <div className="font-semibold text-fg">
                     पैरेंट रेफरेंस स्टेटस ट्रैकर (Reference Status Lookup)
                   </div>
-                  <div className="text-slate-500">
+                  <div className="text-fg-muted">
                     पैरेंट्स को रेफरेंस नंबर से आवेदन स्थिति देखने दें
                   </div>
                 </div>
@@ -467,23 +471,24 @@ export function SchoolSettingsPanel({
                   type="button"
                   role="switch"
                   aria-checked={features.referenceStatusLookup}
+                  aria-label={`पैरेंट रेफरेंस स्टेटस ट्रैकर (Reference Status Lookup): ${features.referenceStatusLookup ? 'चालू' : 'बंद'}`}
                   onClick={() =>
                     setFeatures((prev) => ({
                       ...prev,
                       referenceStatusLookup: !prev.referenceStatusLookup,
                     }))
                   }
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md font-semibold text-xs border border-slate-300 cursor-pointer"
+                  className="inline-flex min-h-11 min-w-11 items-center gap-1.5 px-3 py-1.5 rounded-md font-semibold text-xs border border-border-input cursor-pointer"
                 >
                   {features.referenceStatusLookup ? (
                     <>
-                      <ToggleRight className="w-4 h-4 text-emerald-700" />
-                      <span className="text-emerald-800">चालू (On)</span>
+                      <ToggleRight aria-hidden="true" className="w-4 h-4 text-success-700" />
+                      <span className="text-success-800">चालू (On)</span>
                     </>
                   ) : (
                     <>
-                      <ToggleLeft className="w-4 h-4 text-slate-400" />
-                      <span className="text-slate-600">बंद (Off)</span>
+                      <ToggleLeft aria-hidden="true" className="w-4 h-4 text-fg-faint" />
+                      <span className="text-fg-muted">बंद (Off)</span>
                     </>
                   )}
                 </button>
@@ -495,10 +500,10 @@ export function SchoolSettingsPanel({
 
       {/* 3. स्कूल क्लास लिस्ट कॉन्फ़िगरेशन */}
       <div className="pm-card p-6">
-        <h2 className="text-base font-bold text-navy-950">
+        <h2 className="text-h2 text-fg">
           4. स्कूल क्लास लिस्ट (Configured Class List)
         </h2>
-        <p className="text-xs text-slate-500 mt-0.5">
+        <p className="text-caption text-fg-muted mt-0.5">
           पब्लिक एडमिशन फॉर्म और एडमिन फ़िल्टर में दिखाई देने वाली कक्षाएं यहां से जोड़ें या हटाएं।
         </p>
 
@@ -506,7 +511,7 @@ export function SchoolSettingsPanel({
           {classes.map((cls) => (
             <div
               key={cls}
-              className="inline-flex items-center gap-2 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-800"
+              className="inline-flex items-center gap-2 px-3 py-1.5 bg-surface-muted border border-border rounded-lg text-xs font-medium text-fg"
             >
               <span>{cls}</span>
               {classes.length > 1 && (
@@ -514,7 +519,7 @@ export function SchoolSettingsPanel({
                   type="button"
                   onClick={() => handleRemoveClass(cls)}
                   aria-label={`${cls} को हटाएं`}
-                  className="text-slate-400 hover:text-red-600 transition-colors cursor-pointer"
+                  className="-my-1.5 -mr-2 inline-flex min-h-11 min-w-11 items-center justify-center px-2.5 text-fg-faint hover:text-danger-600"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -523,36 +528,39 @@ export function SchoolSettingsPanel({
           ))}
         </div>
 
-        <div className="mt-4 flex flex-col sm:flex-row gap-2 max-w-md">
-          <input
-            type="text"
-            aria-label="नई कक्षा का नाम"
-            value={newClassInput}
-            onChange={(e) => setNewClassInput(e.target.value)}
-            placeholder="उदा. कक्षा 12 - कला (Class 12 Arts)"
-            className="flex-1 px-3.5 py-2 text-xs bg-white border border-slate-300 rounded-lg"
-          />
-          <button
-            type="button"
-            onClick={handleAddClass}
-            className="pm-btn-amber px-4 py-2 text-xs whitespace-nowrap cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>नई कक्षा जोड़ें</span>
-          </button>
+        <div className="mt-4 max-w-md">
+          <label className="pm-label" htmlFor="settings-new-class">नई कक्षा का नाम</label>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              id="settings-new-class"
+              type="text"
+              value={newClassInput}
+              onChange={(e) => setNewClassInput(e.target.value)}
+              placeholder="उदा. कक्षा 12 - कला (Class 12 Arts)"
+              className="pm-input flex-1"
+            />
+            <button
+              type="button"
+              onClick={handleAddClass}
+              className="pm-btn-amber px-4 whitespace-nowrap cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>नई कक्षा जोड़ें</span>
+            </button>
+          </div>
         </div>
       </div>
     </form>
 
     <section className="mt-6 pm-card p-6">
-      <div className="flex items-center gap-2 text-xs font-semibold text-amber-800">
+      <div className="flex items-center gap-2 text-xs font-semibold text-warning-800">
         <KeyRound className="w-4 h-4" />
         <span>{resetToken ? 'पासवर्ड रीसेट करें' : 'एडमिन पासवर्ड बदलें'}</span>
       </div>
-      <h2 className="text-lg font-bold text-slate-900 mt-1">
+      <h2 className="text-h2 text-fg mt-1">
         {resetToken ? 'नया पासवर्ड सेट करें' : 'अपना पासवर्ड खुद बदलें'}
       </h2>
-      <p className="text-xs text-slate-500 mt-0.5">
+      <p className="text-caption text-fg-muted mt-0.5">
         {resetToken
           ? 'ईमेल लिंक से आए हैं — बस नया पासवर्ड डालें। कम से कम 8 अक्षर, एक अक्षर (A-Z) और एक अंक (0-9) ज़रूरी है।'
           : 'वर्तमान पासवर्ड डालकर नया पासवर्ड सेट करें। नया पासवर्ड कम से कम 8 अक्षरों का हो, एक अक्षर (A-Z) और एक अंक (0-9) ज़रूरी है।'}
@@ -560,40 +568,49 @@ export function SchoolSettingsPanel({
 
       <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-2xl">
         {!resetToken && (
-        <input
-          type="password"
-          aria-label="वर्तमान पासवर्ड"
-          value={currentPassword}
-          onChange={(event) => setCurrentPassword(event.target.value)}
-          placeholder="वर्तमान पासवर्ड"
-          className="px-3.5 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg"
-        />
+          <div>
+            <label className="pm-label" htmlFor="settings-current-pw">वर्तमान पासवर्ड</label>
+            <input
+              id="settings-current-pw"
+              type="password"
+              value={currentPassword}
+              onChange={(event) => setCurrentPassword(event.target.value)}
+              placeholder="वर्तमान पासवर्ड"
+              className="pm-input font-mono"
+            />
+          </div>
         )}
-        <input
-          type="password"
-          aria-label="नया पासवर्ड"
-          value={newPassword}
-          onChange={(event) => setNewPassword(event.target.value)}
-          placeholder="नया पासवर्ड (8+ अक्षर)"
-          className="px-3.5 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg"
-        />
-        <input
-          type="password"
-          aria-label="नया पासवर्ड दोबारा"
-          value={confirmPassword}
-          onChange={(event) => setConfirmPassword(event.target.value)}
-          placeholder="नया पासवर्ड दोबारा"
-          className="px-3.5 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg"
-        />
+        <div>
+          <label className="pm-label" htmlFor="settings-new-pw">नया पासवर्ड</label>
+          <input
+            id="settings-new-pw"
+            type="password"
+            value={newPassword}
+            onChange={(event) => setNewPassword(event.target.value)}
+            placeholder="नया पासवर्ड (8+ अक्षर)"
+            className="pm-input font-mono"
+          />
+        </div>
+        <div>
+          <label className="pm-label" htmlFor="settings-confirm-pw">नया पासवर्ड दोबारा</label>
+          <input
+            id="settings-confirm-pw"
+            type="password"
+            value={confirmPassword}
+            onChange={(event) => setConfirmPassword(event.target.value)}
+            placeholder="नया पासवर्ड दोबारा"
+            className="pm-input font-mono"
+          />
+        </div>
       </div>
 
       {passwordError && (
-        <p role="alert" className="mt-3 text-xs font-medium text-red-800 bg-red-50 border border-red-200 rounded-lg p-3 max-w-2xl">
+        <p role="alert" className="pm-alert-error mt-3 max-w-2xl">
           {passwordError}
         </p>
       )}
       {passwordSuccess && (
-        <p className="mt-3 text-xs font-semibold text-emerald-700">
+        <p role="status" className="mt-3 text-small text-success-700">
           पासवर्ड बदल दिया गया। अगली बार नए पासवर्ड से लॉगिन करें।
         </p>
       )}

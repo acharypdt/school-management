@@ -119,35 +119,35 @@ export function NewSchoolConfigPanel({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
       <div className="lg:col-span-7 pm-card p-6 sm:p-8">
-        <div className="text-xs font-semibold text-amber-800 mb-1">
+        <div className="text-xs font-semibold text-warning-800 mb-1">
           ज़ीरो-कोड मल्टी-टेनेंट ऑनबोर्डिंग · Zero-Code School Setup
         </div>
-        <h1 className="text-2xl font-bold text-slate-900">
+        <h1 className="text-2xl font-bold text-fg">
           केवल कॉन्फ़िगरेशन द्वारा नया स्कूल सेट अप करें (कोई कोड चेंज नहीं)
         </h1>
-        <p className="mt-1.5 text-sm text-slate-600 leading-relaxed">
+        <p className="mt-1.5 text-sm text-fg-muted leading-relaxed">
           नया स्कूल जोड़ने के लिए किसी डेवलपर या कोड बदलाव की आवश्यकता नहीं है। नीचे स्कूल का सबडोमेन, व्हाट्सएप नंबर और कक्षाएं कॉन्फ़िगर करें — सिस्टम तुरंत एक आइसोलेटेड टेनेंट तैयार कर देगा।
         </p>
 
         {createdSchool && (
           <div
-            className="mt-5 p-5 bg-emerald-50 border border-emerald-200 rounded-lg"
+            className="mt-5 p-5 bg-success-50 border border-success-200 rounded-lg"
             data-testid="new-school-created-banner"
           >
-            <div className="flex items-center gap-2 text-emerald-900 font-bold text-base">
-              <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0" />
+            <div className="flex items-center gap-2 text-success-800 font-bold text-base">
+              <CheckCircle2 className="w-5 h-5 text-success-800 shrink-0" />
               <span>
                 नया स्कूल &ldquo;{createdSchool.displayNameHi}&rdquo; ({schoolLabel(createdSchool.subdomain)}) सक्रिय हो गया है!
               </span>
             </div>
-            <p className="text-xs text-emerald-800 mt-1">
+            <p className="text-xs text-success-800 mt-1">
               इस स्कूल का अपना अलग डेटाबेस पार्टीशन और पब्लिक एडमिशन फॉर्म तैयार है। अन्य स्कूलों को इसका डेटा दिखाई नहीं देगा।
             </p>
             <div className="mt-3 flex flex-wrap gap-3">
               <button
                 type="button"
                 onClick={() => onSelectSchoolSubdomain(createdSchool.subdomain)}
-                className="px-4 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors cursor-pointer"
+                className="min-h-11 px-4 text-small bg-success-700 hover:bg-success-800 text-white rounded-xl"
               >
                 {schoolLabel(createdSchool.subdomain)} का पोर्टल खोलें
               </button>
@@ -159,7 +159,7 @@ export function NewSchoolConfigPanel({
           {errorMsg && (
             <div
               role="alert"
-              className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs font-medium text-red-800"
+              className="pm-alert-error"
             >
               {errorMsg}
             </div>
@@ -169,12 +169,12 @@ export function NewSchoolConfigPanel({
             <div>
               <label
                 htmlFor="config-subdomain"
-                className="block text-xs font-semibold text-slate-800 mb-1"
+                className="pm-label"
               >
                 स्कूल हैंडल (@username) *
               </label>
-              <div className="flex items-center">
-                <span className="px-2.5 py-2 text-xs font-mono text-slate-500 bg-slate-100 border border-r-0 border-slate-300 rounded-l-lg">
+              <div className="flex items-center rounded-control border border-border-input bg-surface focus-within:border-warning-700 focus-within:ring-2 focus-within:ring-focus/35">
+                <span className="border-r border-border-input bg-surface-muted px-3 text-fg-muted">
                   @{APP_HOST}/
                 </span>
                 <input
@@ -184,7 +184,7 @@ export function NewSchoolConfigPanel({
                   value={subdomain}
                   onChange={(e) => setSubdomain(e.target.value)}
                   placeholder="your-school"
-                  className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-r-lg focus:outline-none focus:ring-2 focus:ring-amber-600"
+                  className="w-full bg-transparent px-3 py-2.5 text-sm font-mono outline-none"
                 />
               </div>
             </div>
@@ -192,7 +192,7 @@ export function NewSchoolConfigPanel({
             <div>
               <label
                 htmlFor="config-whatsapp"
-                className="block text-xs font-semibold text-slate-800 mb-1"
+                className="pm-label"
               >
                 व्हाट्सएप नोटिफिकेशन नंबर *
               </label>
@@ -203,7 +203,7 @@ export function NewSchoolConfigPanel({
                 value={whatsappNumber}
                 onChange={(e) => setWhatsappNumber(e.target.value)}
                 placeholder="91XXXXXXXXXX"
-                className="w-full px-3.5 py-2 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-lg"
+                className="pm-input font-mono tabular-nums"
               />
             </div>
           </div>
@@ -212,7 +212,7 @@ export function NewSchoolConfigPanel({
             <div>
               <label
                 htmlFor="config-name-hi"
-                className="block text-xs font-semibold text-slate-800 mb-1"
+                className="pm-label"
               >
                 स्कूल डिस्प्ले नेम (हिंदी) *
               </label>
@@ -223,14 +223,14 @@ export function NewSchoolConfigPanel({
                 value={displayNameHi}
                 onChange={(e) => setDisplayNameHi(e.target.value)}
                 placeholder="आपके स्कूल का नाम (हिंदी)"
-                className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg"
+                className="pm-input"
               />
             </div>
 
             <div>
               <label
                 htmlFor="config-name-en"
-                className="block text-xs font-semibold text-slate-800 mb-1"
+                className="pm-label"
               >
                 स्कूल डिस्प्ले नेम (English)
               </label>
@@ -240,7 +240,7 @@ export function NewSchoolConfigPanel({
                 value={displayNameEn}
                 onChange={(e) => setDisplayNameEn(e.target.value)}
                 placeholder="School name (English)"
-                className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg"
+                className="pm-input"
               />
             </div>
           </div>
@@ -249,7 +249,7 @@ export function NewSchoolConfigPanel({
             <div>
               <label
                 htmlFor="config-city"
-                className="block text-xs font-semibold text-slate-800 mb-1"
+                className="pm-label"
               >
                 शहर / राज्य (City)
               </label>
@@ -259,14 +259,14 @@ export function NewSchoolConfigPanel({
                 value={cityHi}
                 onChange={(e) => setCityHi(e.target.value)}
                 placeholder="शहर, राज्य"
-                className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg"
+                className="pm-input"
               />
             </div>
 
             <div>
               <label
                 htmlFor="config-email"
-                className="block text-xs font-semibold text-slate-800 mb-1"
+                className="pm-label"
               >
                 एडमिन ईमेल (Login ID) *
               </label>
@@ -280,7 +280,7 @@ export function NewSchoolConfigPanel({
                 placeholder="principal@school.edu.in"
                 className="pm-input"
               />
-              <p className="mt-1 text-[11px] text-slate-500">
+              <p className="pm-helper">
                 यही ईमेल login के लिए use होगा।
               </p>
             </div>
@@ -288,7 +288,7 @@ export function NewSchoolConfigPanel({
             <div>
               <label
                 htmlFor="config-password"
-                className="block text-xs font-semibold text-slate-800 mb-1"
+                className="pm-label"
               >
                 प्रिंसिपल / एडमिन पासवर्ड *
               </label>
@@ -304,7 +304,7 @@ export function NewSchoolConfigPanel({
                 placeholder="कम से कम 8 अक्षर (अक्षर + अंक)"
                 className="pm-input font-mono"
               />
-              <p className="mt-1 text-[11px] text-slate-500">
+              <p className="pm-helper">
                 एक अक्षर (A-Z) और एक अंक (0-9) ज़रूरी है। 5 गलत प्रयासों पर खाता 15 मिनट के लिए लॉक हो जाता है।
               </p>
             </div>
@@ -313,7 +313,7 @@ export function NewSchoolConfigPanel({
           <div>
             <label
               htmlFor="config-platform-token"
-              className="block text-xs font-semibold text-slate-800 mb-1"
+              className="pm-label"
             >
               प्लेटफ़ॉर्म एडमिन टोकन *
             </label>
@@ -324,9 +324,9 @@ export function NewSchoolConfigPanel({
               value={platformToken}
               onChange={(e) => setPlatformToken(e.target.value)}
               placeholder="PLATFORM_SETUP_TOKEN"
-              className="w-full px-3.5 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg"
+              className="pm-input font-mono"
             />
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="pm-helper">
               नया स्कूल बनाना प्लेटफ़ॉर्म-लेवल कार्रवाई है। यह टोकन केवल प्लेटफ़ॉर्म एडमिन के पास होना चाहिए।
             </p>
           </div>
@@ -334,7 +334,7 @@ export function NewSchoolConfigPanel({
           <div>
             <label
               htmlFor="config-classes"
-              className="block text-xs font-semibold text-slate-800 mb-1"
+              className="pm-label"
             >
               कक्षाओं की सूची (कॉमा से अलग करें) *
             </label>
@@ -344,36 +344,39 @@ export function NewSchoolConfigPanel({
               required
               value={classesText}
               onChange={(e) => setClassesText(e.target.value)}
-              className="w-full px-3.5 py-2 text-xs bg-white border border-slate-300 rounded-lg"
+              className="pm-input"
             />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1 text-xs">
-            <label className="flex items-center gap-2 p-2.5 bg-slate-50 border border-slate-200 rounded-lg cursor-pointer">
+            <label className="flex min-h-11 items-center gap-2 p-2.5 bg-surface-muted border border-border rounded-lg cursor-pointer">
               <input
                 type="checkbox"
+                className="h-5 w-5 shrink-0 accent-warning-700"
                 checked={showParentName}
                 onChange={(e) => setShowParentName(e.target.checked)}
               />
-              <span>पैरेंट का नाम फील्ड दिखाएं</span>
+              <span className="text-small text-fg">पैरेंट का नाम फील्ड दिखाएं</span>
             </label>
 
-            <label className="flex items-center gap-2 p-2.5 bg-slate-50 border border-slate-200 rounded-lg cursor-pointer">
+            <label className="flex min-h-11 items-center gap-2 p-2.5 bg-surface-muted border border-border rounded-lg cursor-pointer">
               <input
                 type="checkbox"
+                className="h-5 w-5 shrink-0 accent-warning-700"
                 checked={showMessage}
                 onChange={(e) => setShowMessage(e.target.checked)}
               />
-              <span>मैसेज फील्ड दिखाएं</span>
+              <span className="text-small text-fg">मैसेज फील्ड दिखाएं</span>
             </label>
 
-            <label className="flex items-center gap-2 p-2.5 bg-slate-50 border border-slate-200 rounded-lg cursor-pointer">
+            <label className="flex min-h-11 items-center gap-2 p-2.5 bg-surface-muted border border-border rounded-lg cursor-pointer">
               <input
                 type="checkbox"
+                className="h-5 w-5 shrink-0 accent-warning-700"
                 checked={inquiryEnabled}
                 onChange={(e) => setInquiryEnabled(e.target.checked)}
               />
-              <span>इन्क्वायरी फीचर चालू रखें</span>
+              <span className="text-small text-fg">इन्क्वायरी फीचर चालू रखें</span>
             </label>
           </div>
 
@@ -381,7 +384,7 @@ export function NewSchoolConfigPanel({
             <button
               type="submit"
               disabled={submitting}
-              className="pm-btn-primary px-6 py-3 text-xs cursor-pointer"
+              className="pm-btn-primary min-h-12 w-full sm:w-auto px-6"
             >
               <PlusCircle className="w-4 h-4" />
               <span>{submitting ? 'स्कूल बन रहा है...' : 'कॉन्फ़िगरेशन द्वारा नया स्कूल सक्रिय करें'}</span>
@@ -394,30 +397,30 @@ export function NewSchoolConfigPanel({
       <div className="lg:col-span-5 space-y-6">
         <div className="pm-card p-6">
           <h2 className="text-sm font-bold text-navy-950 flex items-center gap-2">
-            <Building2 className="w-4 h-4 text-slate-700" />
+            <Building2 className="w-4 h-4 text-fg-muted" />
             <span>पंजीकृत आइसोलेटेड स्कूल ({existingSchools.length})</span>
           </h2>
-          <p className="text-xs text-slate-500 mt-1">
+          <p className="text-xs text-fg-muted mt-1">
             किसी भी स्कूल पर क्लिक करके उसके सबडोमेन पोर्टल पर स्विच करें:
           </p>
           <div className="mt-3 space-y-2">
             {existingSchools.map((s) => (
               <div
                 key={s.subdomain}
-                className="p-3 bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-between gap-2 text-xs"
+                className="p-3 bg-surface-muted border border-border rounded-lg flex items-center justify-between gap-2 text-xs"
               >
                 <div>
-                  <div className="font-bold text-slate-900">
+                  <div className="font-bold text-fg">
                     {s.displayNameHi}
                   </div>
-                  <div className="font-mono text-slate-500 mt-0.5">
+                  <div className="font-mono text-fg-muted mt-0.5">
                     {schoolLabel(s.subdomain)}
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => onSelectSchoolSubdomain(s.subdomain)}
-                  className="px-3 py-1.5 text-xs font-semibold text-slate-900 bg-white border border-slate-300 hover:bg-slate-100 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="pm-btn-ghost min-h-11 px-3.5"
                 >
                   पोर्टल खोलें
                 </button>
@@ -428,10 +431,10 @@ export function NewSchoolConfigPanel({
 
         <div className="pm-card p-6">
           <h2 className="text-sm font-bold text-navy-950 flex items-center gap-2">
-            <FileJson className="w-4 h-4 text-slate-700" />
+            <FileJson className="w-4 h-4 text-fg-muted" />
             <span>लाइव स्कूल कॉन्फ़िगरेशन पेलोड (No-Code Config JSON)</span>
           </h2>
-          <pre className="mt-3 p-3.5 bg-slate-900 text-slate-100 rounded-lg text-xs font-mono overflow-x-auto leading-relaxed">
+          <pre className="mt-3 p-3.5 bg-navy-950 text-navy-100 border border-navy-800 rounded-lg text-xs font-mono overflow-x-auto leading-relaxed">
             {liveJsonPreview}
           </pre>
         </div>
