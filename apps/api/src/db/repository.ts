@@ -674,19 +674,25 @@ export class DrizzleRepository implements Repository {
 }
 
 export function isUniqueViolation(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    (error as { code?: string }).code === '23505'
-  );
+  return postgresErrorCode(error) === '23505';
+}
+
+/**
+ * Drizzle apni query errors ko `DrizzleQueryError` me wrap karta hai — asli
+ * Postgres error (`code: '23505'` etc.) `error.cause` ke andar hota hai, top
+ * level par nahi. Isliye cause chain walk karna zaroori hai, warna retry/404
+ * mapping production me chupchaap fail ho jati hai.
+ */
+function postgresErrorCode(error: unknown): string | undefined {
+  let current: unknown = error;
+  for (let depth = 0; depth < 5 && current && typeof current === 'object'; depth += 1) {
+    const code = (current as { code?: unknown }).code;
+    if (typeof code === 'string') return code;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return undefined;
 }
 
 function isInvalidTextRepresentation(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    (error as { code?: string }).code === '22P02'
-  );
+  return postgresErrorCode(error) === '22P02';
 }

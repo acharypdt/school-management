@@ -1,0 +1,480 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
+import type { AdmissionLead } from '@pragya/shared';
+import {
+  DuplicateReferenceError,
+  toSchoolConfig,
+  type CreateSchoolRecordInput,
+  type LeadPageQuery,
+} from '../db/repository';
+import { auditLogs, schools } from '../db/schema';
+import { createTestRepository, type TestRepository } from './pglite';
+
+const baseSchool: CreateSchoolRecordInput = {
+  subdomain: 'testalpha',
+  displayNameHi: 'टेस्ट अल्फा स्कूल',
+  displayNameEn: 'Test Alpha School',
+  cityHi: 'इंदौर',
+  cityEn: 'Indore',
+  whatsappNumber: '919900000001',
+  adminPinHash: 'legacy-pin-hash',
+  adminPasswordHash: 'password-hash',
+  adminEmail: 'Principal@TestAlpha.Example.com',
+  classes: ['Class 1', 'Class 2'],
+  visibleFields: {
+    studentName: true,
+    parentName: true,
+    phone: true,
+    className: true,
+    message: true,
+  },
+  features: {
+    admissionInquiry: true,
+    whatsappNotification: true,
+    referenceStatusLookup: true,
+  },
+  createdAt: '2026-01-10T09:00:00.000Z',
+};
+
+function makeLead(
+  overrides: Partial<AdmissionLead> & {
+    referenceNumber: string;
+    schoolSubdomain: string;
+    createdAt: string;
+  }
+): AdmissionLead {
+  return {
+    id: crypto.randomUUID(),
+    studentName: 'Student',
+    parentName: 'Parent',
+    phone: '9876543210',
+    className: 'Class 1',
+    message: '',
+    status: 'NEW',
+    notes: '',
+    whatsappNotified: false,
+    whatsappMessageText: '',
+    whatsappUrl: '',
+    consentAt: null,
+    updatedAt: overrides.createdAt,
+    ...overrides,
+  };
+}
+
+let ctx: TestRepository;
+
+beforeEach(async () => {
+  ctx = await createTestRepository();
+});
+
+afterEach(async () => {
+  await ctx.close();
+});
+
+describe('DrizzleRepository — schools', () => {
+  it('creates, normalizes, lists and looks up schools against real SQL', async () => {
+    const { repository } = ctx;
+    const created = await repository.createSchool(baseSchool);
+
+    expect(created.subdomain).toBe('testalpha');
+    expect(created.adminEmail).toBe('principal@testalpha.example.com');
+    expect(created.adminPasswordHash).toBe('password-hash');
+    expect(created.failedLoginAttempts).toBe(0);
+    expect(created.lockedUntil).toBeNull();
+    expect(created.createdAt).toBe('2026-01-10T09:00:00.000Z');
+
+    const beta = await repository.createSchool({
+      ...baseSchool,
+      subdomain: 'testbeta',
+      adminEmail: 'admin@testbeta.example.com',
+      createdAt: '2026-01-15T09:00:00.000Z',
+    });
+
+    const schools = await repository.listSchools();
+    expect(schools.map((school) => school.subdomain)).toEqual(['testalpha', 'testbeta']);
+
+    expect((await repository.getSchool('  TeStAlPhA '))?.id).toBe(created.id);
+    expect(await repository.getSchool('unknown')).toBeNull();
+    expect((await repository.getSchoolByEmail('  PRINCIPAL@TESTALPHA.EXAMPLE.COM '))?.id).toBe(
+      created.id
+    );
+
+    const updated = await repository.updateSchool('testalpha', {
+      displayNameHi: 'नया नाम',
+      displayNameEn: 'New Name',
+      cityHi: 'भोपाल',
+      cityEn: 'Bhopal',
+      whatsappNumber: '919900000009',
+      classes: ['Class 3'],
+      visibleFields: baseSchool.visibleFields,
+      features: { ...baseSchool.features, whatsappNotification: false },
+      updatedAt: '2026-02-01T00:00:00.000Z',
+    });
+    expect(updated?.displayNameEn).toBe('New Name');
+    expect(updated?.createdAt).toBe('2026-01-10T09:00:00.000Z');
+    expect(updated?.features.whatsappNotification).toBe(false);
+    expect(await repository.updateSchool('missing', {
+      displayNameHi: 'x',
+      displayNameEn: 'x',
+      cityHi: 'x',
+      cityEn: 'x',
+      whatsappNumber: '919900000000',
+      classes: [],
+      visibleFields: baseSchool.visibleFields,
+      features: baseSchool.features,
+      updatedAt: '2026-02-01T00:00:00.000Z',
+    })).toBeNull();
+
+    // Unique constraints real DB par enforce hote hain (fake repo ke bharose nahi).
+    await expect(repository.createSchool(baseSchool)).rejects.toThrow();
+    await expect(
+      repository.createSchool({
+        ...baseSchool,
+        subdomain: 'another',
+      })
+    ).rejects.toThrow();
+
+    // Legacy PIN field domain model me sirf non-empty marker ke roop me jata hai.
+    const config = toSchoolConfig(created);
+    expect(config.adminPin).toBe('legacy-pin-hash');
+    expect(config.adminEmail).toBe('principal@testalpha.example.com');
+    expect(updated?.id).toBe(created.id);
+    expect(beta.subdomain).toBe('testbeta');
+    expect(await repository.ping()).toBe(true);
+  });
+});
+
+describe('DrizzleRepository — leads', () => {
+  beforeEach(async () => {
+    await ctx.repository.createSchool(baseSchool);
+    await ctx.repository.createSchool({
+      ...baseSchool,
+      subdomain: 'testbeta',
+      adminEmail: 'admin@testbeta.example.com',
+    });
+  });
+
+  it('creates leads, maps duplicate references, and isolates tenants', async () => {
+    const { repository } = ctx;
+    const alphaLead = makeLead({
+      referenceNumber: 'PM-ALPH-260615-1001',
+      schoolSubdomain: 'testalpha',
+      createdAt: '2026-06-15T08:00:00.000Z',
+      studentName: 'Aarav',
+    });
+    const betaLead = makeLead({
+      referenceNumber: 'PM-BETA-260615-2001',
+      schoolSubdomain: 'testbeta',
+      createdAt: '2026-06-15T08:00:00.000Z',
+      studentName: 'Beta Student',
+    });
+
+    const savedAlpha = await repository.createLead(alphaLead);
+    const savedBeta = await repository.createLead(betaLead);
+    expect(savedAlpha.referenceNumber).toBe(alphaLead.referenceNumber);
+    expect(savedAlpha.schoolSubdomain).toBe('testalpha');
+    // DB hi authoritative id deta hai (shared factory ka id column me nahi jata).
+    expect(savedAlpha.id).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(savedBeta.schoolSubdomain).toBe('testbeta');
+
+    const alphaLeads = await repository.listLeads('testalpha');
+    expect(alphaLeads.map((lead) => lead.id)).toEqual([savedAlpha.id]);
+
+    await expect(repository.createLead(alphaLead)).rejects.toBeInstanceOf(DuplicateReferenceError);
+    await expect(
+      repository.createLead({
+        ...alphaLead,
+        id: crypto.randomUUID(),
+        referenceNumber: 'pm-alph-260615-1001'.toUpperCase(),
+      })
+    ).rejects.toBeInstanceOf(DuplicateReferenceError);
+
+    // Reference lookup case-insensitive aur tenant-scoped hai.
+    expect(
+      (await repository.findLeadByReference('testalpha', ' pm-alph-260615-1001 '))?.id
+    ).toBe(savedAlpha.id);
+    expect(await repository.findLeadByReference('testbeta', 'PM-ALPH-260615-1001')).toBeNull();
+  });
+
+  it('filters, searches, paginates and counts at SQL level', async () => {
+    const { repository } = ctx;
+    const now = new Date(2026, 5, 15, 12, 0, 0); // local noon, 15 June 2026
+    const todayIso = new Date(2026, 5, 15, 9, 0, 0).toISOString();
+    const yesterdayIso = new Date(2026, 5, 14, 9, 0, 0).toISOString();
+    const oldIso = new Date(2026, 5, 1, 9, 0, 0).toISOString();
+
+    const today = makeLead({
+      referenceNumber: 'PM-ALPH-260615-1001',
+      schoolSubdomain: 'testalpha',
+      studentName: '100% Scholar',
+      parentName: 'Anita',
+      phone: '9000000001',
+      className: 'Class 1',
+      status: 'NEW',
+      createdAt: todayIso,
+    });
+    const yesterday = makeLead({
+      referenceNumber: 'PM-ALPH-260614-1002',
+      schoolSubdomain: 'testalpha',
+      studentName: 'Aarav',
+      parentName: 'Bhavna',
+      phone: '9000000002',
+      className: 'Class 1',
+      status: 'CONTACTED',
+      createdAt: yesterdayIso,
+    });
+    const old = makeLead({
+      referenceNumber: 'PM-ALPH-260601-1003',
+      schoolSubdomain: 'testalpha',
+      studentName: 'Meera_Test',
+      parentName: 'Chandra',
+      phone: '9000000003',
+      className: 'Class 2',
+      status: 'ADMITTED',
+      createdAt: oldIso,
+    });
+    const otherTenant = makeLead({
+      referenceNumber: 'PM-BETA-260615-2001',
+      schoolSubdomain: 'testbeta',
+      studentName: '6543210',
+      className: 'Class 1',
+      createdAt: todayIso,
+    });
+
+    const savedToday = await repository.createLead(today);
+    const savedYesterday = await repository.createLead(yesterday);
+    const savedOld = await repository.createLead(old);
+    await repository.createLead(otherTenant);
+
+    const page = (query: Partial<LeadPageQuery> = {}) =>
+      repository.listLeadsPage('testalpha', {
+        ...{ limit: 50, offset: 0, now },
+        ...query,
+      });
+
+    expect((await page({})).leads.map((lead) => lead.id)).toEqual([
+      savedToday.id,
+      savedYesterday.id,
+      savedOld.id,
+    ]);
+    expect((await page({})).totalCount).toBe(3);
+
+    expect((await page({ className: 'Class 1' })).totalCount).toBe(2);
+    expect((await page({ status: 'CONTACTED' })).leads.map((lead) => lead.id)).toEqual([
+      savedYesterday.id,
+    ]);
+    expect((await page({ dateRange: 'TODAY' })).leads.map((lead) => lead.id)).toEqual([savedToday.id]);
+    expect((await page({ dateRange: 'THIS_WEEK' })).leads.map((lead) => lead.id)).toEqual([
+      savedToday.id,
+      savedYesterday.id,
+    ]);
+    expect((await page({ dateRange: '2026-06-14' })).leads.map((lead) => lead.id)).toEqual([
+      savedYesterday.id,
+    ]);
+
+    // LIKE escaping: '%' aur '_' literal match karein, wildcard ban kar sab na aayein.
+    expect((await page({ searchQuery: '%' })).leads.map((lead) => lead.id)).toEqual([savedToday.id]);
+    expect((await page({ searchQuery: '_' })).leads.map((lead) => lead.id)).toEqual([savedOld.id]);
+    expect((await page({ searchQuery: 'AARAV' })).leads.map((lead) => lead.id)).toEqual([
+      savedYesterday.id,
+    ]);
+    expect((await page({ searchQuery: '9000000002' })).leads.map((lead) => lead.id)).toEqual([
+      savedYesterday.id,
+    ]);
+    expect((await page({ searchQuery: '1002' })).leads.map((lead) => lead.id)).toEqual([
+      savedYesterday.id,
+    ]);
+
+    const paged = await page({ limit: 1, offset: 1 });
+    expect(paged.leads.map((lead) => lead.id)).toEqual([savedYesterday.id]);
+    expect(paged.totalCount).toBe(3);
+
+    // limit/offset clamp: limit 0 -> 1, negative offset -> 0.
+    const clamped = await page({ limit: 0, offset: -5 });
+    expect(clamped.leads.map((lead) => lead.id)).toEqual([savedToday.id]);
+
+    const counts = await repository.getDashboardCounts(
+      'testalpha',
+      ['Class 1', 'Class 2', 'Class 3'],
+      now
+    );
+    expect(counts).toEqual({
+      totalCount: 3,
+      todayCount: 1,
+      thisWeekCount: 2,
+      byClass: { 'Class 1': 2, 'Class 2': 1, 'Class 3': 0 },
+      byStatus: { NEW: 1, CONTACTED: 1, VISITED: 0, ADMITTED: 1, LOST: 0 },
+    });
+  });
+
+  it('updates leads, rejects cross-tenant writes and handles malformed ids', async () => {
+    const { repository } = ctx;
+    const lead = makeLead({
+      referenceNumber: 'PM-ALPH-260615-1001',
+      schoolSubdomain: 'testalpha',
+      createdAt: '2026-06-15T08:00:00.000Z',
+    });
+    const saved = await repository.createLead(lead);
+
+    const updated = await repository.updateLead('testalpha', saved.id, {
+      status: 'ADMITTED',
+      notes: 'Documents verified',
+      updatedAt: '2026-06-16T08:00:00.000Z',
+    });
+    expect(updated?.status).toBe('ADMITTED');
+    expect(updated?.notes).toBe('Documents verified');
+    expect(updated?.updatedAt).toBe('2026-06-16T08:00:00.000Z');
+
+    expect(
+      await repository.updateLead('testbeta', saved.id, {
+        notes: 'hijack',
+        updatedAt: '2026-06-16T08:00:00.000Z',
+      })
+    ).toBeNull();
+    expect(
+      await repository.updateLead('testalpha', 'not-a-uuid', {
+        notes: 'bad id',
+        updatedAt: '2026-06-16T08:00:00.000Z',
+      })
+    ).toBeNull();
+    expect(
+      await repository.updateLead('testalpha', crypto.randomUUID(), {
+        notes: 'missing',
+        updatedAt: '2026-06-16T08:00:00.000Z',
+      })
+    ).toBeNull();
+
+    const notified = await repository.markWhatsAppNotified('testalpha', saved.id, true);
+    expect(notified?.whatsappNotified).toBe(true);
+    expect(await repository.markWhatsAppNotified('testbeta', saved.id, true)).toBeNull();
+    expect(
+      await repository.markWhatsAppNotified('testalpha', crypto.randomUUID(), true)
+    ).toBeNull();
+  });
+});
+
+describe('DrizzleRepository — login lockout', () => {
+  it('atomically increments failures, locks on the threshold and clears on reset', async () => {
+    const { repository } = ctx;
+    await repository.createSchool(baseSchool);
+
+    for (let attempt = 1; attempt <= 4; attempt += 1) {
+      const result = await repository.recordLoginFailure('testalpha', 5, 15 * 60 * 1000);
+      expect(result.attempts).toBe(attempt);
+      expect(result.lockedUntil).toBeNull();
+    }
+
+    const locked = await repository.recordLoginFailure('testalpha', 5, 15 * 60 * 1000);
+    expect(locked.attempts).toBe(5);
+    expect(locked.lockedUntil).not.toBeNull();
+    expect(new Date(locked.lockedUntil as string).getTime()).toBeGreaterThan(Date.now());
+
+    // Lock ke dauraan agla attempt bhi locked hi rehta hai.
+    const stillLocked = await repository.recordLoginFailure('testalpha', 5, 15 * 60 * 1000);
+    expect(stillLocked.attempts).toBe(5);
+    expect(stillLocked.lockedUntil).toBe(locked.lockedUntil);
+
+    const record = await repository.getSchool('testalpha');
+    // Lock active hai; 6th attempt ne counter ko 0 -> 1 kar diya (lock intact).
+    expect(record?.failedLoginAttempts).toBe(1);
+    expect(record?.lockedUntil).not.toBeNull();
+
+    await repository.resetLoginFailures('testalpha');
+    const cleared = await repository.getSchool('testalpha');
+    expect(cleared?.failedLoginAttempts).toBe(0);
+    expect(cleared?.lockedUntil).toBeNull();
+
+    expect((await repository.recordLoginFailure('testalpha', 5, 60_000)).attempts).toBe(1);
+
+    // Past locked_until lock nahi maani jati (expired = free).
+    await ctx.db
+      .update(schools)
+      .set({ failedLoginAttempts: 2, lockedUntil: new Date('2020-01-01T00:00:00.000Z') })
+      .where(eq(schools.subdomain, 'testalpha'));
+    const expired = await repository.recordLoginFailure('testalpha', 5, 60_000);
+    expect(expired.attempts).toBe(3);
+    expect(expired.lockedUntil).toBeNull();
+  });
+});
+
+describe('DrizzleRepository — password resets', () => {
+  it('invalidates older tokens, enforces single-use and supports bulk revocation', async () => {
+    const { repository } = ctx;
+    await repository.createSchool(baseSchool);
+    const expiresAt = new Date('2026-06-15T10:00:00.000Z');
+
+    await repository.createPasswordReset('testalpha', 'hash-a', expiresAt);
+    const first = await repository.findPasswordReset('hash-a');
+    expect(first).toEqual({
+      subdomain: 'testalpha',
+      expiresAt: '2026-06-15T10:00:00.000Z',
+      usedAt: null,
+    });
+
+    // Naya token banane par purana pending token invalid ho jata hai.
+    await repository.createPasswordReset('testalpha', 'hash-b', expiresAt);
+    expect((await repository.findPasswordReset('hash-a'))?.usedAt).not.toBeNull();
+    expect((await repository.findPasswordReset('hash-b'))?.usedAt).toBeNull();
+
+    expect(await repository.consumePasswordReset('hash-b')).toBe(true);
+    expect(await repository.consumePasswordReset('hash-b')).toBe(false);
+    expect((await repository.findPasswordReset('hash-b'))?.usedAt).not.toBeNull();
+
+    await repository.createPasswordReset('testalpha', 'hash-c', expiresAt);
+    await repository.invalidatePasswordResets('testalpha');
+    expect((await repository.findPasswordReset('hash-c'))?.usedAt).not.toBeNull();
+    expect(await repository.consumePasswordReset('hash-c')).toBe(false);
+
+    expect(await repository.findPasswordReset('missing')).toBeNull();
+  });
+});
+
+describe('DrizzleRepository — audit trail', () => {
+  it('stores jsonb details and returns newest-first, school-scoped entries', async () => {
+    const { repository, db } = ctx;
+    await repository.createSchool(baseSchool);
+    await repository.createSchool({
+      ...baseSchool,
+      subdomain: 'testbeta',
+      adminEmail: 'admin@testbeta.example.com',
+    });
+
+    await repository.recordAudit({
+      schoolSubdomain: 'testalpha',
+      actor: 'admin@testalpha.example.com',
+      action: 'LEAD_UPDATED',
+      entityType: 'lead',
+      entityId: 'lead-old',
+      details: { status: 'ADMITTED', note: 'ok' },
+    });
+    await repository.recordAudit({
+      schoolSubdomain: 'testalpha',
+      actor: 'admin@testalpha.example.com',
+      action: 'SETTINGS_UPDATED',
+      entityType: 'school',
+      entityId: 'lead-new',
+      details: { nested: { a: 1 }, list: [1, 2] },
+    });
+    await repository.recordAudit({
+      schoolSubdomain: 'testbeta',
+      actor: 'admin@testbeta.example.com',
+      action: 'LEAD_UPDATED',
+      entityType: 'lead',
+      entityId: 'beta-entry',
+    });
+
+    // Deterministic ordering: ek entry ka timestamp purana karo.
+    await db
+      .update(auditLogs)
+      .set({ createdAt: new Date('2026-01-01T00:00:00.000Z') })
+      .where(eq(auditLogs.entityId, 'lead-old'));
+
+    const entries = await repository.listAudit('testalpha', 10);
+    expect(entries.map((entry) => entry.entityId)).toEqual(['lead-new', 'lead-old']);
+    expect(entries[1].details).toEqual({ status: 'ADMITTED', note: 'ok' });
+    expect(entries[0].details).toEqual({ nested: { a: 1 }, list: [1, 2] });
+    expect(entries.map((entry) => entry.schoolSubdomain)).toEqual(['testalpha', 'testalpha']);
+
+    expect(await repository.listAudit('testalpha', 0)).toHaveLength(1);
+  });
+});
