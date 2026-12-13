@@ -21,6 +21,7 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { schoolLabel } from '../lib/app-config';
+import { ApiError } from '../lib/api-client';
 
 interface PublicAdmissionFormProps {
   school: PublicSchool;
@@ -127,15 +128,25 @@ export function PublicAdmissionForm({
       });
       setLookupResult(found);
     } catch (err) {
-      if (err instanceof Error) {
+      // "Reference + phone match nahi hua" ek expected outcome hai, server
+      // glitch nahi — isliye dedicated empty-state dikhta hai, red alert nahi.
+      if (err instanceof ApiError && err.code === 'REFERENCE_NOT_FOUND') {
+        setLookupResult('NOT_FOUND');
+      } else if (err instanceof Error) {
         setLookupError(err.message);
+        setLookupResult(null);
       } else {
         setLookupError('रेफरेंस स्टेटस प्राप्त नहीं हो सका।');
+        setLookupResult(null);
       }
-      setLookupResult('NOT_FOUND');
     } finally {
       setLookupLoading(false);
     }
+  };
+
+  const handleDismissLookup = () => {
+    setLookupResult(null);
+    setLookupError(null);
   };
 
   if (!school.features.admissionInquiry) {
@@ -511,6 +522,39 @@ export function PublicAdmissionForm({
             {lookupError && (
               <div role="alert" className="mt-3 pm-alert-warning">
                 {lookupError}
+              </div>
+            )}
+
+            {lookupResult === 'NOT_FOUND' && (
+              <div
+                role="status"
+                data-testid="lookup-not-found"
+                className="mt-4 p-4 bg-warning-50 border border-warning-200 rounded-lg"
+              >
+                <div className="text-sm font-semibold text-warning-800">
+                  {t.lookupNotFoundTitle}
+                </div>
+                <p className="mt-1 text-xs text-fg leading-relaxed">
+                  {t.lookupNotFoundDesc}
+                </p>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <a
+                    href={`https://wa.me/${school.whatsappNumber}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-11 items-center gap-1.5 px-3 text-xs font-semibold text-white bg-success-700 hover:bg-success-800 rounded-lg transition-colors"
+                  >
+                    <MessageSquare className="w-3.5 h-3.5" />
+                    <span>{t.contactSchoolWhatsappBtn}</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={handleDismissLookup}
+                    className="min-h-11 px-3 text-xs font-medium text-fg bg-white border border-border-input hover:bg-surface-muted rounded-lg transition-colors"
+                  >
+                    {t.lookupTryAgainBtn}
+                  </button>
+                </div>
               </div>
             )}
 

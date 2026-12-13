@@ -151,7 +151,7 @@ export function createAdmissionLead(
   const isoNow = now.toISOString();
 
   return {
-    id: `lead_${normalizeSubdomain(school.subdomain)}_${now.getTime()}_${referenceNumber.slice(-4)}`,
+    id: crypto.randomUUID(),
     referenceNumber,
     schoolSubdomain: normalizeSubdomain(school.subdomain),
     studentName,

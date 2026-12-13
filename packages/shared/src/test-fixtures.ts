@@ -132,7 +132,7 @@ export function getTestLeads(now: Date = new Date()): AdmissionLead[] {
     createdAt: string;
   }> = [
     {
-      id: 'lead_testalpha_101',
+      id: '00000000-0000-4000-8000-000000000101',
       referenceNumber: 'PM-TEST-261203-1001',
       school: alpha,
       studentName: 'Aarav Test (आरव टेस्ट)',
@@ -145,7 +145,7 @@ export function getTestLeads(now: Date = new Date()): AdmissionLead[] {
       createdAt: todayIso,
     },
     {
-      id: 'lead_testalpha_102',
+      id: '00000000-0000-4000-8000-000000000102',
       referenceNumber: 'PM-TEST-261203-1002',
       school: alpha,
       studentName: 'Vihaan Test (विहान टेस्ट)',
@@ -158,7 +158,7 @@ export function getTestLeads(now: Date = new Date()): AdmissionLead[] {
       createdAt: todayIso,
     },
     {
-      id: 'lead_testalpha_103',
+      id: '00000000-0000-4000-8000-000000000103',
       referenceNumber: 'PM-TEST-261202-1003',
       school: alpha,
       studentName: 'Priyanshu Test (प्रियांशु टेस्ट)',
@@ -171,7 +171,7 @@ export function getTestLeads(now: Date = new Date()): AdmissionLead[] {
       createdAt: yesterday,
     },
     {
-      id: 'lead_testalpha_104',
+      id: '00000000-0000-4000-8000-000000000104',
       referenceNumber: 'PM-TEST-261130-1004',
       school: alpha,
       studentName: 'Saumya Test (सौम्या टेस्ट)',
@@ -184,7 +184,7 @@ export function getTestLeads(now: Date = new Date()): AdmissionLead[] {
       createdAt: threeDaysAgo,
     },
     {
-      id: 'lead_testalpha_105',
+      id: '00000000-0000-4000-8000-000000000105',
       referenceNumber: 'PM-TEST-261124-1005',
       school: alpha,
       studentName: 'Rohan Test (रोहन टेस्ट)',
@@ -197,7 +197,7 @@ export function getTestLeads(now: Date = new Date()): AdmissionLead[] {
       createdAt: tenDaysAgo,
     },
     {
-      id: 'lead_testbeta_201',
+      id: '00000000-0000-4000-8000-000000000201',
       referenceNumber: 'PM-TEST-261203-2001',
       school: beta,
       studentName: 'Aditya Test (आदित्य टेस्ट)',
@@ -210,7 +210,7 @@ export function getTestLeads(now: Date = new Date()): AdmissionLead[] {
       createdAt: todayIso,
     },
     {
-      id: 'lead_testbeta_202',
+      id: '00000000-0000-4000-8000-000000000202',
       referenceNumber: 'PM-TEST-261128-2002',
       school: beta,
       studentName: 'Ishita Test (इशिता टेस्ट)',
@@ -223,7 +223,7 @@ export function getTestLeads(now: Date = new Date()): AdmissionLead[] {
       createdAt: fiveDaysAgo,
     },
     {
-      id: 'lead_testgamma_301',
+      id: '00000000-0000-4000-8000-000000000301',
       referenceNumber: 'PM-TEST-261203-3001',
       school: gamma,
       studentName: 'Rudransh Test (रुद्रांश टेस्ट)',

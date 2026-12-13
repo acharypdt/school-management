@@ -35,6 +35,11 @@ export const UI_TEXT = {
     lookupRefHeading: 'रेफरेंस नंबर से अपनी इन्क्वायरी का स्टेटस देखें',
     lookupRefPlaceholder: 'उदा. PM-VIDY-261203-1042',
     lookupRefBtn: 'स्टेटस खोजें',
+    lookupNotFoundTitle: 'इस रेफरेंस और फ़ोन नंबर से कोई आवेदन नहीं मिला',
+    lookupNotFoundDesc:
+      'दोनों जानकारी उसी आवेदन की होनी चाहिए। रेफरेंस नंबर के अक्षर/अंक और 10 अंकों का फ़ोन नंबर जाँचकर फिर कोशिश करें। अगर फिर भी न मिले, तो स्कूल से व्हाट्सएप पर संपर्क करें।',
+    lookupTryAgainBtn: 'फिर से कोशिश करें',
+    contactSchoolWhatsappBtn: 'स्कूल से व्हाट्सएप पर संपर्क करें',
     featureDisabledTitle: 'ऑनलाइन एडमिशन इन्क्वायरी वर्तमान में बंद है',
     featureDisabledDesc:
       'इस स्कूल प्रशासन ने वर्तमान में ऑनलाइन इन्क्वायरी फॉर्म को अस्थायी रूप से बंद रखा है। कृपया स्कूल के व्हाट्सएप नंबर पर सीधे संपर्क करें।',
@@ -97,6 +102,11 @@ export const UI_TEXT = {
     lookupRefHeading: 'Check Inquiry Status by Reference Number',
     lookupRefPlaceholder: 'e.g. PM-VIDY-261203-1042',
     lookupRefBtn: 'Check Status',
+    lookupNotFoundTitle: 'No application found for this reference and phone number',
+    lookupNotFoundDesc:
+      'Both details must belong to the same application. Check the reference number and the 10-digit phone number, then try again. If it still does not match, contact the school on WhatsApp.',
+    lookupTryAgainBtn: 'Try again',
+    contactSchoolWhatsappBtn: 'Contact school on WhatsApp',
     featureDisabledTitle: 'Online Admission Inquiry Currently Paused',
     featureDisabledDesc:
       'The school administration has currently turned off the online admission inquiry module. Please contact the school office directly.',
