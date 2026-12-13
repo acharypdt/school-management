@@ -12,6 +12,7 @@ import {
 } from '@pragya/shared';
 import { PublicAdmissionForm } from './public-admission-form';
 import { UI_TEXT } from '../lib/i18n';
+import { ApiError } from '../lib/api-client';
 
 const school = toPublicSchool(getTestSchools()[0]);
 const sampleLead: AdmissionLead = getTestLeads(
@@ -173,6 +174,55 @@ describe('PublicAdmissionForm', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toBe('इस फ़ोन नंबर से कोई आवेदन नहीं मिला।');
     expect(screen.queryByRole('status')).toBeNull();
+    // Generic/network error NOT_FOUND empty-state nahi hona chahiye.
+    expect(screen.queryByTestId('lookup-not-found')).toBeNull();
+  });
+
+  it('shows a dedicated not-found state (not an alert) for REFERENCE_NOT_FOUND', async () => {
+    const user = userEvent.setup();
+    renderForm({
+      onLookupReference: vi.fn(async () => {
+        throw new ApiError(
+          404,
+          'REFERENCE_NOT_FOUND',
+          'इस रेफरेंस नंबर और फ़ोन नंबर से कोई आवेदन नहीं मिला।'
+        );
+      }),
+    });
+
+    await user.type(
+      screen.getByLabelText(UI_TEXT.hi.lookupRefHeading),
+      'PM-TEST-000000-0000'
+    );
+    await user.type(
+      screen.getByLabelText('आवेदन में दर्ज फ़ोन नंबर'),
+      '9000000000'
+    );
+    await user.click(
+      screen.getByRole('button', { name: UI_TEXT.hi.lookupRefBtn })
+    );
+
+    const card = await screen.findByTestId('lookup-not-found');
+    expect(card.textContent).toContain(UI_TEXT.hi.lookupNotFoundTitle);
+    expect(card.textContent).toContain(UI_TEXT.hi.lookupNotFoundDesc);
+    // Not-found expected outcome hai — red alert nahi.
+    expect(screen.queryByRole('alert')).toBeNull();
+    // Parent seedha school WhatsApp par ja sakta hai.
+    expect(
+      within(card)
+        .getByRole('link', { name: UI_TEXT.hi.contactSchoolWhatsappBtn })
+        .getAttribute('href')
+    ).toBe(`https://wa.me/${school.whatsappNumber}`);
+
+    // "फिर से कोशिश करें" card band karta hai, inputs rehte hain (typo theek karne ke liye).
+    await user.click(
+      within(card).getByRole('button', { name: UI_TEXT.hi.lookupTryAgainBtn })
+    );
+    expect(screen.queryByTestId('lookup-not-found')).toBeNull();
+    expect(
+      (screen.getByLabelText(UI_TEXT.hi.lookupRefHeading) as HTMLInputElement)
+        .value
+    ).toBe('PM-TEST-000000-0000');
   });
 
   it('keeps the form closed when admission inquiries are disabled', () => {

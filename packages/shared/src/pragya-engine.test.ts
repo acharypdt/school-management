@@ -64,6 +64,11 @@ test('Requirement 2 & 3: पब्लिक एडमिशन फॉर्म �
 
   assert.equal(lead.schoolSubdomain, 'testalpha');
   assert.equal(lead.status, 'NEW');
+  // DB uuid column ke saath consistent: factory bhi valid UUID banata hai.
+  assert.match(
+    lead.id,
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+  );
   assert.match(lead.referenceNumber, /^PM-TEST-\d{6}-\d{4}$/);
   assert.equal(lead.whatsappNotified, true);
   assert.ok(lead.whatsappUrl.includes('wa.me/919900000001'));
