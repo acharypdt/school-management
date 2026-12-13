@@ -1,22 +1,36 @@
 import type {
   AdmissionLead,
+  AdminAnnouncementsResponse,
+  AdminStaffResponse,
   AdminStudentsResponse,
+  AttendanceRecord,
+  AttendanceStatus,
+  AttendanceSummary,
   AuditEntry,
   AdminLeadsResponse,
+  BulkAttendanceApiInput,
+  CreateAnnouncementApiInput,
+  CreateAttendanceApiInput,
   CreateLeadInput,
   CreateResultApiInput,
+  CreateStaffApiInput,
   CreateStudentApiInput,
   LeadQueryInput,
   PublicReferenceStatus,
   PublicSchool,
   RegisterSchoolApiInput,
   ResultSummary,
+  SchoolAnnouncement,
+  SchoolStaffMember,
   SchoolStudent,
   SignupApiInput,
   StudentResult,
+  UpdateAnnouncementApiInput,
+  UpdateAttendanceApiInput,
   UpdateLeadApiInput,
   UpdateResultApiInput,
   UpdateSchoolApiInput,
+  UpdateStaffApiInput,
   UpdateStudentApiInput,
 } from '@pragya/shared';
 
@@ -366,4 +380,182 @@ export async function updateStudentResult(
 
 export async function deleteStudentResult(resultId: string): Promise<void> {
   await request<{ ok: boolean }>(`/admin/results/${resultId}`, { method: 'DELETE' });
+}
+
+// ─── Attendance ───
+
+export interface AttendanceRegisterEntry {
+  student: SchoolStudent;
+  record: AttendanceRecord | null;
+  status: AttendanceStatus | null;
+}
+
+export interface AttendanceRegisterResponse {
+  date: string;
+  className: string | null;
+  totalStudents: number;
+  markedCount: number;
+  entries: AttendanceRegisterEntry[];
+}
+
+export async function markAttendance(
+  studentId: string,
+  input: CreateAttendanceApiInput
+): Promise<{ record: AttendanceRecord; created: boolean }> {
+  return request<{ record: AttendanceRecord; created: boolean }>(
+    `/admin/students/${studentId}/attendance`,
+    { method: 'POST', body: JSON.stringify(input) }
+  );
+}
+
+export async function bulkAttendance(
+  input: BulkAttendanceApiInput
+): Promise<{ records: AttendanceRecord[]; created: number; updated: number }> {
+  return request<{ records: AttendanceRecord[]; created: number; updated: number }>(
+    '/admin/attendance/bulk',
+    { method: 'POST', body: JSON.stringify(input) }
+  );
+}
+
+export async function getStudentAttendance(
+  studentId: string,
+  query: { from?: string; to?: string; status?: string } = {}
+): Promise<{ records: AttendanceRecord[]; summary: AttendanceSummary }> {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value) params.set(key, value);
+  }
+  const suffix = params.toString() ? `?${params.toString()}` : '';
+  return request<{ records: AttendanceRecord[]; summary: AttendanceSummary }>(
+    `/admin/students/${studentId}/attendance${suffix}`
+  );
+}
+
+export async function getAttendanceRegister(
+  date: string,
+  className?: string
+): Promise<AttendanceRegisterResponse> {
+  const params = new URLSearchParams({ date });
+  if (className && className !== 'ALL') params.set('className', className);
+  return request<AttendanceRegisterResponse>(`/admin/attendance/register?${params.toString()}`);
+}
+
+export async function updateAttendance(
+  attendanceId: string,
+  input: UpdateAttendanceApiInput
+): Promise<AttendanceRecord> {
+  const data = await request<{ record: AttendanceRecord }>(
+    `/admin/attendance/${attendanceId}`,
+    { method: 'PATCH', body: JSON.stringify(input) }
+  );
+  return data.record;
+}
+
+export async function deleteAttendance(attendanceId: string): Promise<void> {
+  await request<{ ok: boolean }>(`/admin/attendance/${attendanceId}`, { method: 'DELETE' });
+}
+
+// ─── Announcements ───
+
+export interface AnnouncementListQuery {
+  audience?: string;
+  className?: string;
+  searchQuery?: string;
+  active?: boolean;
+  limit?: number;
+  offset?: number;
+}
+
+export async function listAnnouncements(
+  query: AnnouncementListQuery = {}
+): Promise<AdminAnnouncementsResponse> {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== '' && value !== 'ALL' && value !== false) {
+      params.set(key, String(value));
+    }
+  }
+  const suffix = params.toString() ? `?${params.toString()}` : '';
+  return request<AdminAnnouncementsResponse>(`/admin/announcements${suffix}`);
+}
+
+export async function createAnnouncement(
+  input: CreateAnnouncementApiInput
+): Promise<SchoolAnnouncement> {
+  const data = await request<{ announcement: SchoolAnnouncement }>('/admin/announcements', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+  return data.announcement;
+}
+
+export async function updateAnnouncement(
+  announcementId: string,
+  input: UpdateAnnouncementApiInput
+): Promise<SchoolAnnouncement> {
+  const data = await request<{ announcement: SchoolAnnouncement }>(
+    `/admin/announcements/${announcementId}`,
+    { method: 'PATCH', body: JSON.stringify(input) }
+  );
+  return data.announcement;
+}
+
+export async function deleteAnnouncement(announcementId: string): Promise<void> {
+  await request<{ ok: boolean }>(`/admin/announcements/${announcementId}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function listPublicAnnouncements(
+  schoolSubdomain: string,
+  audience: 'PARENTS' | 'STUDENTS' = 'PARENTS'
+): Promise<SchoolAnnouncement[]> {
+  const params = new URLSearchParams({ schoolSubdomain, audience });
+  const data = await request<{ announcements: SchoolAnnouncement[] }>(
+    `/public/announcements?${params.toString()}`
+  );
+  return data.announcements;
+}
+
+// ─── Staff ───
+
+export interface StaffListQuery {
+  staffType?: string;
+  status?: string;
+  searchQuery?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export async function listStaff(query: StaffListQuery = {}): Promise<AdminStaffResponse> {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== '' && value !== 'ALL') params.set(key, String(value));
+  }
+  const suffix = params.toString() ? `?${params.toString()}` : '';
+  return request<AdminStaffResponse>(`/admin/staff${suffix}`);
+}
+
+export async function createStaff(input: CreateStaffApiInput): Promise<SchoolStaffMember> {
+  const data = await request<{ staff: SchoolStaffMember }>('/admin/staff', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+  return data.staff;
+}
+
+export async function getStaff(staffId: string): Promise<SchoolStaffMember> {
+  const data = await request<{ staff: SchoolStaffMember }>(`/admin/staff/${staffId}`);
+  return data.staff;
+}
+
+export async function updateStaff(
+  staffId: string,
+  input: UpdateStaffApiInput
+): Promise<SchoolStaffMember> {
+  const data = await request<{ staff: SchoolStaffMember }>(`/admin/staff/${staffId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  });
+  return data.staff;
 }
