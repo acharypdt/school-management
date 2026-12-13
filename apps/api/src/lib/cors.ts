@@ -1,16 +1,38 @@
 import type { MiddlewareHandler } from 'hono';
 import { AppError } from './errors';
 
+let warnedAboutBareWildcard = false;
+
+/**
+ * Shared pattern compiler (corsMiddleware + originGuard dono ke liye).
+ *
+ * Bare `*` origin FILTER OUT karte hain: `Access-Control-Allow-Credentials:
+ * true` ke saath wildcard unsafe hai (koi bhi site credentialed request bhej
+ * sakti hai). `https://*.example.com` jaisi subdomain wildcards rehne do —
+ * sirf bare `*` (trimmed) reject hota hai, ek baar console.warn ke saath.
+ */
+function compileOriginPatterns(allowedOrigins: string): RegExp[] {
+  const origins = allowedOrigins
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
+  if (origins.includes('*') && !warnedAboutBareWildcard) {
+    warnedAboutBareWildcard = true;
+    console.warn(
+      '[cors] Bare wildcard "*" in ALLOWED_ORIGINS ignored: wildcard origin with credentials is unsafe.'
+    );
+  }
+
+  return origins.filter((origin) => origin !== '*').map(originToRegExp);
+}
+
 /**
  * Reflect only explicitly allowed browser origins. Wildcards such as
  * https://*.school.example.com are supported for tenant subdomains.
  */
 export function corsMiddleware(allowedOrigins: string): MiddlewareHandler {
-  const patterns = allowedOrigins
-    .split(',')
-    .map((origin) => origin.trim())
-    .filter(Boolean)
-    .map(originToRegExp);
+  const patterns = compileOriginPatterns(allowedOrigins);
 
   return async (c, next) => {
     const origin = c.req.header('origin');
@@ -54,11 +76,7 @@ const STATE_CHANGING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
  * allow karte hain — kyunki unke paas victim ka cookie bhi nahi hota.
  */
 export function originGuard(allowedOrigins: string): MiddlewareHandler {
-  const patterns = allowedOrigins
-    .split(',')
-    .map((origin) => origin.trim())
-    .filter(Boolean)
-    .map(originToRegExp);
+  const patterns = compileOriginPatterns(allowedOrigins);
 
   return async (c, next) => {
     const origin = c.req.header('origin');

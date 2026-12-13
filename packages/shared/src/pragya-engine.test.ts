@@ -139,6 +139,30 @@ test('Requirement 4, 5, 6 & 7: एडमिन फ़िल्टर, सर्�
   assert.ok(csv.includes('PM-TEST-261203-1001'));
 });
 
+test('CSV formula injection: =, @, + jaise prefix wale cells par single-quote lagta hai, plain cell par nahi', () => {
+  const now = new Date('2026-12-03T10:00:00.000Z');
+  const [base] = getTestLeads(now);
+  const dangerous: typeof base = {
+    ...base,
+    studentName: '=2+5',
+    parentName: '  @SUM(A1:A10)',
+    phone: '+919876543210',
+    message: '@2+5',
+    notes: 'सामान्य नोट, कोई ख़तरा नहीं',
+  };
+
+  const csv = exportLeadsToCsv([dangerous], 'en');
+
+  // Khatarnak cells `'` prefix ke saath (quoted CSV cell ke andar).
+  assert.ok(csv.includes(`"'=2+5"`), csv);
+  assert.ok(csv.includes(`"'  @SUM(A1:A10)"`), csv);
+  assert.ok(csv.includes(`"'+919876543210"`), csv);
+  assert.ok(csv.includes(`"'@2+5"`), csv);
+  // Plain cell par koi prefix nahi.
+  assert.ok(csv.includes('"सामान्य नोट, कोई ख़तरा नहीं"'), csv);
+  assert.ok(!csv.includes(`"'सामान्य`), csv);
+});
+
 test('Requirement 8, 9 & Acceptance 2: नया स्कूल केवल कॉन्फ़िगरेशन द्वारा सेट अप किया जा सकता है (कोई कोड चेंज नहीं) और प्रति स्कूल फीचर ऑन/ऑफ', () => {
   const schools = getTestSchools();
   const updatedSchools = registerSchoolByConfig(schools, {

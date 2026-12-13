@@ -225,6 +225,23 @@ export async function signupSchool(input: SignupApiInput): Promise<PublicSchool>
 /** @deprecated Use changePassword. Kept as alias during migration. */
 export const changeAdminPin = changePassword;
 
+/** DPDP: school ka saara data JSON me export karta hai (blob caller download karta hai). */
+export async function exportSchoolJson(): Promise<Blob> {
+  const response = await fetch(`${API_ROOT}/admin/export.json`, {
+    credentials: 'include',
+  });
+  if (!response.ok) {
+    const payload = await readPayload(response);
+    const error = (payload as { error?: { message?: string } } | null)?.error;
+    throw new ApiError(
+      response.status,
+      'EXPORT_FAILED',
+      error?.message ?? 'डेटा निर्यात नहीं हो सका।'
+    );
+  }
+  return response.blob();
+}
+
 export async function exportLeadsCsv(
   query: LeadQueryInput = {},
   lang: 'hi' | 'en' = 'hi'

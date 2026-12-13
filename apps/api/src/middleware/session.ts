@@ -43,7 +43,10 @@ export function setSessionCookie(
   const domain = env.SESSION_COOKIE_DOMAIN?.trim();
   setCookie(c, SESSION_COOKIE, token, {
     httpOnly: true,
-    secure: isHttps,
+    // SESSION_COOKIE_DOMAIN set hai to cookie cross-site (SameSite=None) jati
+    // hai — browsers use plain HTTP par reject karte hain, isliye hamesha
+    // Secure rakho, chahe request URL abhi http: dikhe (dev proxy wagera).
+    secure: isHttps || Boolean(domain),
     sameSite: domain ? 'None' : 'Lax',
     domain: domain || undefined,
     path: '/',

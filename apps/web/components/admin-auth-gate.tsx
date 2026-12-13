@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { KeyRound, Loader2, Lock, Mail, ShieldCheck } from 'lucide-react';
 import { schoolLabel } from '../lib/app-config';
-import { ApiError, forgotPassword, login, resetPassword } from '../lib/api-client';
+import { forgotPassword, login, resetPassword } from '../lib/api-client';
 import type { PublicSchool } from '@pragya/shared';
 
 interface AdminAuthGateProps {
@@ -51,12 +51,10 @@ export function AdminAuthGate({
         setPassword('');
       }
     } catch (err) {
-      if (err instanceof ApiError && err.code === 'PASSWORD_NOT_SET') {
-        setError('इस स्कूल का पासवर्ड अभी सेट नहीं है। नीचे "पासवर्ड भूल गए?" से reset link मंगाएँ।');
-        setMode('forgot');
-      } else {
-        setError(err instanceof Error ? err.message : 'लॉगिन नहीं हो सका।');
-      }
+      // Server password-not-set par bhi generic INVALID_CREDENTIALS deta hai
+      // (enumeration rokne ke liye), isliye yahan koi special-case nahi —
+      // server ka message hi dikhao.
+      setError(err instanceof Error ? err.message : 'लॉगिन नहीं हो सका।');
     } finally {
       setLoading(false);
     }

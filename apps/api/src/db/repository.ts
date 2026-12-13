@@ -489,31 +489,35 @@ export class DrizzleRepository implements Repository {
   ): Promise<{ attempts: number; lockedUntil: string | null }> {
     const normalized = normalizeSubdomain(subdomain);
     const now = new Date();
+    // Ek hi atomic UPDATE me increment (+ lock) — SELECT-then-UPDATE wala
+    // read-modify-write concurrent failed logins par counter skip kar deta tha.
+    // Postgres me saare SET expressions purani row values par evaluate hote
+    // hain, isliye `failedLoginAttempts + 1` dono CASEs me consistent hai.
     const rows = await this.db
-      .select()
-      .from(schools)
-      .where(eq(schools.subdomain, normalized))
-      .limit(1);
-    const row = rows[0];
-    if (!row) return { attempts: 0, lockedUntil: null };
-
-    const attempts = row.failedLoginAttempts + 1;
-    const shouldLock = attempts >= maxAttempts;
-    const lockedUntil = shouldLock ? new Date(now.getTime() + lockMs) : null;
-
-    await this.db
       .update(schools)
       .set({
         // Lock hone par counter reset, taaki lock khatam hone par poore attempts milein.
-        failedLoginAttempts: shouldLock ? 0 : attempts,
-        lockedUntil,
-        updatedAt: now,
+        failedLoginAttempts: sql`case when ${schools.failedLoginAttempts} + 1 >= ${maxAttempts} then 0 else ${schools.failedLoginAttempts} + 1 end`,
+        lockedUntil: sql`case when ${schools.failedLoginAttempts} + 1 >= ${maxAttempts} then now() + (${lockMs} * interval '1 millisecond') else ${schools.lockedUntil} end`,
+        updatedAt: sql`now()`,
       })
-      .where(eq(schools.subdomain, normalized));
+      .where(eq(schools.subdomain, normalized))
+      .returning({
+        attempts: schools.failedLoginAttempts,
+        lockedUntil: schools.lockedUntil,
+      });
+    const row = rows[0];
+    if (!row) return { attempts: 0, lockedUntil: null };
 
+    // Lock expire hone ke baad purani locked_until DB me past date ke roop me
+    // reh sakti hai — use lock mat samjho, sirf future wali date lock hai.
+    const lockedUntil =
+      row.lockedUntil && new Date(row.lockedUntil).getTime() > now.getTime()
+        ? new Date(row.lockedUntil).toISOString()
+        : null;
     return {
-      attempts: shouldLock ? maxAttempts : attempts,
-      lockedUntil: lockedUntil ? lockedUntil.toISOString() : null,
+      attempts: lockedUntil ? maxAttempts : row.attempts,
+      lockedUntil,
     };
   }
 

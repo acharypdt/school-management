@@ -98,6 +98,18 @@ describe('public API', () => {
     await expect(response.json()).resolves.toMatchObject({ ok: true });
   });
 
+  it('does not reflect Origin when ALLOWED_ORIGINS is bare wildcard *', async () => {
+    const wildcardEnv: Env = { ...env, ALLOWED_ORIGINS: '*' };
+    const wildcardApp = createApp(wildcardEnv, repo);
+    const response = await wildcardApp.request(
+      '/health',
+      { headers: { Origin: 'https://evil.example.com' } },
+      wildcardEnv
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get('access-control-allow-origin')).toBeNull();
+  });
+
   it('reports readiness with database state on /api/health', async () => {
     const response = await request(app, '/api/health');
     expect(response.status).toBe(200);
@@ -898,15 +910,16 @@ describe('email + password auth: forgot / reset', () => {
       },
     });
 
-    // Pehle login PASSWORD_NOT_SET dega.
+    // Pehle login generic INVALID_CREDENTIALS dega (password-not-set leak nahi).
     const before = await request(
       app,
       '/api/auth/login',
       postJson({ email: 'principal@testalpha.example.com', password: 'whatever1' })
     );
     expect(before.status).toBe(401);
-    const beforeBody = (await before.json()) as { error: { code: string } };
-    expect(beforeBody.error.code).toBe('PASSWORD_NOT_SET');
+    const beforeBody = (await before.json()) as { error: { code: string; message: string } };
+    expect(beforeBody.error.code).toBe('INVALID_CREDENTIALS');
+    expect(beforeBody.error.message).toBe('ईमेल या पासवर्ड गलत है।');
 
     await request(
       app,

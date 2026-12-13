@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createEmailClient, passwordResetHtml } from '../lib/email';
+import { createConsoleEmailClient, createEmailClient, passwordResetHtml } from '../lib/email';
 
 describe('Zoho CPaaS email client', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it('sends to POST /v1.1/email with Zoho-enczapikey auth and CPaaS body shape', async () => {
@@ -50,6 +51,44 @@ describe('Zoho CPaaS email client', () => {
     expect(createEmailClient({})).toBeNull();
     expect(createEmailClient({ ZOHO_CPAAS_API_KEY: 'only-key' })).toBeNull();
     expect(createEmailClient({ ZOHO_FROM: 'only-from@x.com' })).toBeNull();
+  });
+
+  it('console stub does NOT log reset token/url by default', async () => {
+    const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const token = 'super-secret-reset-token-xyz';
+    const resetUrl = `https://school.nasven.com/?reset_token=${token}`;
+
+    const result = await createConsoleEmailClient().sendPasswordReset({
+      to: 'principal@school.example.com',
+      schoolName: 'टेस्ट स्कूल',
+      resetUrl,
+    });
+
+    expect(result.sent).toBe(true);
+    const logged = infoSpy.mock.calls.flat().join(' ');
+    expect(logged).not.toContain(token);
+    expect(logged).not.toContain(resetUrl);
+    expect(logged).not.toContain('reset_token=');
+    expect(logged).not.toContain('principal@school.example.com');
+    expect(logged).toContain('NOT delivered');
+    expect(logged).toContain('टेस्ट स्कूल');
+  });
+
+  it('console stub logs the reset link only with allowTokenLog (dev opt-in)', async () => {
+    const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const token = 'super-secret-reset-token-xyz';
+    const resetUrl = `https://school.nasven.com/?reset_token=${token}`;
+
+    const result = await createConsoleEmailClient({ allowTokenLog: true }).sendPasswordReset({
+      to: 'principal@school.example.com',
+      schoolName: 'टेस्ट स्कूल',
+      resetUrl,
+    });
+
+    expect(result.sent).toBe(true);
+    const logged = infoSpy.mock.calls.flat().join(' ');
+    expect(logged).toContain(resetUrl);
+    expect(logged).toContain(token);
   });
 
   it('escapes HTML in school name inside reset mail', () => {
