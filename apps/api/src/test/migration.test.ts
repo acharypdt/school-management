@@ -26,6 +26,7 @@ describe('database migrations', () => {
       'leads',
       'password_resets',
       'schools',
+      'sessions',
     ]);
 
     const indexes = await db.query<{ indexname: string }>(
@@ -38,6 +39,8 @@ describe('database migrations', () => {
     expect(indexNames).toContain('leads_reference_number_key');
     expect(indexNames).toContain('leads_school_created_idx');
     expect(indexNames).toContain('leads_school_status_idx');
+    expect(indexNames).toContain('sessions_school_created_idx');
+    expect(indexNames).toContain('sessions_expires_idx');
 
     await db.exec(schoolInsert);
     await db.exec(`

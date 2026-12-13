@@ -78,6 +78,16 @@ describe('session tokens', () => {
       role: 'school_admin',
       exp: now + 3600,
     });
+    expect(session?.jti).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
+  });
+
+  it('keeps a caller-supplied jti so logout can revoke exactly that session', async () => {
+    const token = await createSessionToken(
+      { sub: 'school_1', subdomain: 'testalpha', role: 'school_admin', jti: 'session-abc-123' },
+      secret,
+      3600
+    );
+    expect((await verifySessionToken(token, secret))?.jti).toBe('session-abc-123');
   });
 
   it('rejects tampered and expired tokens', async () => {
@@ -103,7 +113,10 @@ describe('session tokens', () => {
       return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
     };
     const encoder = new TextEncoder();
-    const signManually = async (headerObj: Record<string, string>) => {
+    const signManually = async (
+      headerObj: Record<string, string>,
+      payloadOverride: Record<string, unknown> = {}
+    ) => {
       const header = b64(encoder.encode(JSON.stringify(headerObj)));
       const now = Math.floor(Date.now() / 1000);
       const body = b64(
@@ -112,8 +125,10 @@ describe('session tokens', () => {
             sub: 'school_1',
             subdomain: 'testalpha',
             role: 'school_admin',
+            jti: 'manual-session-1',
             iat: now,
             exp: now + 3600,
+            ...payloadOverride,
           })
         )
       );
@@ -151,6 +166,15 @@ describe('session tokens', () => {
         secret
       )
     ).toMatchObject({ sub: 'school_1', subdomain: 'testalpha' });
+
+    // jti ke bina token accept nahi hota — warna server-side revocation bypass
+    // ho jati (purane deploy se bachi cookies ko dobara login karna padega).
+    expect(
+      await verifySessionToken(
+        await signManually({ alg: 'HS256', typ: 'JWT' }, { jti: undefined }),
+        secret
+      )
+    ).toBeNull();
   });
 
   it('compares signatures in constant time', () => {

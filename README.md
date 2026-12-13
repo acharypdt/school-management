@@ -23,7 +23,7 @@ packages/
 - Public admission inquiry form with per-school feature flags
 - Phone-verified reference-number status lookup
 - WhatsApp notification: Cloud API se auto-send (template support), warna `wa.me` link
-- Admin email+password login with HttpOnly signed session cookie (PBKDF2-SHA256 password hash, 100k iterations)
+- Admin email+password login with HttpOnly signed session cookie, server-side revocable sessions (PBKDF2-SHA256 password hash, 100k iterations)
 - Per-school lead pipeline, filters, search, notes and CSV export
 - Strict tenant isolation by `school_subdomain` on every query
 - Platform-token protected onboarding of new schools (no code changes)
@@ -127,7 +127,7 @@ business engine और auth helpers cover करते हैं।
 | `POST` | `/api/auth/forgot-password` | public | password reset link email karein |
 | `POST` | `/api/auth/reset-password` | public (reset token) | naya password set karein |
 | `POST` | `/api/auth/change-password` | session | current password se naya password set karein |
-| `POST` | `/api/auth/logout` | public | clear session cookie |
+| `POST` | `/api/auth/logout` | public | session cookie clear + server-side revoke |
 | `GET` | `/api/auth/me` | session | current school session |
 | `POST` | `/api/inquiries` | public + rate limit | create admission lead |
 | `POST` | `/api/reference-lookup` | public + rate limit | phone-verified status lookup |
@@ -207,7 +207,10 @@ Agar aapke domain `school.nasven.com` se alag hain to `apps/api/wrangler.toml` k
 ## Security notes
 
 - password कभी browser या logs में नहीं भेजा जाता; DB में PBKDF2-SHA256 hash (100k iterations) रहता है।
-- Session token HMAC-SHA256 signed, HttpOnly cookie में 8 घंटे के लिए।
+- Session token HMAC-SHA256 signed, HttpOnly cookie में 8 घंटे के लिए; हर token का `jti`
+  `sessions` table में registered है। Logout सिर्फ़ उसी device का session revoke करता है,
+  password change/reset school के सारे sessions revoke करते हैं — चोरी हुई cookie revoke के
+  बाद काम नहीं करती।
 - CORS सिर्फ़ configured origins को allow करता है; cookies credentials के साथ भेजे जाते हैं।
 - हर lead query `school_subdomain` से scoped है; cross-tenant update 404 देता है।
 - Rate limiting production में Cloudflare edge binding (`RATE_LIMITER`, `wrangler.toml` के

@@ -74,6 +74,33 @@ export const passwordResets = pgTable(
 
 export type PasswordResetRow = typeof passwordResets.$inferSelect;
 
+/**
+ * Server-side session registry (JWT `jti` yahan primary key hai).
+ *
+ * Token khud stateless rehta hai, lekin har request par yahan row check hoti
+ * hai — isliye logout sirf usi device ka session band karta hai, aur password
+ * change/reset school ke saare sessions revoke kar dete hain. Cookie chori ho
+ * jaye to revoke ke baad bhi uska koi use nahi.
+ */
+export const sessions = pgTable(
+  'sessions',
+  {
+    id: uuid('id').primaryKey(),
+    schoolSubdomain: text('school_subdomain')
+      .notNull()
+      .references(() => schools.subdomain, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  },
+  (table) => [
+    index('sessions_school_created_idx').on(table.schoolSubdomain, table.createdAt),
+    index('sessions_expires_idx').on(table.expiresAt),
+  ]
+);
+
+export type SessionRow = typeof sessions.$inferSelect;
+
 export const leads = pgTable(
   'leads',
   {
