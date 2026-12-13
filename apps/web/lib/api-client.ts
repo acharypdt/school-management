@@ -1,6 +1,9 @@
 import type {
   AdmissionLead,
   AdminAnnouncementsResponse,
+  AdminExamsResponse,
+  AdminLessonsResponse,
+  AdminParentsResponse,
   AdminStaffResponse,
   AdminStudentsResponse,
   AttendanceRecord,
@@ -11,7 +14,10 @@ import type {
   BulkAttendanceApiInput,
   CreateAnnouncementApiInput,
   CreateAttendanceApiInput,
+  CreateExamApiInput,
   CreateLeadInput,
+  CreateLessonApiInput,
+  CreateParentApiInput,
   CreateResultApiInput,
   CreateStaffApiInput,
   CreateStudentApiInput,
@@ -21,13 +27,19 @@ import type {
   RegisterSchoolApiInput,
   ResultSummary,
   SchoolAnnouncement,
+  SchoolExam,
+  SchoolLesson,
+  SchoolParent,
   SchoolStaffMember,
   SchoolStudent,
   SignupApiInput,
   StudentResult,
   UpdateAnnouncementApiInput,
   UpdateAttendanceApiInput,
+  UpdateExamApiInput,
   UpdateLeadApiInput,
+  UpdateLessonApiInput,
+  UpdateParentApiInput,
   UpdateResultApiInput,
   UpdateSchoolApiInput,
   UpdateStaffApiInput,
@@ -558,4 +570,176 @@ export async function updateStaff(
     body: JSON.stringify(input),
   });
   return data.staff;
+}
+
+// ─── Exams ───
+
+export interface ExamListQuery {
+  examType?: string;
+  className?: string;
+  searchQuery?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export async function listExams(query: ExamListQuery = {}): Promise<AdminExamsResponse> {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== '' && value !== 'ALL') params.set(key, String(value));
+  }
+  const suffix = params.toString() ? `?${params.toString()}` : '';
+  return request<AdminExamsResponse>(`/admin/exams${suffix}`);
+}
+
+export async function createExam(input: CreateExamApiInput): Promise<SchoolExam> {
+  const data = await request<{ exam: SchoolExam }>('/admin/exams', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+  return data.exam;
+}
+
+export async function updateExam(examId: string, input: UpdateExamApiInput): Promise<SchoolExam> {
+  const data = await request<{ exam: SchoolExam }>(`/admin/exams/${examId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  });
+  return data.exam;
+}
+
+export async function deleteExam(examId: string): Promise<void> {
+  await request<{ ok: boolean }>(`/admin/exams/${examId}`, { method: 'DELETE' });
+}
+
+// ─── Timetable (lessons) ───
+
+export interface LessonListQuery {
+  className?: string;
+  day?: string;
+  searchQuery?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export async function listLessons(query: LessonListQuery = {}): Promise<AdminLessonsResponse> {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== '' && value !== 'ALL') params.set(key, String(value));
+  }
+  const suffix = params.toString() ? `?${params.toString()}` : '';
+  return request<AdminLessonsResponse>(`/admin/lessons${suffix}`);
+}
+
+export async function createLesson(input: CreateLessonApiInput): Promise<SchoolLesson> {
+  const data = await request<{ lesson: SchoolLesson }>('/admin/lessons', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+  return data.lesson;
+}
+
+export async function updateLesson(
+  lessonId: string,
+  input: UpdateLessonApiInput
+): Promise<SchoolLesson> {
+  const data = await request<{ lesson: SchoolLesson }>(`/admin/lessons/${lessonId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  });
+  return data.lesson;
+}
+
+export async function deleteLesson(lessonId: string): Promise<void> {
+  await request<{ ok: boolean }>(`/admin/lessons/${lessonId}`, { method: 'DELETE' });
+}
+
+export interface PublicTimetableLesson extends SchoolLesson {
+  teacherName: string | null;
+}
+
+export async function getPublicTimetable(
+  schoolSubdomain: string,
+  className: string
+): Promise<PublicTimetableLesson[]> {
+  const params = new URLSearchParams({ schoolSubdomain, className });
+  const data = await request<{ className: string; lessons: PublicTimetableLesson[] }>(
+    `/public/timetable?${params.toString()}`
+  );
+  return data.lessons;
+}
+
+// ─── Parents ───
+
+export interface ParentListQuery {
+  searchQuery?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export async function listParents(query: ParentListQuery = {}): Promise<AdminParentsResponse> {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== '' && value !== 'ALL') params.set(key, String(value));
+  }
+  const suffix = params.toString() ? `?${params.toString()}` : '';
+  return request<AdminParentsResponse>(`/admin/parents${suffix}`);
+}
+
+export async function createParent(input: CreateParentApiInput): Promise<SchoolParent> {
+  const data = await request<{ parent: SchoolParent }>('/admin/parents', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+  return data.parent;
+}
+
+export async function getParent(parentId: string): Promise<SchoolParent> {
+  const data = await request<{ parent: SchoolParent }>(`/admin/parents/${parentId}`);
+  return data.parent;
+}
+
+export async function updateParent(
+  parentId: string,
+  input: UpdateParentApiInput
+): Promise<SchoolParent> {
+  const data = await request<{ parent: SchoolParent }>(`/admin/parents/${parentId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  });
+  return data.parent;
+}
+
+export async function deleteParent(parentId: string): Promise<void> {
+  await request<{ ok: boolean }>(`/admin/parents/${parentId}`, { method: 'DELETE' });
+}
+
+export async function listStudentParents(studentId: string): Promise<SchoolParent[]> {
+  const data = await request<{ parents: SchoolParent[] }>(
+    `/admin/students/${studentId}/parents`
+  );
+  return data.parents;
+}
+
+export async function linkStudentParent(
+  studentId: string,
+  parentId: string
+): Promise<SchoolParent> {
+  const data = await request<{ parent: SchoolParent }>(
+    `/admin/students/${studentId}/parents`,
+    { method: 'POST', body: JSON.stringify({ parentId }) }
+  );
+  return data.parent;
+}
+
+export async function unlinkStudentParent(studentId: string, parentId: string): Promise<void> {
+  await request<{ ok: boolean }>(`/admin/students/${studentId}/parents/${parentId}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function listParentStudents(parentId: string): Promise<SchoolStudent[]> {
+  const data = await request<{ students: SchoolStudent[] }>(
+    `/admin/parents/${parentId}/students`
+  );
+  return data.students;
 }
