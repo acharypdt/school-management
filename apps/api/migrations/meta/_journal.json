@@ -71,6 +71,13 @@
       "when": 1797149511679,
       "tag": "0009_remarkable_devos",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797150340835,
+      "tag": "0010_sturdy_mentor",
+      "breakpoints": true
     }
   ]
 }

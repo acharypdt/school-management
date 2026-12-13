@@ -3,6 +3,7 @@ import type {
   AdmissionLead,
   LeadStatus,
   ResultSummary,
+  SchoolAnnouncement,
   SchoolConfig,
   SchoolStudent,
   StudentResult,
@@ -53,6 +54,14 @@ export interface PublicStudentResult {
   className: string;
   results: StudentResult[];
   summary: ResultSummary;
+}
+
+export interface AdminAnnouncementsResponse {
+  announcements: SchoolAnnouncement[];
+  totalCount: number;
+  limit: number;
+  offset: number;
+  hasMore: boolean;
 }
 
 /** Ek audit entry — school-scoped activity log. */

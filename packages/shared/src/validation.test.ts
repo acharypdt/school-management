@@ -3,6 +3,7 @@ import {
   bulkAttendanceSchema,
   computeGradeBand,
   computePercentage,
+  createAnnouncementSchema,
   createAttendanceSchema,
   createLeadSchema,
   createResultSchema,
@@ -230,5 +231,28 @@ describe('request schemas', () => {
         entries: [{ studentId: 's1', status: 'PRESENT' }],
       }).entries
     ).toHaveLength(1);
+  });
+
+  it('validates announcement schemas', () => {
+    const parsed = createAnnouncementSchema.parse({
+      title: 'छुट्टी की सूचना',
+      body: 'कल स्कूल बंद रहेगा।',
+    });
+    expect(parsed.audience).toBe('ALL');
+    expect(parsed.pinned).toBe(false);
+
+    expect(() =>
+      createAnnouncementSchema.parse({ title: '', body: 'x' })
+    ).toThrow();
+    expect(() =>
+      createAnnouncementSchema.parse({ title: 'x', body: 'y', audience: 'HACKED' })
+    ).toThrow();
+    expect(() =>
+      createAnnouncementSchema.parse({
+        title: 'x',
+        body: 'y',
+        expiresAt: 'not-a-date',
+      })
+    ).toThrow();
   });
 });

@@ -26,9 +26,11 @@ import {
   type SchoolStudent,
 } from '@pragya/shared';
 import {
+  announcementQuerySchema,
   attendanceQuerySchema,
   bulkAttendanceSchema,
   changePasswordSchema,
+  createAnnouncementSchema,
   createAttendanceSchema,
   createLeadSchema,
   createResultSchema,
@@ -43,6 +45,7 @@ import {
   resetPasswordSchema,
   signupSchema,
   studentQuerySchema,
+  updateAnnouncementSchema,
   updateAttendanceSchema,
   updateLeadSchema,
   updateResultSchema,
@@ -52,6 +55,7 @@ import {
 import { createDb } from './db/client';
 import {
   DrizzleRepository,
+  AnnouncementConflictError,
   DuplicateAdmissionError,
   DuplicateReferenceError,
   isUniqueViolation,
@@ -703,6 +707,32 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
     });
   });
 
+  /**
+   * Public announcements: sirf active (published + expiry ke andar) wali,
+   * 'ALL' + requested audience (PARENTS default / STUDENTS) tak seemit.
+   * STAFF-only announcements kabhi public listing me nahi aati.
+   */
+  app.get('/api/public/announcements', async (c) => {
+    await enforceRateLimit(rateLimiter, c, 'announcements', env.RATE_LIMITER);
+    const subdomain = c.req.query('schoolSubdomain');
+    if (!subdomain) {
+      throw new AppError(400, 'SCHOOL_SUBDOMAIN_REQUIRED', 'स्कूल सबडोमेन आवश्यक है।');
+    }
+    const record = await repository.getSchool(subdomain);
+    if (!record) throw new AppError(404, 'SCHOOL_NOT_FOUND', 'यह स्कूल नहीं मिला।');
+
+    const requested = c.req.query('audience');
+    const publicAudience = requested === 'STUDENTS' ? 'STUDENTS' : 'PARENTS';
+    const limit = clampPageSize(c.req.query('limit'));
+    const pageResult = await repository.listAnnouncementsPage(subdomain, {
+      publicAudience,
+      activeOnly: true,
+      limit,
+      offset: 0,
+    });
+    return c.json({ announcements: pageResult.announcements });
+  });
+
   app.use('/api/admin/*', requireSession);
 
   app.get('/api/admin/audit', async (c) => {
@@ -1261,6 +1291,128 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
     return c.json({ ok: true });
   });
 
+  // ─── Announcements ───
+
+  app.post('/api/admin/announcements', async (c) => {
+    const session = c.get('session');
+    const school = await requireSessionSchool(repository, session.sub, session.subdomain);
+    const input = createAnnouncementSchema.parse(await readJson(c));
+    if (input.className && !school.classes.includes(input.className)) {
+      throw new AppError(400, 'INVALID_CLASS', 'कृपया मान्य कक्षा चुनें।');
+    }
+
+    const nowIso = new Date().toISOString();
+    const announcement = await repository.createAnnouncement({
+      id: crypto.randomUUID(),
+      schoolSubdomain: session.subdomain,
+      title: input.title,
+      body: input.body,
+      audience: input.audience,
+      className: input.className ?? null,
+      pinned: input.pinned,
+      publishedAt: nowIso,
+      expiresAt: input.expiresAt ?? null,
+      createdBy: `admin:${session.subdomain}`,
+      version: 0,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    });
+
+    await audit(session.subdomain, 'announcement.created', 'announcement', announcement.id, {
+      audience: announcement.audience,
+      pinned: announcement.pinned,
+      className: announcement.className,
+    });
+    return c.json({ announcement }, 201);
+  });
+
+  app.get('/api/admin/announcements', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+    const query = parseAnnouncementQuery(c);
+    const limit = clampPageSize(c.req.query('limit'));
+    const offset = clampOffset(c.req.query('offset'));
+    const pageResult = await repository.listAnnouncementsPage(session.subdomain, {
+      audience: query.audience,
+      className: query.className,
+      searchQuery: query.searchQuery,
+      activeOnly: c.req.query('active') === 'true',
+      limit,
+      offset,
+    });
+
+    return c.json({
+      announcements: pageResult.announcements,
+      totalCount: pageResult.totalCount,
+      limit,
+      offset,
+      hasMore: offset + pageResult.announcements.length < pageResult.totalCount,
+    });
+  });
+
+  app.get('/api/admin/announcements/:id', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+    const announcementId = c.req.param('id');
+    if (!announcementId) throw new AppError(400, 'INVALID_ANNOUNCEMENT_ID', 'सूचना आईडी आवश्यक है।');
+    const announcement = await repository.findAnnouncementById(session.subdomain, announcementId);
+    if (!announcement) throw new AppError(404, 'ANNOUNCEMENT_NOT_FOUND', 'सूचना नहीं मिली।');
+    return c.json({ announcement });
+  });
+
+  app.patch('/api/admin/announcements/:id', async (c) => {
+    const session = c.get('session');
+    const school = await requireSessionSchool(repository, session.sub, session.subdomain);
+    const input = updateAnnouncementSchema.parse(await readJson(c));
+    const announcementId = c.req.param('id');
+    if (!announcementId) throw new AppError(400, 'INVALID_ANNOUNCEMENT_ID', 'सूचना आईडी आवश्यक है।');
+    if (input.className && !school.classes.includes(input.className)) {
+      throw new AppError(400, 'INVALID_CLASS', 'कृपया मान्य कक्षा चुनें।');
+    }
+
+    let updated;
+    try {
+      updated = await repository.updateAnnouncement(session.subdomain, announcementId, {
+        title: input.title,
+        body: input.body,
+        audience: input.audience,
+        className: input.className,
+        pinned: input.pinned,
+        expiresAt: input.expiresAt,
+        updatedAt: new Date().toISOString(),
+        expectedVersion: input.expectedVersion,
+      });
+    } catch (error) {
+      if (error instanceof AnnouncementConflictError) {
+        throw new AppError(
+          409,
+          'ANNOUNCEMENT_CONFLICT',
+          'यह सूचना अभी किसी और ने बदल दी है। ताज़ा जानकारी देखकर फिर बदलें।'
+        );
+      }
+      throw error;
+    }
+    if (!updated) throw new AppError(404, 'ANNOUNCEMENT_NOT_FOUND', 'सूचना नहीं मिली।');
+
+    await audit(session.subdomain, 'announcement.updated', 'announcement', announcementId, {
+      fields: Object.keys(input).filter((key) => key !== 'expectedVersion'),
+    });
+    return c.json({ announcement: updated });
+  });
+
+  app.delete('/api/admin/announcements/:id', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+    const announcementId = c.req.param('id');
+    if (!announcementId) throw new AppError(400, 'INVALID_ANNOUNCEMENT_ID', 'सूचना आईडी आवश्यक है।');
+
+    const deleted = await repository.deleteAnnouncement(session.subdomain, announcementId);
+    if (!deleted) throw new AppError(404, 'ANNOUNCEMENT_NOT_FOUND', 'सूचना नहीं मिली।');
+
+    await audit(session.subdomain, 'announcement.deleted', 'announcement', announcementId, {});
+    return c.json({ ok: true });
+  });
+
   /** DPDP data portability: school apna poora data ek JSON file me le sakta hai. */
   app.get('/api/admin/export.json', async (c) => {
     const session = c.get('session');
@@ -1353,6 +1505,14 @@ function parseAttendanceQuery(c: Context<AppEnv>) {
     Object.entries(raw).filter(([, value]) => value !== '')
   );
   return attendanceQuerySchema.parse(cleaned);
+}
+
+function parseAnnouncementQuery(c: Context<AppEnv>) {
+  const raw = Object.fromEntries(new URL(c.req.url).searchParams.entries());
+  const cleaned = Object.fromEntries(
+    Object.entries(raw).filter(([, value]) => value !== '')
+  );
+  return announcementQuerySchema.parse(cleaned);
 }
 
 /** Server-generated admission number, e.g. ADM-TEST-A1B2C3D4. Collision par caller retry karta hai. */

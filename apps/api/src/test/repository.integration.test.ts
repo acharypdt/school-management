@@ -1,7 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
-import type { AdmissionLead, AttendanceRecord, SchoolStudent, StudentResult } from '@pragya/shared';
+import type {
+  AdmissionLead,
+  AttendanceRecord,
+  SchoolAnnouncement,
+  SchoolStudent,
+  StudentResult,
+} from '@pragya/shared';
 import {
+  AnnouncementConflictError,
   DuplicateAdmissionError,
   DuplicateReferenceError,
   LeadConflictError,
@@ -126,6 +133,26 @@ function makeAttendance(
     status: 'PRESENT',
     notes: '',
     recordedBy: 'admin:testalpha',
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
+function makeAnnouncement(
+  overrides: Partial<SchoolAnnouncement> & { schoolSubdomain: string; title: string }
+): SchoolAnnouncement {
+  const now = '2026-06-15T08:00:00.000Z';
+  return {
+    id: crypto.randomUUID(),
+    body: 'सूचना विवरण',
+    audience: 'ALL',
+    className: null,
+    pinned: false,
+    publishedAt: now,
+    expiresAt: null,
+    createdBy: 'admin:testalpha',
+    version: 0,
     createdAt: now,
     updatedAt: now,
     ...overrides,
@@ -835,6 +862,125 @@ describe('DrizzleRepository — attendance', () => {
     await db.delete(students).where(eq(students.id, student.id));
     expect(await repository.findAttendanceById('testalpha', record.id)).toBeNull();
     expect(await repository.listAttendanceByStudent('testalpha', student.id)).toEqual([]);
+  });
+});
+
+describe('DrizzleRepository — announcements', () => {
+  it('lists pinned-first, filters audience/class/search and enforces active window', async () => {
+    const { repository } = ctx;
+    await repository.createSchool(baseSchool);
+    const now = new Date('2026-06-20T12:00:00.000Z');
+
+    await repository.createAnnouncement(
+      makeAnnouncement({ schoolSubdomain: 'testalpha', title: 'सभी सूचना' })
+    );
+    const parents = await repository.createAnnouncement(
+      makeAnnouncement({
+        schoolSubdomain: 'testalpha',
+        title: 'अभिभावक सूचना',
+        audience: 'PARENTS',
+        pinned: true,
+        publishedAt: '2026-06-10T08:00:00.000Z',
+      })
+    );
+    expect(parents.pinned).toBe(true);
+    await repository.createAnnouncement(
+      makeAnnouncement({
+        schoolSubdomain: 'testalpha',
+        title: 'स्टाफ सूचना',
+        audience: 'STAFF',
+        publishedAt: '2026-06-18T08:00:00.000Z',
+      })
+    );
+    await repository.createAnnouncement(
+      makeAnnouncement({
+        schoolSubdomain: 'testalpha',
+        title: 'एक्सपायर सूचना',
+        expiresAt: '2026-06-19T00:00:00.000Z',
+      })
+    );
+    await repository.createAnnouncement(
+      makeAnnouncement({
+        schoolSubdomain: 'testalpha',
+        title: 'भविष्य की सूचना',
+        publishedAt: '2026-07-01T08:00:00.000Z',
+      })
+    );
+
+    // Pinned sabse upar aata hai, baaki publishedAt desc order me.
+    const all = await repository.listAnnouncementsPage('testalpha', { limit: 10, offset: 0 });
+    expect(all.totalCount).toBe(5);
+    expect(all.announcements[0].title).toBe('अभिभावक सूचना'); // pinned first
+    expect(all.announcements[1].title).toBe('भविष्य की सूचना'); // sabse naya published
+
+    const parentsOnly = await repository.listAnnouncementsPage('testalpha', {
+      audience: 'PARENTS',
+      limit: 10,
+      offset: 0,
+    });
+    expect(parentsOnly.announcements.map((a) => a.title)).toEqual(['अभिभावक सूचना']);
+
+    const publicView = await repository.listAnnouncementsPage('testalpha', {
+      publicAudience: 'PARENTS',
+      activeOnly: true,
+      now,
+      limit: 10,
+      offset: 0,
+    });
+    // ALL + PARENTS, expired aur future published bahar, STAFF bahar.
+    expect(publicView.announcements.map((a) => a.title)).toEqual([
+      'अभिभावक सूचना',
+      'सभी सूचना',
+    ]);
+
+    const searched = await repository.listAnnouncementsPage('testalpha', {
+      searchQuery: 'स्टाफ',
+      limit: 10,
+      offset: 0,
+    });
+    expect(searched.announcements.map((a) => a.title)).toEqual(['स्टाफ सूचना']);
+  });
+
+  it('updates with version conflict, deletes tenant-scoped and cascades with school', async () => {
+    const { repository, db } = ctx;
+    await repository.createSchool(baseSchool);
+    await repository.createSchool({
+      ...baseSchool,
+      subdomain: 'testbeta',
+      adminEmail: 'beta@example.com',
+    });
+    const saved = await repository.createAnnouncement(
+      makeAnnouncement({ schoolSubdomain: 'testalpha', title: 'सूचना' })
+    );
+
+    const updated = await repository.updateAnnouncement('testalpha', saved.id, {
+      pinned: true,
+      updatedAt: '2026-06-21T08:00:00.000Z',
+      expectedVersion: 0,
+    });
+    expect(updated?.version).toBe(1);
+    expect(updated?.pinned).toBe(true);
+
+    await expect(
+      repository.updateAnnouncement('testalpha', saved.id, {
+        title: 'stale',
+        updatedAt: '2026-06-21T08:01:00.000Z',
+        expectedVersion: 0,
+      })
+    ).rejects.toBeInstanceOf(AnnouncementConflictError);
+
+    expect(
+      await repository.updateAnnouncement('testbeta', saved.id, {
+        title: 'hijack',
+        updatedAt: '2026-06-21T08:02:00.000Z',
+      })
+    ).toBeNull();
+    expect(await repository.findAnnouncementById('testbeta', saved.id)).toBeNull();
+    expect(await repository.findAnnouncementById('testalpha', 'not-a-uuid')).toBeNull();
+    expect(await repository.deleteAnnouncement('testbeta', saved.id)).toBe(false);
+
+    await db.delete(schools).where(eq(schools.subdomain, 'testalpha'));
+    expect(await repository.findAnnouncementById('testalpha', saved.id)).toBeNull();
   });
 });
 

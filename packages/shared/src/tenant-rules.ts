@@ -280,6 +280,43 @@ export function summarizeAttendance(
   return summary;
 }
 
+/** Announcement kis ke liye hai. Public listing ALL + apni audience dikhati hai. */
+export type AnnouncementAudience = 'ALL' | 'STUDENTS' | 'PARENTS' | 'STAFF';
+
+export const ANNOUNCEMENT_AUDIENCE_ORDER: AnnouncementAudience[] = [
+  'ALL',
+  'STUDENTS',
+  'PARENTS',
+  'STAFF',
+];
+
+export const ANNOUNCEMENT_AUDIENCE_LABELS: Record<
+  AnnouncementAudience,
+  { hi: string; en: string; bilingual: string }
+> = {
+  ALL: { hi: 'सभी के लिए', en: 'Everyone', bilingual: 'सभी · Everyone' },
+  STUDENTS: { hi: 'छात्रों के लिए', en: 'Students', bilingual: 'छात्र · Students' },
+  PARENTS: { hi: 'अभिभावकों के लिए', en: 'Parents', bilingual: 'अभिभावक · Parents' },
+  STAFF: { hi: 'स्टाफ के लिए', en: 'Staff', bilingual: 'स्टाफ · Staff' },
+};
+
+export interface SchoolAnnouncement {
+  id: string;
+  schoolSubdomain: string;
+  title: string;
+  body: string;
+  audience: AnnouncementAudience;
+  /** Sirf ek class ke liye ho to uska naam, warna null (poora school). */
+  className: string | null;
+  pinned: boolean;
+  publishedAt: string; // ISO timestamp
+  expiresAt: string | null; // ISO timestamp
+  createdBy: string;
+  version: number;
+  createdAt: string; // ISO timestamp
+  updatedAt: string; // ISO timestamp
+}
+
 /**
  * नियम 1: सबडोमेन सामान्यीकरण (Subdomain Normalization & Validation)
  */

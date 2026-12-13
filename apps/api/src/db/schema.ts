@@ -13,9 +13,11 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import {
+  ANNOUNCEMENT_AUDIENCE_ORDER,
   ATTENDANCE_STATUS_ORDER,
   LEAD_STATUS_ORDER,
   STUDENT_STATUS_ORDER,
+  type AnnouncementAudience,
   type AttendanceStatus,
   type FormFieldsConfig,
   type LeadStatus,
@@ -273,6 +275,45 @@ export const attendanceRecords = pgTable(
   ]
 );
 
+/**
+ * School announcements: admin likhta hai, parent/student public listing par
+ * padhte hain (sirf active wali — published aur expiry ke andar).
+ * `pinned` announcements sabse upar aati hain.
+ */
+export const announcements = pgTable(
+  'announcements',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    schoolSubdomain: text('school_subdomain')
+      .notNull()
+      .references(() => schools.subdomain, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    title: text('title').notNull(),
+    body: text('body').notNull(),
+    audience: text('audience').$type<AnnouncementAudience>().notNull().default('ALL'),
+    className: text('class_name'),
+    pinned: boolean('pinned').notNull().default(false),
+    publishedAt: timestamp('published_at', { withTimezone: true }).defaultNow().notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    createdBy: text('created_by').notNull(),
+    /** Optimistic-locking revision (students/leads jaisa hi). */
+    version: integer('version').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('announcements_school_published_idx').on(table.schoolSubdomain, table.pinned, table.publishedAt),
+    check(
+      'announcements_audience_check',
+      sql`${table.audience} in (${sql.join(
+        ANNOUNCEMENT_AUDIENCE_ORDER.map((audience) =>
+          sql.raw(`'${audience.replace(/'/g, "''")}'`)
+        ),
+        sql`, `
+      )})`
+    ),
+  ]
+);
+
 export type SchoolRow = typeof schools.$inferSelect;
 export type NewSchoolRow = typeof schools.$inferInsert;
 export type LeadRow = typeof leads.$inferSelect;
@@ -283,6 +324,8 @@ export type StudentResultRow = typeof studentResults.$inferSelect;
 export type NewStudentResultRow = typeof studentResults.$inferInsert;
 export type AttendanceRow = typeof attendanceRecords.$inferSelect;
 export type NewAttendanceRow = typeof attendanceRecords.$inferInsert;
+export type AnnouncementRow = typeof announcements.$inferSelect;
+export type NewAnnouncementRow = typeof announcements.$inferInsert;
 
 /**
  * Audit trail: kaun sa lead ya setting kab badla. School-scoped, sirf admin
