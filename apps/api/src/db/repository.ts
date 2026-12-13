@@ -12,7 +12,10 @@ import type {
   SchoolAnnouncement,
   SchoolConfig,
   SchoolFeatureFlags,
+  SchoolStaffMember,
   SchoolStudent,
+  StaffStatus,
+  StaffType,
   StudentGender,
   StudentResult,
   StudentStatus,
@@ -27,6 +30,7 @@ import {
   passwordResets,
   schools,
   sessions,
+  staffMembers,
   studentResults,
   students,
   type AnnouncementRow,
@@ -34,6 +38,7 @@ import {
   type LeadRow,
   type SchoolRow,
   type SessionRow,
+  type StaffRow,
   type StudentResultRow,
   type StudentRow,
 } from './schema';
@@ -150,6 +155,19 @@ export interface AnnouncementPageQuery {
 
 export interface AnnouncementPage {
   announcements: SchoolAnnouncement[];
+  totalCount: number;
+}
+
+export interface StaffPageQuery {
+  staffType?: StaffType | 'ALL';
+  status?: StaffStatus | 'ALL';
+  searchQuery?: string;
+  limit: number;
+  offset: number;
+}
+
+export interface StaffPage {
+  staff: SchoolStaffMember[];
   totalCount: number;
 }
 
@@ -293,6 +311,34 @@ export interface Repository {
     }
   ): Promise<SchoolAnnouncement | null>;
   deleteAnnouncement(schoolSubdomain: string, announcementId: string): Promise<boolean>;
+  /** Naya staff record; staff code school me unique (duplicate par error). */
+  createStaffMember(member: SchoolStaffMember): Promise<SchoolStaffMember>;
+  findStaffById(schoolSubdomain: string, staffId: string): Promise<SchoolStaffMember | null>;
+  findStaffByCode(
+    schoolSubdomain: string,
+    staffCode: string
+  ): Promise<SchoolStaffMember | null>;
+  listStaffPage(schoolSubdomain: string, query: StaffPageQuery): Promise<StaffPage>;
+  updateStaffMember(
+    schoolSubdomain: string,
+    staffId: string,
+    updates: {
+      fullName?: string;
+      designation?: string;
+      staffType?: StaffType;
+      phone?: string;
+      email?: string | null;
+      qualification?: string | null;
+      subjectsTaught?: string[];
+      classesAssigned?: string[];
+      dateOfBirth?: string | null;
+      joinedAt?: string | null;
+      status?: StaffStatus;
+      notes?: string;
+      updatedAt: string;
+      expectedVersion?: number;
+    }
+  ): Promise<SchoolStaffMember | null>;
   /** Galat PIN par counter badhao; limit cross hone par account lock karo. */
   recordLoginFailure(
     subdomain: string,
@@ -380,6 +426,22 @@ export class AnnouncementConflictError extends Error {
   constructor(public readonly current: SchoolAnnouncement) {
     super('Announcement was modified by another session');
     this.name = 'AnnouncementConflictError';
+  }
+}
+
+/** Staff code usi school me pehle se hai (DB unique constraint). */
+export class DuplicateStaffCodeError extends Error {
+  constructor(staffCode: string) {
+    super(`Staff code already exists: ${staffCode}`);
+    this.name = 'DuplicateStaffCodeError';
+  }
+}
+
+/** Staff optimistic-locking conflict. */
+export class StaffConflictError extends Error {
+  constructor(public readonly current: SchoolStaffMember) {
+    super('Staff member was modified by another session');
+    this.name = 'StaffConflictError';
   }
 }
 
@@ -526,6 +588,29 @@ function toAnnouncement(row: AnnouncementRow): SchoolAnnouncement {
     publishedAt: row.publishedAt.toISOString(),
     expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
     createdBy: row.createdBy,
+    version: row.version,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function toStaff(row: StaffRow): SchoolStaffMember {
+  return {
+    id: row.id,
+    schoolSubdomain: row.schoolSubdomain,
+    staffCode: row.staffCode,
+    fullName: row.fullName,
+    designation: row.designation,
+    staffType: row.staffType,
+    phone: row.phone,
+    email: row.email,
+    qualification: row.qualification,
+    subjectsTaught: row.subjectsTaught,
+    classesAssigned: row.classesAssigned,
+    dateOfBirth: row.dateOfBirth,
+    joinedAt: row.joinedAt,
+    status: row.status,
+    notes: row.notes,
     version: row.version,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -1504,6 +1589,196 @@ export class DrizzleRepository implements Repository {
       return rows.length > 0;
     } catch (error) {
       if (isInvalidTextRepresentation(error)) return false;
+      throw error;
+    }
+  }
+
+  async createStaffMember(member: SchoolStaffMember): Promise<SchoolStaffMember> {
+    try {
+      const rows = await this.db
+        .insert(staffMembers)
+        .values({
+          schoolSubdomain: normalizeSubdomain(member.schoolSubdomain),
+          staffCode: member.staffCode,
+          fullName: member.fullName,
+          designation: member.designation,
+          staffType: member.staffType,
+          phone: member.phone,
+          email: member.email,
+          qualification: member.qualification,
+          subjectsTaught: member.subjectsTaught,
+          classesAssigned: member.classesAssigned,
+          dateOfBirth: member.dateOfBirth,
+          joinedAt: member.joinedAt,
+          status: member.status,
+          notes: member.notes,
+          createdAt: new Date(member.createdAt),
+          updatedAt: new Date(member.updatedAt),
+        })
+        .returning();
+      return toStaff(rows[0]);
+    } catch (error) {
+      if (isUniqueViolation(error)) throw new DuplicateStaffCodeError(member.staffCode);
+      throw error;
+    }
+  }
+
+  async findStaffById(
+    schoolSubdomain: string,
+    staffId: string
+  ): Promise<SchoolStaffMember | null> {
+    try {
+      const rows = await this.db
+        .select()
+        .from(staffMembers)
+        .where(
+          and(
+            eq(staffMembers.id, staffId),
+            eq(staffMembers.schoolSubdomain, normalizeSubdomain(schoolSubdomain))
+          )
+        )
+        .limit(1);
+      return rows[0] ? toStaff(rows[0]) : null;
+    } catch (error) {
+      if (isInvalidTextRepresentation(error)) return null;
+      throw error;
+    }
+  }
+
+  async findStaffByCode(
+    schoolSubdomain: string,
+    staffCode: string
+  ): Promise<SchoolStaffMember | null> {
+    const rows = await this.db
+      .select()
+      .from(staffMembers)
+      .where(
+        and(
+          eq(staffMembers.schoolSubdomain, normalizeSubdomain(schoolSubdomain)),
+          eq(staffMembers.staffCode, staffCode.trim().toUpperCase())
+        )
+      )
+      .limit(1);
+    return rows[0] ? toStaff(rows[0]) : null;
+  }
+
+  async listStaffPage(
+    schoolSubdomain: string,
+    query: StaffPageQuery
+  ): Promise<StaffPage> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    const conditions = [eq(staffMembers.schoolSubdomain, target)];
+
+    if (query.staffType && query.staffType !== 'ALL') {
+      conditions.push(eq(staffMembers.staffType, query.staffType));
+    }
+    if (query.status && query.status !== 'ALL') {
+      conditions.push(eq(staffMembers.status, query.status));
+    }
+    const needle = (query.searchQuery ?? '').trim().toLowerCase();
+    const escaped = `%${needle.replace(/[%_\\]/g, '\\$&')}%`;
+    const whereClause = needle
+      ? and(
+          ...conditions,
+          sql`(
+            lower(${staffMembers.fullName}) like ${escaped} escape '\\'
+            or lower(${staffMembers.designation}) like ${escaped} escape '\\'
+            or lower(${staffMembers.phone}) like ${escaped} escape '\\'
+            or lower(coalesce(${staffMembers.email}, '')) like ${escaped} escape '\\'
+            or lower(${staffMembers.staffCode}) like ${escaped} escape '\\'
+          )`
+        )
+      : and(...conditions);
+
+    const [countRows, rows] = await Promise.all([
+      this.db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(staffMembers)
+        .where(whereClause),
+      this.db
+        .select()
+        .from(staffMembers)
+        .where(whereClause)
+        .orderBy(desc(staffMembers.createdAt))
+        .limit(Math.max(1, Math.min(query.limit, 500)))
+        .offset(Math.max(0, query.offset)),
+    ]);
+
+    return {
+      staff: rows.map(toStaff),
+      totalCount: countRows[0]?.count ?? 0,
+    };
+  }
+
+  async updateStaffMember(
+    schoolSubdomain: string,
+    staffId: string,
+    updates: {
+      fullName?: string;
+      designation?: string;
+      staffType?: StaffType;
+      phone?: string;
+      email?: string | null;
+      qualification?: string | null;
+      subjectsTaught?: string[];
+      classesAssigned?: string[];
+      dateOfBirth?: string | null;
+      joinedAt?: string | null;
+      status?: StaffStatus;
+      notes?: string;
+      updatedAt: string;
+      expectedVersion?: number;
+    }
+  ): Promise<SchoolStaffMember | null> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    try {
+      const rows = await this.db
+        .update(staffMembers)
+        .set({
+          ...(updates.fullName !== undefined ? { fullName: updates.fullName } : {}),
+          ...(updates.designation !== undefined ? { designation: updates.designation } : {}),
+          ...(updates.staffType !== undefined ? { staffType: updates.staffType } : {}),
+          ...(updates.phone !== undefined ? { phone: updates.phone } : {}),
+          ...(updates.email !== undefined ? { email: updates.email } : {}),
+          ...(updates.qualification !== undefined
+            ? { qualification: updates.qualification }
+            : {}),
+          ...(updates.subjectsTaught !== undefined
+            ? { subjectsTaught: updates.subjectsTaught }
+            : {}),
+          ...(updates.classesAssigned !== undefined
+            ? { classesAssigned: updates.classesAssigned }
+            : {}),
+          ...(updates.dateOfBirth !== undefined ? { dateOfBirth: updates.dateOfBirth } : {}),
+          ...(updates.joinedAt !== undefined ? { joinedAt: updates.joinedAt } : {}),
+          ...(updates.status !== undefined ? { status: updates.status } : {}),
+          ...(updates.notes !== undefined ? { notes: updates.notes } : {}),
+          updatedAt: new Date(updates.updatedAt),
+          version: sql`${staffMembers.version} + 1`,
+        })
+        .where(
+          and(
+            eq(staffMembers.id, staffId),
+            eq(staffMembers.schoolSubdomain, target),
+            ...(updates.expectedVersion !== undefined
+              ? [eq(staffMembers.version, updates.expectedVersion)]
+              : [])
+          )
+        )
+        .returning();
+      if (rows[0]) return toStaff(rows[0]);
+
+      if (updates.expectedVersion !== undefined) {
+        const current = await this.db
+          .select()
+          .from(staffMembers)
+          .where(and(eq(staffMembers.id, staffId), eq(staffMembers.schoolSubdomain, target)))
+          .limit(1);
+        if (current[0]) throw new StaffConflictError(toStaff(current[0]));
+      }
+      return null;
+    } catch (error) {
+      if (isInvalidTextRepresentation(error)) return null;
       throw error;
     }
   }

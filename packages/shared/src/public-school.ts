@@ -5,6 +5,7 @@ import type {
   ResultSummary,
   SchoolAnnouncement,
   SchoolConfig,
+  SchoolStaffMember,
   SchoolStudent,
   StudentResult,
 } from './tenant-rules';
@@ -58,6 +59,14 @@ export interface PublicStudentResult {
 
 export interface AdminAnnouncementsResponse {
   announcements: SchoolAnnouncement[];
+  totalCount: number;
+  limit: number;
+  offset: number;
+  hasMore: boolean;
+}
+
+export interface AdminStaffResponse {
+  staff: SchoolStaffMember[];
   totalCount: number;
   limit: number;
   offset: number;

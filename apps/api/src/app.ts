@@ -34,6 +34,7 @@ import {
   createAttendanceSchema,
   createLeadSchema,
   createResultSchema,
+  createStaffSchema,
   createStudentSchema,
   forgotPasswordSchema,
   isoDateSchema,
@@ -44,11 +45,13 @@ import {
   registerSchoolSchema,
   resetPasswordSchema,
   signupSchema,
+  staffQuerySchema,
   studentQuerySchema,
   updateAnnouncementSchema,
   updateAttendanceSchema,
   updateLeadSchema,
   updateResultSchema,
+  updateStaffSchema,
   updateSchoolSchema,
   updateStudentSchema,
 } from '@pragya/shared';
@@ -58,8 +61,10 @@ import {
   AnnouncementConflictError,
   DuplicateAdmissionError,
   DuplicateReferenceError,
+  DuplicateStaffCodeError,
   isUniqueViolation,
   LeadConflictError,
+  StaffConflictError,
   StudentConflictError,
   toSchoolConfig,
   type Repository,
@@ -1413,6 +1418,162 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
     return c.json({ ok: true });
   });
 
+  // ─── Staff & teachers ───
+
+  app.post('/api/admin/staff', async (c) => {
+    const session = c.get('session');
+    const school = await requireSessionSchool(repository, session.sub, session.subdomain);
+    const input = createStaffSchema.parse(await readJson(c));
+    if (input.classesAssigned.some((cls) => !school.classes.includes(cls))) {
+      throw new AppError(400, 'INVALID_CLASS', 'कृपया मान्य कक्षा चुनें।');
+    }
+
+    const nowIso = new Date().toISOString();
+    const base = {
+      schoolSubdomain: session.subdomain,
+      fullName: input.fullName,
+      designation: input.designation,
+      staffType: input.staffType,
+      phone: input.phone,
+      email: input.email ?? null,
+      qualification: input.qualification ?? null,
+      subjectsTaught: input.subjectsTaught,
+      classesAssigned: input.classesAssigned,
+      dateOfBirth: input.dateOfBirth ?? null,
+      joinedAt: input.joinedAt ?? null,
+      status: input.status,
+      notes: input.notes,
+      version: 0,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    let member;
+    if (input.staffCode) {
+      try {
+        member = await repository.createStaffMember({
+          ...base,
+          id: crypto.randomUUID(),
+          staffCode: input.staffCode.trim().toUpperCase(),
+        });
+      } catch (error) {
+        if (error instanceof DuplicateStaffCodeError) {
+          throw new AppError(
+            409,
+            'STAFF_CODE_EXISTS',
+            'यह स्टाफ कोड इस स्कूल में पहले से मौजूद है।'
+          );
+        }
+        throw error;
+      }
+    } else {
+      let created = null;
+      for (let attempt = 0; attempt < 3 && !created; attempt += 1) {
+        try {
+          created = await repository.createStaffMember({
+            ...base,
+            id: crypto.randomUUID(),
+            staffCode: generateStaffCode(session.subdomain),
+          });
+        } catch (error) {
+          if (!(error instanceof DuplicateStaffCodeError)) throw error;
+        }
+      }
+      if (!created) {
+        throw new AppError(409, 'STAFF_CODE_EXISTS', 'स्टाफ कोड नहीं बन सका। कृपया फिर कोशिश करें।');
+      }
+      member = created;
+    }
+
+    await audit(session.subdomain, 'staff.created', 'staff', member.id, {
+      staffCode: member.staffCode,
+      staffType: member.staffType,
+    });
+    return c.json({ staff: member }, 201);
+  });
+
+  app.get('/api/admin/staff', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+    const query = parseStaffQuery(c);
+    const limit = clampPageSize(c.req.query('limit'));
+    const offset = clampOffset(c.req.query('offset'));
+    const pageResult = await repository.listStaffPage(session.subdomain, {
+      staffType: query.staffType,
+      status: query.status,
+      searchQuery: query.searchQuery,
+      limit,
+      offset,
+    });
+
+    return c.json({
+      staff: pageResult.staff,
+      totalCount: pageResult.totalCount,
+      limit,
+      offset,
+      hasMore: offset + pageResult.staff.length < pageResult.totalCount,
+    });
+  });
+
+  app.get('/api/admin/staff/:id', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+    const staffId = c.req.param('id');
+    if (!staffId) throw new AppError(400, 'INVALID_STAFF_ID', 'स्टाफ आईडी आवश्यक है।');
+    const member = await repository.findStaffById(session.subdomain, staffId);
+    if (!member) throw new AppError(404, 'STAFF_NOT_FOUND', 'स्टाफ रिकॉर्ड नहीं मिला।');
+    return c.json({ staff: member });
+  });
+
+  app.patch('/api/admin/staff/:id', async (c) => {
+    const session = c.get('session');
+    const school = await requireSessionSchool(repository, session.sub, session.subdomain);
+    const input = updateStaffSchema.parse(await readJson(c));
+    const staffId = c.req.param('id');
+    if (!staffId) throw new AppError(400, 'INVALID_STAFF_ID', 'स्टाफ आईडी आवश्यक है।');
+    if (
+      input.classesAssigned !== undefined &&
+      input.classesAssigned.some((cls) => !school.classes.includes(cls))
+    ) {
+      throw new AppError(400, 'INVALID_CLASS', 'कृपया मान्य कक्षा चुनें।');
+    }
+
+    let updated;
+    try {
+      updated = await repository.updateStaffMember(session.subdomain, staffId, {
+        fullName: input.fullName,
+        designation: input.designation,
+        staffType: input.staffType,
+        phone: input.phone,
+        email: input.email,
+        qualification: input.qualification,
+        subjectsTaught: input.subjectsTaught,
+        classesAssigned: input.classesAssigned,
+        dateOfBirth: input.dateOfBirth,
+        joinedAt: input.joinedAt,
+        status: input.status,
+        notes: input.notes,
+        updatedAt: new Date().toISOString(),
+        expectedVersion: input.expectedVersion,
+      });
+    } catch (error) {
+      if (error instanceof StaffConflictError) {
+        throw new AppError(
+          409,
+          'STAFF_CONFLICT',
+          'यह स्टाफ रिकॉर्ड अभी किसी और ने बदल दिया है। ताज़ा जानकारी देखकर फिर बदलें।'
+        );
+      }
+      throw error;
+    }
+    if (!updated) throw new AppError(404, 'STAFF_NOT_FOUND', 'स्टाफ रिकॉर्ड नहीं मिला।');
+
+    await audit(session.subdomain, 'staff.updated', 'staff', staffId, {
+      fields: Object.keys(input).filter((key) => key !== 'expectedVersion'),
+    });
+    return c.json({ staff: updated });
+  });
+
   /** DPDP data portability: school apna poora data ek JSON file me le sakta hai. */
   app.get('/api/admin/export.json', async (c) => {
     const session = c.get('session');
@@ -1519,6 +1680,20 @@ function parseAnnouncementQuery(c: Context<AppEnv>) {
 function generateAdmissionNo(subdomain: string): string {
   const prefix = normalizeSubdomain(subdomain).slice(0, 4).toUpperCase().padEnd(3, 'X');
   return `ADM-${prefix}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+}
+
+/** Server-generated staff code, e.g. STF-TEST-A1B2C3D4. */
+function generateStaffCode(subdomain: string): string {
+  const prefix = normalizeSubdomain(subdomain).slice(0, 4).toUpperCase().padEnd(3, 'X');
+  return `STF-${prefix}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+}
+
+function parseStaffQuery(c: Context<AppEnv>) {
+  const raw = Object.fromEntries(new URL(c.req.url).searchParams.entries());
+  const cleaned = Object.fromEntries(
+    Object.entries(raw).filter(([, value]) => value !== '')
+  );
+  return staffQuerySchema.parse(cleaned);
 }
 
 const MAX_BODY_BYTES = 256 * 1024;
