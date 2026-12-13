@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import type { AdmissionLead } from '@pragya/shared';
 import {
   DuplicateReferenceError,
+  LeadConflictError,
   toSchoolConfig,
   type CreateSchoolRecordInput,
   type LeadPageQuery,
@@ -56,6 +57,7 @@ function makeLead(
     whatsappMessageText: '',
     whatsappUrl: '',
     consentAt: null,
+    version: 0,
     updatedAt: overrides.createdAt,
     ...overrides,
   };
@@ -324,6 +326,8 @@ describe('DrizzleRepository — leads', () => {
     expect(updated?.status).toBe('ADMITTED');
     expect(updated?.notes).toBe('Documents verified');
     expect(updated?.updatedAt).toBe('2026-06-16T08:00:00.000Z');
+    expect(saved.version).toBe(0);
+    expect(updated?.version).toBe(1);
 
     expect(
       await repository.updateLead('testbeta', saved.id, {
@@ -346,9 +350,61 @@ describe('DrizzleRepository — leads', () => {
 
     const notified = await repository.markWhatsAppNotified('testalpha', saved.id, true);
     expect(notified?.whatsappNotified).toBe(true);
+    // WhatsApp delivery admin-edit revision nahi badalti (warna background
+    // update se admin ka note save spurious 409 deta).
+    expect(notified?.version).toBe(1);
     expect(await repository.markWhatsAppNotified('testbeta', saved.id, true)).toBeNull();
     expect(
       await repository.markWhatsAppNotified('testalpha', crypto.randomUUID(), true)
+    ).toBeNull();
+  });
+
+  it('rejects stale edits with a conflict and accepts the fresh revision', async () => {
+    const { repository } = ctx;
+    const saved = await repository.createLead(
+      makeLead({
+        referenceNumber: 'PM-ALPH-260615-1001',
+        schoolSubdomain: 'testalpha',
+        createdAt: '2026-06-15T08:00:00.000Z',
+      })
+    );
+
+    const first = await repository.updateLead('testalpha', saved.id, {
+      status: 'CONTACTED',
+      expectedVersion: saved.version,
+      updatedAt: '2026-06-16T08:00:00.000Z',
+    });
+    expect(first?.version).toBe(1);
+
+    let conflict: unknown;
+    try {
+      await repository.updateLead('testalpha', saved.id, {
+        notes: 'stale note',
+        expectedVersion: saved.version,
+        updatedAt: '2026-06-16T08:01:00.000Z',
+      });
+    } catch (error) {
+      conflict = error;
+    }
+    expect(conflict).toBeInstanceOf(LeadConflictError);
+    expect((conflict as LeadConflictError).current.status).toBe('CONTACTED');
+    expect((conflict as LeadConflictError).current.version).toBe(1);
+
+    const second = await repository.updateLead('testalpha', saved.id, {
+      notes: 'fresh note',
+      expectedVersion: first!.version,
+      updatedAt: '2026-06-16T08:02:00.000Z',
+    });
+    expect(second?.version).toBe(2);
+    expect(second?.notes).toBe('fresh note');
+
+    // Cross-tenant stale write conflict nahi, 404-style null deta hai.
+    expect(
+      await repository.updateLead('testbeta', saved.id, {
+        notes: 'hijack',
+        expectedVersion: second!.version,
+        updatedAt: '2026-06-16T08:03:00.000Z',
+      })
     ).toBeNull();
   });
 });

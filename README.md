@@ -132,7 +132,7 @@ business engine और auth helpers cover करते हैं।
 | `POST` | `/api/inquiries` | public + rate limit | create admission lead |
 | `POST` | `/api/reference-lookup` | public + rate limit | phone-verified status lookup |
 | `GET` | `/api/admin/leads` | session | tenant-scoped leads + counts |
-| `PATCH` | `/api/admin/leads/:id` | session | status/notes update |
+| `PATCH` | `/api/admin/leads/:id` | session | status/notes update; optional `expectedVersion` — stale edit 409 |
 | `GET` | `/api/admin/leads/export.csv` | session | tenant-scoped CSV export |
 | `GET` | `/api/admin/audit` | session | tenant-scoped audit trail |
 | `GET` | `/api/admin/export.json` | session | tenant-scoped DPDP JSON data export |

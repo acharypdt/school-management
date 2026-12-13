@@ -262,6 +262,7 @@ export function getTestLeads(now: Date = new Date()): AdmissionLead[] {
       whatsappMessageText: wa.messageText,
       whatsappUrl: wa.whatsappUrl,
       consentAt: item.createdAt,
+      version: 0,
       createdAt: item.createdAt,
       updatedAt: item.createdAt,
     };

@@ -48,14 +48,18 @@ describe('database migrations', () => {
       VALUES ('PM-TEST-260101-0001', 'testschool', 'टेस्ट स्टूडेंट', '9876543210', 'Class 1')
     `);
 
-    const lead = await db.query<{ reference_number: string; school_subdomain: string; status: string }>(
-      `SELECT reference_number, school_subdomain, status FROM leads`
-    );
+    const lead = await db.query<{
+      reference_number: string;
+      school_subdomain: string;
+      status: string;
+      version: number;
+    }>(`SELECT reference_number, school_subdomain, status, version FROM leads`);
     expect(lead.rows).toEqual([
       {
         reference_number: 'PM-TEST-260101-0001',
         school_subdomain: 'testschool',
         status: 'NEW',
+        version: 0,
       },
     ]);
 

@@ -120,7 +120,13 @@ export interface Repository {
   updateLead(
     schoolSubdomain: string,
     leadId: string,
-    updates: { status?: LeadStatus; notes?: string; updatedAt: string }
+    updates: {
+      status?: LeadStatus;
+      notes?: string;
+      updatedAt: string;
+      /** Diya ho to stale revision par LeadConflictError (409) throw hota hai. */
+      expectedVersion?: number;
+    }
   ): Promise<AdmissionLead | null>;
   findLeadByReference(
     schoolSubdomain: string,
@@ -178,6 +184,17 @@ export class DuplicateReferenceError extends Error {
   constructor(referenceNumber: string) {
     super(`Reference number already exists: ${referenceNumber}`);
     this.name = 'DuplicateReferenceError';
+  }
+}
+
+/**
+ * Optimistic-locking conflict: lead beech me kisi aur ne badal di. Caller
+ * (route) isse 409 me map karta hai; `current` UI/retry ke liye kaam aata hai.
+ */
+export class LeadConflictError extends Error {
+  constructor(public readonly current: AdmissionLead) {
+    super('Lead was modified by another session');
+    this.name = 'LeadConflictError';
   }
 }
 
@@ -248,6 +265,7 @@ function toLead(row: LeadRow): AdmissionLead {
     whatsappMessageText: row.whatsappMessageText,
     whatsappUrl: row.whatsappUrl,
     consentAt: row.consentAt ? row.consentAt.toISOString() : null,
+    version: row.version,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -475,8 +493,14 @@ export class DrizzleRepository implements Repository {
   async updateLead(
     schoolSubdomain: string,
     leadId: string,
-    updates: { status?: LeadStatus; notes?: string; updatedAt: string }
+    updates: {
+      status?: LeadStatus;
+      notes?: string;
+      updatedAt: string;
+      expectedVersion?: number;
+    }
   ): Promise<AdmissionLead | null> {
+    const target = normalizeSubdomain(schoolSubdomain);
     try {
       const rows = await this.db
         .update(leads)
@@ -484,15 +508,31 @@ export class DrizzleRepository implements Repository {
           ...(updates.status !== undefined ? { status: updates.status } : {}),
           ...(updates.notes !== undefined ? { notes: updates.notes } : {}),
           updatedAt: new Date(updates.updatedAt),
+          version: sql`${leads.version} + 1`,
         })
         .where(
           and(
             eq(leads.id, leadId),
-            eq(leads.schoolSubdomain, normalizeSubdomain(schoolSubdomain))
+            eq(leads.schoolSubdomain, target),
+            ...(updates.expectedVersion !== undefined
+              ? [eq(leads.version, updates.expectedVersion)]
+              : [])
           )
         )
         .returning();
-      return rows[0] ? toLead(rows[0]) : null;
+      if (rows[0]) return toLead(rows[0]);
+
+      if (updates.expectedVersion !== undefined) {
+        // Update ne koi row nahi chhui: ya lead exist nahi karti (404), ya
+        // revision badal chuki hai (409). Existence check se dono alag karo.
+        const current = await this.db
+          .select()
+          .from(leads)
+          .where(and(eq(leads.id, leadId), eq(leads.schoolSubdomain, target)))
+          .limit(1);
+        if (current[0]) throw new LeadConflictError(toLead(current[0]));
+      }
+      return null;
     } catch (error) {
       // Malformed UUIDs are treated as "not found" instead of a 500.
       if (isInvalidTextRepresentation(error)) return null;

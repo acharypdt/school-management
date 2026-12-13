@@ -38,7 +38,7 @@ interface AdminDashboardProps {
   onLogoutAdmin: () => Promise<void>;
   onUpdateLead: (
     leadId: string,
-    updates: { status?: LeadStatus; notes?: string }
+    updates: { status?: LeadStatus; notes?: string; expectedVersion?: number }
   ) => Promise<void>;
   onExportCsv: (query: LeadQueryInput) => Promise<void>;
   hasMoreLeads?: boolean;
@@ -139,7 +139,7 @@ export function AdminDashboard({
       noteDrafts[lead.id] !== undefined ? noteDrafts[lead.id] : lead.notes;
     setActionError(null);
     try {
-      await onUpdateLead(lead.id, { notes: noteText });
+      await onUpdateLead(lead.id, { notes: noteText, expectedVersion: lead.version });
       setSavedLeadId(lead.id);
       setTimeout(() => {
         setSavedLeadId((prev) => (prev === lead.id ? null : prev));
@@ -575,6 +575,7 @@ export function AdminDashboard({
                             onChange={(e) =>
                               void onUpdateLead(lead.id, {
                                 status: e.target.value as LeadStatus,
+                                expectedVersion: lead.version,
                               })
                             }
                             className="pm-input min-h-11"
@@ -590,7 +591,10 @@ export function AdminDashboard({
                             <button
                               type="button"
                               onClick={() =>
-                                void onUpdateLead(lead.id, { status: nextStatus })
+                                void onUpdateLead(lead.id, {
+                                  status: nextStatus,
+                                  expectedVersion: lead.version,
+                                })
                               }
                               className="min-h-11 px-3 text-small text-warning-800 bg-warning-50 border border-warning-200 hover:bg-warning-100 inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
                             >

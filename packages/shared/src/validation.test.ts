@@ -5,6 +5,7 @@ import {
   isValidSubdomain,
   normalizeSubdomain,
   registerSchoolSchema,
+  updateLeadSchema,
 } from './index';
 
 describe('tenant identifiers', () => {
@@ -44,6 +45,23 @@ describe('request schemas', () => {
     expect(parsed.studentName).toBe('आरव शर्मा');
     expect(parsed.parentName).toBe('राजेश शर्मा');
     expect(parsed.message).toBe('जानकारी चाहिए');
+  });
+
+  it('validates optimistic-locking versions on lead updates', () => {
+    expect(
+      updateLeadSchema.parse({ status: 'CONTACTED', expectedVersion: 3 })
+    ).toMatchObject({ expectedVersion: 3 });
+    // Version optional hai (purane clients ke liye)...
+    expect(updateLeadSchema.parse({ notes: 'ok' })).not.toHaveProperty('expectedVersion');
+    // ...lekin diya ho to non-negative integer hona chahiye.
+    expect(() =>
+      updateLeadSchema.parse({ status: 'CONTACTED', expectedVersion: -1 })
+    ).toThrow();
+    expect(() =>
+      updateLeadSchema.parse({ status: 'CONTACTED', expectedVersion: 1.5 })
+    ).toThrow();
+    // Sirf expectedVersion bhejna kaafi nahi — koi asli field chahiye.
+    expect(() => updateLeadSchema.parse({ expectedVersion: 1 })).toThrow();
   });
 
   it('rejects reserved or invalid school subdomains during onboarding', () => {

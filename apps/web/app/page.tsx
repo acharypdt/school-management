@@ -235,13 +235,25 @@ export default function PragyaMitraApp() {
 
   const handleUpdateLead = async (
     leadId: string,
-    updates: { status?: LeadStatus; notes?: string }
+    updates: { status?: LeadStatus; notes?: string; expectedVersion?: number }
   ): Promise<void> => {
     if (!sessionSchool) throw new Error('कृपया पहले एडमिन लॉगिन करें।');
-    const updated = await updateLead(leadId, updates);
-    setLeads((previous) =>
-      previous.map((lead) => (lead.id === updated.id ? updated : lead))
-    );
+    try {
+      const updated = await updateLead(leadId, updates);
+      setLeads((previous) =>
+        previous.map((lead) => (lead.id === updated.id ? updated : lead))
+      );
+    } catch (error) {
+      // Kisi aur ne saath hi lead badal di: taza list lao, taaki agla try naye
+      // version par ho (warna user baar-baar 409 dekhta rahega).
+      if (error instanceof ApiError && error.code === 'LEAD_CONFLICT') {
+        await refreshLeads().catch(() => undefined);
+        throw new Error(
+          'यह लीड अभी किसी और ने बदल दी थी। ताज़ा जानकारी लोड कर दी गई है — कृपया फिर से बदलें।'
+        );
+      }
+      throw error;
+    }
   };
 
   const handleSaveSchoolSettings = async (input: UpdateSchoolApiInput): Promise<void> => {

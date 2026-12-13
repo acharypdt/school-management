@@ -43,6 +43,13 @@
       "when": 1797132951089,
       "tag": "0005_solid_the_leader",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797133480457,
+      "tag": "0006_orange_patch",
+      "breakpoints": true
     }
   ]
 }
