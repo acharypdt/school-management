@@ -5,6 +5,9 @@ import type {
   LeadStatus,
   SchoolConfig,
   SchoolFeatureFlags,
+  SchoolStudent,
+  StudentGender,
+  StudentStatus,
 } from '@pragya/shared';
 import { computeDashboardCounts, filterSchoolLeads, normalizeSubdomain } from '@pragya/shared';
 import type { DashboardCounts } from '@pragya/shared';
@@ -15,13 +18,21 @@ import type {
   NewAuditEntry,
   Repository,
   SchoolRecord,
+  StudentPage,
+  StudentPageQuery,
   UpdateSchoolPatch,
 } from '../db/repository';
-import { DuplicateReferenceError, LeadConflictError } from '../db/repository';
+import {
+  DuplicateAdmissionError,
+  DuplicateReferenceError,
+  LeadConflictError,
+  StudentConflictError,
+} from '../db/repository';
 
 export class FakeRepository implements Repository {
   schools: SchoolRecord[] = [];
   leads: AdmissionLead[] = [];
+  students: SchoolStudent[] = [];
   audit: AuditEntry[] = [];
   passwordResets: Array<{
     subdomain: string;
@@ -171,6 +182,151 @@ export class FakeRepository implements Repository {
           lead.referenceNumber === referenceNumber.trim().toUpperCase()
       ) ?? null
     );
+  }
+
+  async findLeadById(
+    schoolSubdomain: string,
+    leadId: string
+  ): Promise<AdmissionLead | null> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    return (
+      this.leads.find(
+        (lead) => lead.id === leadId && lead.schoolSubdomain === target
+      ) ?? null
+    );
+  }
+
+  async createStudent(student: SchoolStudent): Promise<SchoolStudent> {
+    const target = normalizeSubdomain(student.schoolSubdomain);
+    if (
+      this.students.some(
+        (existing) =>
+          existing.schoolSubdomain === target && existing.admissionNo === student.admissionNo
+      )
+    ) {
+      throw new DuplicateAdmissionError(student.admissionNo);
+    }
+    this.students.push(student);
+    return student;
+  }
+
+  async findStudentById(
+    schoolSubdomain: string,
+    studentId: string
+  ): Promise<SchoolStudent | null> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    return (
+      this.students.find(
+        (student) => student.id === studentId && student.schoolSubdomain === target
+      ) ?? null
+    );
+  }
+
+  async findStudentByAdmissionNo(
+    schoolSubdomain: string,
+    admissionNo: string
+  ): Promise<SchoolStudent | null> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    const needle = admissionNo.trim().toUpperCase();
+    return (
+      this.students.find(
+        (student) => student.schoolSubdomain === target && student.admissionNo === needle
+      ) ?? null
+    );
+  }
+
+  async findStudentByLeadId(
+    schoolSubdomain: string,
+    leadId: string
+  ): Promise<SchoolStudent | null> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    return (
+      this.students.find(
+        (student) => student.leadId === leadId && student.schoolSubdomain === target
+      ) ?? null
+    );
+  }
+
+  async listStudentsPage(
+    schoolSubdomain: string,
+    query: StudentPageQuery
+  ): Promise<StudentPage> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    let filtered = this.students
+      .filter((student) => student.schoolSubdomain === target)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+    if (query.className && query.className !== 'ALL') {
+      filtered = filtered.filter((student) => student.className === query.className);
+    }
+    if (query.status && query.status !== 'ALL') {
+      filtered = filtered.filter((student) => student.status === query.status);
+    }
+    const needle = (query.searchQuery ?? '').trim().toLowerCase();
+    if (needle) {
+      filtered = filtered.filter((student) =>
+        [student.studentName, student.parentName, student.phone, student.admissionNo, student.referenceNumber ?? '']
+          .join(' ')
+          .toLowerCase()
+          .includes(needle)
+      );
+    }
+
+    const limit = Math.max(1, Math.min(query.limit, 500));
+    const offset = Math.max(0, query.offset);
+    return {
+      students: filtered.slice(offset, offset + limit),
+      totalCount: filtered.length,
+    };
+  }
+
+  async updateStudent(
+    schoolSubdomain: string,
+    studentId: string,
+    updates: {
+      studentName?: string;
+      parentName?: string;
+      phone?: string;
+      className?: string;
+      status?: StudentStatus;
+      dateOfBirth?: string | null;
+      gender?: StudentGender | null;
+      address?: string;
+      bloodGroup?: string | null;
+      notes?: string;
+      updatedAt: string;
+      expectedVersion?: number;
+    }
+  ): Promise<SchoolStudent | null> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    const index = this.students.findIndex(
+      (student) => student.id === studentId && student.schoolSubdomain === target
+    );
+    if (index === -1) return null;
+    const existing = this.students[index];
+    if (
+      updates.expectedVersion !== undefined &&
+      existing.version !== updates.expectedVersion
+    ) {
+      throw new StudentConflictError(existing);
+    }
+    const updated: SchoolStudent = {
+      ...existing,
+      ...(updates.studentName !== undefined ? { studentName: updates.studentName } : {}),
+      ...(updates.parentName !== undefined ? { parentName: updates.parentName } : {}),
+      ...(updates.phone !== undefined ? { phone: updates.phone } : {}),
+      ...(updates.className !== undefined ? { className: updates.className } : {}),
+      ...(updates.status !== undefined ? { status: updates.status } : {}),
+      ...(updates.dateOfBirth !== undefined ? { dateOfBirth: updates.dateOfBirth } : {}),
+      ...(updates.gender !== undefined ? { gender: updates.gender } : {}),
+      ...(updates.address !== undefined ? { address: updates.address } : {}),
+      ...(updates.bloodGroup !== undefined ? { bloodGroup: updates.bloodGroup } : {}),
+      ...(updates.notes !== undefined ? { notes: updates.notes } : {}),
+      version: existing.version + 1,
+      updatedAt: updates.updatedAt,
+    };
+    this.students[index] = updated;
+    return updated;
   }
 
   async recordLoginFailure(

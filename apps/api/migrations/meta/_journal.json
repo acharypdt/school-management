@@ -50,6 +50,13 @@
       "when": 1797133480457,
       "tag": "0006_orange_patch",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797142333482,
+      "tag": "0007_lying_zuras",
+      "breakpoints": true
     }
   ]
 }

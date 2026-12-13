@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   createLeadSchema,
+  createStudentSchema,
   isValidPhone,
   isValidSubdomain,
   normalizeSubdomain,
   registerSchoolSchema,
   updateLeadSchema,
+  updateStudentSchema,
 } from './index';
 
 describe('tenant identifiers', () => {
@@ -81,5 +83,50 @@ describe('request schemas', () => {
     expect(() =>
       registerSchoolSchema.parse({ ...base, subdomain: 'testdelta', adminEmail: 'not-an-email' })
     ).toThrow();
+  });
+
+  it('validates student create and update schemas', () => {
+    const parsed = createStudentSchema.parse({
+      studentName: 'Aarav Sharma',
+      phone: '9876543210',
+      className: 'कक्षा 1 (Class 1)',
+    });
+    expect(parsed.status).toBe('ACTIVE');
+    expect(parsed.parentName).toBe('');
+    expect(parsed.admissionNo).toBeUndefined();
+
+    expect(() =>
+      createStudentSchema.parse({ studentName: 'A', phone: '9876543210', className: 'X' })
+    ).toThrow();
+    expect(() =>
+      createStudentSchema.parse({ studentName: 'Aarav', phone: '12345', className: 'X' })
+    ).toThrow();
+    // 30 Feb jaisi nakliyati date reject hoti hai.
+    expect(() =>
+      createStudentSchema.parse({
+        studentName: 'Aarav',
+        phone: '9876543210',
+        className: 'X',
+        dateOfBirth: '2026-02-30',
+      })
+    ).toThrow();
+    expect(() =>
+      createStudentSchema.parse({
+        studentName: 'Aarav',
+        phone: '9876543210',
+        className: 'X',
+        gender: 'OTHER',
+      })
+    ).toThrow();
+
+    expect(updateStudentSchema.parse({ status: 'GRADUATED', expectedVersion: 2 })).toMatchObject({
+      status: 'GRADUATED',
+      expectedVersion: 2,
+    });
+    // Sirf expectedVersion kaafi nahi — koi asli field chahiye.
+    expect(() => updateStudentSchema.parse({ expectedVersion: 1 })).toThrow();
+    expect(() => updateStudentSchema.parse({ status: 'WRONG' })).toThrow();
+    // Nullable fields ko null karke clear karna valid update hai.
+    expect(updateStudentSchema.parse({ dateOfBirth: null })).toMatchObject({ dateOfBirth: null });
   });
 });

@@ -1,5 +1,5 @@
 import type { DashboardCounts } from './pragya-engine';
-import type { AdmissionLead, LeadStatus, SchoolConfig } from './tenant-rules';
+import type { AdmissionLead, LeadStatus, SchoolConfig, SchoolStudent } from './tenant-rules';
 
 /**
  * School shape safe to send to a browser: never expose the admin PIN or PIN hash.
@@ -25,6 +25,14 @@ export interface AdminLeadsResponse {
   leads: AdmissionLead[];
   counts: DashboardCounts;
   /** Filter ke baad kitne leads hain (pagination se pehle). */
+  totalCount: number;
+  limit: number;
+  offset: number;
+  hasMore: boolean;
+}
+
+export interface AdminStudentsResponse {
+  students: SchoolStudent[];
   totalCount: number;
   limit: number;
   offset: number;

@@ -1052,3 +1052,261 @@ describe('email + password auth: forgot / reset', () => {
     expect((await login(app, 'testalpha', 'LegacyNewPass1')).response.status).toBe(200);
   });
 });
+
+describe('admin students', () => {
+  let repo: FakeRepository;
+  let app: ReturnType<typeof appFor>;
+  const class6 = 'कक्षा 6 (Class 6)';
+  const nursery = 'नर्सरी (Nursery)';
+
+  beforeEach(async () => {
+    repo = await seededRepository();
+    app = appFor(repo);
+  });
+
+  async function alphaCookie() {
+    return (await login(app, 'testalpha', 'AlphaPass123')).cookie;
+  }
+
+  async function createStudent(
+    cookie: string,
+    overrides: Record<string, unknown> = {}
+  ) {
+    const response = await request(
+      app,
+      '/api/admin/students',
+      postJson(
+        {
+          studentName: 'Aarav Sharma',
+          parentName: 'Rajesh Sharma',
+          phone: '9876543210',
+          className: class6,
+          ...overrides,
+        },
+        { cookie }
+      )
+    );
+    return {
+      response,
+      body: (await response.json()) as {
+        student?: {
+          id: string;
+          admissionNo: string;
+          status: string;
+          version: number;
+          leadId: string | null;
+          referenceNumber?: string | null;
+        };
+        error?: { code: string };
+      },
+    };
+  }
+
+  it('requires an admin session for student endpoints', async () => {
+    const list = await request(app, '/api/admin/students');
+    expect(list.status).toBe(401);
+
+    const created = await request(
+      app,
+      '/api/admin/students',
+      postJson({ studentName: 'Aarav Sharma', phone: '9876543210', className: class6 })
+    );
+    expect(created.status).toBe(401);
+  });
+
+  it('creates a student with a generated admission number and reads it back', async () => {
+    const cookie = await alphaCookie();
+    const { response, body } = await createStudent(cookie, {
+      dateOfBirth: '2015-05-20',
+      gender: 'MALE',
+      bloodGroup: 'O+',
+    });
+    expect(response.status).toBe(201);
+    expect(body.student?.admissionNo).toMatch(/^ADM-TEST-/);
+    expect(body.student?.status).toBe('ACTIVE');
+    expect(body.student?.leadId).toBeNull();
+
+    const fetched = await request(app, `/api/admin/students/${body.student!.id}`, {
+      headers: { cookie },
+    });
+    expect(fetched.status).toBe(200);
+    const fetchedBody = (await fetched.json()) as { student: { studentName: string } };
+    expect(fetchedBody.student.studentName).toBe('Aarav Sharma');
+
+    const list = await request(app, '/api/admin/students', { headers: { cookie } });
+    expect(list.status).toBe(200);
+    const listBody = (await list.json()) as { students: unknown[]; totalCount: number };
+    expect(listBody.totalCount).toBe(1);
+    expect(listBody.students).toHaveLength(1);
+  });
+
+  it('rejects duplicate admission numbers and invalid classes', async () => {
+    const cookie = await alphaCookie();
+    const first = await createStudent(cookie, { admissionNo: 'ADM-001' });
+    expect(first.response.status).toBe(201);
+    expect(first.body.student?.admissionNo).toBe('ADM-001');
+
+    const duplicate = await createStudent(cookie, { admissionNo: 'ADM-001' });
+    expect(duplicate.response.status).toBe(409);
+    expect(duplicate.body.error?.code).toBe('ADMISSION_EXISTS');
+
+    const badClass = await createStudent(cookie, { className: 'कक्षा 99 (Class 99)' });
+    expect(badClass.response.status).toBe(400);
+    expect(badClass.body.error?.code).toBe('INVALID_CLASS');
+  });
+
+  it('patches a student with optimistic locking and 404s on unknown ids', async () => {
+    const cookie = await alphaCookie();
+    const { body } = await createStudent(cookie);
+    const id = body.student!.id;
+
+    const updated = await request(
+      app,
+      `/api/admin/students/${id}`,
+      patchJson({ notes: 'नया नोट', status: 'INACTIVE', expectedVersion: 0 }, { cookie })
+    );
+    expect(updated.status).toBe(200);
+    const updatedBody = (await updated.json()) as { student: { version: number; status: string } };
+    expect(updatedBody.student.version).toBe(1);
+    expect(updatedBody.student.status).toBe('INACTIVE');
+
+    // Dusra admin purana version bhejta hai — stale edit 409.
+    const stale = await request(
+      app,
+      `/api/admin/students/${id}`,
+      patchJson({ notes: 'stale', expectedVersion: 0 }, { cookie })
+    );
+    expect(stale.status).toBe(409);
+    const staleBody = (await stale.json()) as { error: { code: string } };
+    expect(staleBody.error.code).toBe('STUDENT_CONFLICT');
+
+    const missing = await request(
+      app,
+      `/api/admin/students/${crypto.randomUUID()}`,
+      patchJson({ notes: 'x' }, { cookie })
+    );
+    expect(missing.status).toBe(404);
+
+    const malformed = await request(
+      app,
+      '/api/admin/students/not-a-uuid',
+      patchJson({ notes: 'x' }, { cookie })
+    );
+    expect(malformed.status).toBe(404);
+  });
+
+  it('converts an admission lead to a student exactly once', async () => {
+    const cookie = await alphaCookie();
+    const lead = repo.leads.find((item) => item.schoolSubdomain === 'testalpha')!;
+
+    const converted = await request(
+      app,
+      `/api/admin/leads/${lead.id}/convert-to-student`,
+      postJson({}, { cookie })
+    );
+    expect(converted.status).toBe(201);
+    const convertedBody = (await converted.json()) as {
+      student: { admissionNo: string; leadId: string; referenceNumber: string; studentName: string };
+    };
+    expect(convertedBody.student.admissionNo).toBe(lead.referenceNumber);
+    expect(convertedBody.student.leadId).toBe(lead.id);
+    expect(convertedBody.student.referenceNumber).toBe(lead.referenceNumber);
+    expect(convertedBody.student.studentName).toBe(lead.studentName);
+
+    const again = await request(
+      app,
+      `/api/admin/leads/${lead.id}/convert-to-student`,
+      postJson({}, { cookie })
+    );
+    expect(again.status).toBe(409);
+    const againBody = (await again.json()) as { error: { code: string } };
+    expect(againBody.error.code).toBe('STUDENT_ALREADY_EXISTS');
+
+    const missing = await request(
+      app,
+      `/api/admin/leads/${crypto.randomUUID()}/convert-to-student`,
+      postJson({}, { cookie })
+    );
+    expect(missing.status).toBe(404);
+
+    // Doosra school (testbeta) alpha ki lead convert nahi kar sakta.
+    const betaCookie = (await login(app, 'testbeta', 'BetaPass123')).cookie;
+    const crossTenant = await request(
+      app,
+      `/api/admin/leads/${lead.id}/convert-to-student`,
+      postJson({}, { cookie: betaCookie })
+    );
+    expect(crossTenant.status).toBe(404);
+  });
+
+  it('filters, paginates and tenant-isolates the student list', async () => {
+    const cookie = await alphaCookie();
+    await createStudent(cookie);
+    await createStudent(cookie, {
+      studentName: 'Vihaan Verma',
+      className: nursery,
+      phone: '9811111111',
+    });
+    await createStudent(cookie, {
+      studentName: 'Aarav Gupta',
+      phone: '9822222222',
+      status: 'INACTIVE',
+    });
+
+    const byClass = await request(
+      app,
+      `/api/admin/students?className=${encodeURIComponent(nursery)}`,
+      { headers: { cookie } }
+    );
+    const byClassBody = (await byClass.json()) as { totalCount: number };
+    expect(byClassBody.totalCount).toBe(1);
+
+    const byStatus = await request(app, '/api/admin/students?status=INACTIVE', {
+      headers: { cookie },
+    });
+    const byStatusBody = (await byStatus.json()) as { totalCount: number };
+    expect(byStatusBody.totalCount).toBe(1);
+
+    const bySearch = await request(app, '/api/admin/students?searchQuery=Aarav', {
+      headers: { cookie },
+    });
+    const bySearchBody = (await bySearch.json()) as { totalCount: number };
+    expect(bySearchBody.totalCount).toBe(2);
+
+    const page1 = await request(app, '/api/admin/students?limit=2&offset=0', {
+      headers: { cookie },
+    });
+    const pageBody = (await page1.json()) as { students: unknown[]; hasMore: boolean; totalCount: number };
+    expect(pageBody.students).toHaveLength(2);
+    expect(pageBody.hasMore).toBe(true);
+    expect(pageBody.totalCount).toBe(3);
+
+    // Doosra school apni khaali list dekhta hai, alpha ka student nahi milta.
+    const betaCookie = (await login(app, 'testbeta', 'BetaPass123')).cookie;
+    const betaList = await request(app, '/api/admin/students', { headers: { cookie: betaCookie } });
+    const betaBody = (await betaList.json()) as { totalCount: number };
+    expect(betaBody.totalCount).toBe(0);
+
+    const alphaStudent = repo.students.find((s) => s.schoolSubdomain === 'testalpha')!;
+    const crossTenant = await request(app, `/api/admin/students/${alphaStudent.id}`, {
+      headers: { cookie: betaCookie },
+    });
+    expect(crossTenant.status).toBe(404);
+  });
+
+  it('writes audit entries for create, update and convert', async () => {
+    const cookie = await alphaCookie();
+    await createStudent(cookie);
+    const lead = repo.leads.find((item) => item.schoolSubdomain === 'testalpha')!;
+    await request(app, `/api/admin/leads/${lead.id}/convert-to-student`, postJson({}, { cookie }));
+
+    const auditResponse = await request(app, '/api/admin/audit?limit=50', {
+      headers: { cookie },
+    });
+    expect(auditResponse.status).toBe(200);
+    const auditBody = (await auditResponse.json()) as { entries: Array<{ action: string }> };
+    const actions = auditBody.entries.map((entry) => entry.action);
+    expect(actions).toContain('student.created');
+    expect(actions).toContain('student.converted_from_lead');
+  });
+});

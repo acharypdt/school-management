@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { LEAD_STATUS_ORDER, isValidPhone, isValidSubdomain } from './tenant-rules';
+import { LEAD_STATUS_ORDER, STUDENT_STATUS_ORDER, isValidPhone, isValidSubdomain } from './tenant-rules';
 
 export const subdomainSchema = z
   .string()
@@ -89,6 +89,65 @@ export const updateLeadSchema = z
   .refine((value) => value.status !== undefined || value.notes !== undefined, {
     message: 'कम से एक फ़ील्ड (status या notes) आवश्यक है।',
   });
+
+/** YYYY-MM-DD format + asli calendar date (2026-02-30 jaisi galat date reject). */
+const dateOfBirthSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, { message: 'जन्म तिथि YYYY-MM-DD प्रारूप में दर्ज करें।' })
+  .refine((value) => {
+    const date = new Date(`${value}T00:00:00.000Z`);
+    return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+  }, { message: 'कृपया मान्य जन्म तिथि दर्ज करें।' });
+
+export const createStudentSchema = z.object({
+  /** Diya ho to wahi admission number use hoga; warna server unique banayega. */
+  admissionNo: z.string().trim().min(3, 'एडमिशन नंबर कम से कम 3 अक्षरों का हो।').max(40).optional(),
+  studentName: z.string().trim().min(2, 'कृपया छात्र का पूरा नाम दर्ज करें।').max(120),
+  parentName: z.string().trim().max(120).optional().default(''),
+  phone: phoneSchema,
+  className: z.string().trim().min(1, 'कृपया मान्य कक्षा चुनें।').max(120),
+  status: z.enum(STUDENT_STATUS_ORDER).optional().default('ACTIVE'),
+  dateOfBirth: dateOfBirthSchema.optional().nullable(),
+  gender: z.enum(['MALE', 'FEMALE']).optional().nullable(),
+  address: z.string().trim().max(500).optional().default(''),
+  bloodGroup: z.string().trim().min(1).max(10).optional().nullable(),
+  notes: z.string().max(4000).optional().default(''),
+});
+
+export const updateStudentSchema = z
+  .object({
+    studentName: z.string().trim().min(2, 'कृपया छात्र का पूरा नाम दर्ज करें।').max(120).optional(),
+    parentName: z.string().trim().max(120).optional(),
+    phone: phoneSchema.optional(),
+    className: z.string().trim().min(1, 'कृपया मान्य कक्षा चुनें।').max(120).optional(),
+    status: z.enum(STUDENT_STATUS_ORDER).optional(),
+    dateOfBirth: dateOfBirthSchema.optional().nullable(),
+    gender: z.enum(['MALE', 'FEMALE']).optional().nullable(),
+    address: z.string().trim().max(500).optional(),
+    bloodGroup: z.string().trim().min(1).max(10).optional().nullable(),
+    notes: z.string().max(4000).optional(),
+    expectedVersion: z.number().int().min(0).optional(),
+  })
+  .refine(
+    (value) =>
+      value.studentName !== undefined ||
+      value.parentName !== undefined ||
+      value.phone !== undefined ||
+      value.className !== undefined ||
+      value.status !== undefined ||
+      value.dateOfBirth !== undefined ||
+      value.gender !== undefined ||
+      value.address !== undefined ||
+      value.bloodGroup !== undefined ||
+      value.notes !== undefined,
+    { message: 'कम से एक फ़ील्ड बदलना आवश्यक है।' }
+  );
+
+export const studentQuerySchema = z.object({
+  className: z.string().trim().max(120).optional(),
+  status: z.union([z.enum(STUDENT_STATUS_ORDER), z.literal('ALL')]).optional(),
+  searchQuery: z.string().trim().max(200).optional(),
+});
 
 export const referenceLookupSchema = z.object({
   schoolSubdomain: subdomainSchema,
@@ -193,3 +252,6 @@ export type SignupApiInput = z.infer<typeof signupSchema>;
 export type ChangePinApiInput = z.infer<typeof changePinSchema>;
 export type UpdateSchoolApiInput = z.infer<typeof updateSchoolSchema>;
 export type LeadQueryInput = z.infer<typeof leadQuerySchema>;
+export type CreateStudentApiInput = z.infer<typeof createStudentSchema>;
+export type UpdateStudentApiInput = z.infer<typeof updateStudentSchema>;
+export type StudentQueryInput = z.infer<typeof studentQuerySchema>;

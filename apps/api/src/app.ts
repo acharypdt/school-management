@@ -21,10 +21,12 @@ import {
   type NewSchoolConfigInput,
   type RegisterSchoolApiInput,
   type SchoolConfig,
+  type SchoolStudent,
 } from '@pragya/shared';
 import {
   changePasswordSchema,
   createLeadSchema,
+  createStudentSchema,
   forgotPasswordSchema,
   leadQuerySchema,
   loginSchema,
@@ -32,15 +34,19 @@ import {
   registerSchoolSchema,
   resetPasswordSchema,
   signupSchema,
+  studentQuerySchema,
   updateLeadSchema,
   updateSchoolSchema,
+  updateStudentSchema,
 } from '@pragya/shared';
 import { createDb } from './db/client';
 import {
   DrizzleRepository,
+  DuplicateAdmissionError,
   DuplicateReferenceError,
   isUniqueViolation,
   LeadConflictError,
+  StudentConflictError,
   toSchoolConfig,
   type Repository,
   type SchoolRecord,
@@ -721,6 +727,224 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
     return c.json({ lead: updated });
   });
 
+  // ─── Enrolled students (admission ke baad ka asal school record) ───
+
+  app.post('/api/admin/students', async (c) => {
+    const session = c.get('session');
+    const school = await requireSessionSchool(repository, session.sub, session.subdomain);
+    const input = createStudentSchema.parse(await readJson(c));
+    if (!school.classes.includes(input.className)) {
+      throw new AppError(400, 'INVALID_CLASS', 'कृपया मान्य कक्षा चुनें।');
+    }
+
+    const nowIso = new Date().toISOString();
+    const base: Omit<SchoolStudent, 'id' | 'admissionNo'> = {
+      schoolSubdomain: session.subdomain,
+      leadId: null,
+      referenceNumber: null,
+      studentName: input.studentName,
+      parentName: input.parentName,
+      phone: input.phone,
+      className: input.className,
+      status: input.status,
+      dateOfBirth: input.dateOfBirth ?? null,
+      gender: input.gender ?? null,
+      address: input.address,
+      bloodGroup: input.bloodGroup ?? null,
+      notes: input.notes,
+      version: 0,
+      enrolledAt: nowIso,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    let student: SchoolStudent;
+    if (input.admissionNo) {
+      try {
+        student = await repository.createStudent({
+          ...base,
+          id: crypto.randomUUID(),
+          admissionNo: input.admissionNo.trim().toUpperCase(),
+        });
+      } catch (error) {
+        if (error instanceof DuplicateAdmissionError) {
+          throw new AppError(
+            409,
+            'ADMISSION_EXISTS',
+            'यह एडमिशन नंबर इस स्कूल में पहले से मौजूद है।'
+          );
+        }
+        throw error;
+      }
+    } else {
+      // Generated number collision astronomically rare; phir bhi 3 retry rakhe hain.
+      let created: SchoolStudent | null = null;
+      for (let attempt = 0; attempt < 3 && !created; attempt += 1) {
+        try {
+          created = await repository.createStudent({
+            ...base,
+            id: crypto.randomUUID(),
+            admissionNo: generateAdmissionNo(session.subdomain),
+          });
+        } catch (error) {
+          if (!(error instanceof DuplicateAdmissionError)) throw error;
+        }
+      }
+      if (!created) {
+        throw new AppError(409, 'ADMISSION_EXISTS', 'एडमिशन नंबर नहीं बन सका। कृपया फिर कोशिश करें।');
+      }
+      student = created;
+    }
+
+    await audit(session.subdomain, 'student.created', 'student', student.id, {
+      admissionNo: student.admissionNo,
+      className: student.className,
+    });
+    return c.json({ student }, 201);
+  });
+
+  app.get('/api/admin/students', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+    const query = parseStudentQuery(c);
+    const limit = clampPageSize(c.req.query('limit'));
+    const offset = clampOffset(c.req.query('offset'));
+    const pageResult = await repository.listStudentsPage(session.subdomain, {
+      className: query.className,
+      status: query.status,
+      searchQuery: query.searchQuery,
+      limit,
+      offset,
+    });
+
+    return c.json({
+      students: pageResult.students,
+      totalCount: pageResult.totalCount,
+      limit,
+      offset,
+      hasMore: offset + pageResult.students.length < pageResult.totalCount,
+    });
+  });
+
+  app.get('/api/admin/students/:id', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+    const studentId = c.req.param('id');
+    if (!studentId) throw new AppError(400, 'INVALID_STUDENT_ID', 'छात्र आईडी आवश्यक है।');
+    const student = await repository.findStudentById(session.subdomain, studentId);
+    if (!student) throw new AppError(404, 'STUDENT_NOT_FOUND', 'छात्र रिकॉर्ड नहीं मिला।');
+    return c.json({ student });
+  });
+
+  app.patch('/api/admin/students/:id', async (c) => {
+    const session = c.get('session');
+    const school = await requireSessionSchool(repository, session.sub, session.subdomain);
+    const input = updateStudentSchema.parse(await readJson(c));
+    const studentId = c.req.param('id');
+    if (!studentId) throw new AppError(400, 'INVALID_STUDENT_ID', 'छात्र आईडी आवश्यक है।');
+    if (input.className !== undefined && !school.classes.includes(input.className)) {
+      throw new AppError(400, 'INVALID_CLASS', 'कृपया मान्य कक्षा चुनें।');
+    }
+
+    let updated: SchoolStudent | null;
+    try {
+      updated = await repository.updateStudent(session.subdomain, studentId, {
+        studentName: input.studentName,
+        parentName: input.parentName,
+        phone: input.phone,
+        className: input.className,
+        status: input.status,
+        dateOfBirth: input.dateOfBirth,
+        gender: input.gender,
+        address: input.address,
+        bloodGroup: input.bloodGroup,
+        notes: input.notes,
+        updatedAt: new Date().toISOString(),
+        expectedVersion: input.expectedVersion,
+      });
+    } catch (error) {
+      if (error instanceof StudentConflictError) {
+        throw new AppError(
+          409,
+          'STUDENT_CONFLICT',
+          'यह छात्र रिकॉर्ड अभी किसी और ने बदल दिया है। ताज़ा जानकारी देखकर फिर बदलें।'
+        );
+      }
+      throw error;
+    }
+    if (!updated) throw new AppError(404, 'STUDENT_NOT_FOUND', 'छात्र रिकॉर्ड नहीं मिला।');
+
+    await audit(session.subdomain, 'student.updated', 'student', studentId, {
+      fields: Object.keys(input).filter((key) => key !== 'expectedVersion'),
+    });
+    return c.json({ student: updated });
+  });
+
+  /**
+   * Admission lead → enrolled student. Lead ki details copy hoti hain,
+   * admission number = lead ka reference number. Ek lead se ek hi student
+   * banta hai (dobara convert par 409).
+   */
+  app.post('/api/admin/leads/:id/convert-to-student', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+    const leadId = c.req.param('id');
+    if (!leadId) throw new AppError(400, 'INVALID_LEAD_ID', 'लीड आईडी आवश्यक है।');
+
+    const lead = await repository.findLeadById(session.subdomain, leadId);
+    if (!lead) throw new AppError(404, 'LEAD_NOT_FOUND', 'लीड नहीं मिली।');
+
+    const existing = await repository.findStudentByLeadId(session.subdomain, leadId);
+    if (existing) {
+      throw new AppError(
+        409,
+        'STUDENT_ALREADY_EXISTS',
+        `इस लीड का छात्र पहले से बना हुआ है (${existing.admissionNo})।`
+      );
+    }
+
+    const nowIso = new Date().toISOString();
+    let student: SchoolStudent;
+    try {
+      student = await repository.createStudent({
+        id: crypto.randomUUID(),
+        schoolSubdomain: session.subdomain,
+        admissionNo: lead.referenceNumber,
+        leadId: lead.id,
+        referenceNumber: lead.referenceNumber,
+        studentName: lead.studentName,
+        parentName: lead.parentName,
+        phone: lead.phone,
+        className: lead.className,
+        status: 'ACTIVE',
+        dateOfBirth: null,
+        gender: null,
+        address: '',
+        bloodGroup: null,
+        notes: lead.notes,
+        version: 0,
+        enrolledAt: nowIso,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      });
+    } catch (error) {
+      if (error instanceof DuplicateAdmissionError) {
+        throw new AppError(
+          409,
+          'ADMISSION_EXISTS',
+          'यह एडमिशन नंबर इस स्कूल में पहले से मौजूद है।'
+        );
+      }
+      throw error;
+    }
+
+    await audit(session.subdomain, 'student.converted_from_lead', 'student', student.id, {
+      leadId: lead.id,
+      referenceNumber: lead.referenceNumber,
+    });
+    return c.json({ student }, 201);
+  });
+
   /** DPDP data portability: school apna poora data ek JSON file me le sakta hai. */
   app.get('/api/admin/export.json', async (c) => {
     const session = c.get('session');
@@ -797,6 +1021,20 @@ function parseLeadQuery(c: Context<AppEnv>) {
     Object.entries(raw).filter(([, value]) => value !== '')
   );
   return leadQuerySchema.parse(cleaned);
+}
+
+function parseStudentQuery(c: Context<AppEnv>) {
+  const raw = Object.fromEntries(new URL(c.req.url).searchParams.entries());
+  const cleaned = Object.fromEntries(
+    Object.entries(raw).filter(([, value]) => value !== '')
+  );
+  return studentQuerySchema.parse(cleaned);
+}
+
+/** Server-generated admission number, e.g. ADM-TEST-A1B2C3D4. Collision par caller retry karta hai. */
+function generateAdmissionNo(subdomain: string): string {
+  const prefix = normalizeSubdomain(subdomain).slice(0, 4).toUpperCase().padEnd(3, 'X');
+  return `ADM-${prefix}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
 }
 
 const MAX_BODY_BYTES = 256 * 1024;

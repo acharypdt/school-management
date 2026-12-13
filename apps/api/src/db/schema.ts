@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import {
   boolean,
   check,
+  date,
   index,
   integer,
   jsonb,
@@ -13,9 +14,12 @@ import {
 } from 'drizzle-orm/pg-core';
 import {
   LEAD_STATUS_ORDER,
+  STUDENT_STATUS_ORDER,
   type FormFieldsConfig,
   type LeadStatus,
   type SchoolFeatureFlags,
+  type StudentGender,
+  type StudentStatus,
 } from '@pragya/shared';
 
 export const schools = pgTable(
@@ -144,10 +148,62 @@ export const leads = pgTable(
   ]
 );
 
+/**
+ * Enrolled students: admission lead ke baad ka asal school record.
+ * `leadId` set-null hai taaki lead delete ho to student record na ude;
+ * admission number school ke andar unique hai (DB constraint bhi).
+ */
+export const students = pgTable(
+  'students',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    schoolSubdomain: text('school_subdomain')
+      .notNull()
+      .references(() => schools.subdomain, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    admissionNo: text('admission_no').notNull(),
+    leadId: uuid('lead_id').references(() => leads.id, { onDelete: 'set null' }),
+    referenceNumber: text('reference_number'),
+    studentName: text('student_name').notNull(),
+    parentName: text('parent_name').notNull().default(''),
+    phone: text('phone').notNull(),
+    className: text('class_name').notNull(),
+    status: text('status').$type<StudentStatus>().notNull().default('ACTIVE'),
+    dateOfBirth: date('date_of_birth', { mode: 'string' }),
+    gender: text('gender').$type<StudentGender>(),
+    address: text('address').notNull().default(''),
+    bloodGroup: text('blood_group'),
+    notes: text('notes').notNull().default(''),
+    /** Optimistic-locking revision (leads jaisa hi). */
+    version: integer('version').notNull().default(0),
+    enrolledAt: timestamp('enrolled_at', { withTimezone: true }).defaultNow().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('students_school_admission_key').on(table.schoolSubdomain, table.admissionNo),
+    index('students_school_created_idx').on(table.schoolSubdomain, table.createdAt),
+    index('students_school_status_idx').on(table.schoolSubdomain, table.status),
+    index('students_lead_idx').on(table.leadId),
+    check(
+      'students_status_check',
+      sql`${table.status} in (${sql.join(
+        STUDENT_STATUS_ORDER.map((status) => sql.raw(`'${status.replace(/'/g, "''")}'`)),
+        sql`, `
+      )})`
+    ),
+    check(
+      'students_gender_check',
+      sql`${table.gender} is null or ${table.gender} in ('MALE', 'FEMALE')`
+    ),
+  ]
+);
+
 export type SchoolRow = typeof schools.$inferSelect;
 export type NewSchoolRow = typeof schools.$inferInsert;
 export type LeadRow = typeof leads.$inferSelect;
 export type NewLeadRow = typeof leads.$inferInsert;
+export type StudentRow = typeof students.$inferSelect;
+export type NewStudentRow = typeof students.$inferInsert;
 
 /**
  * Audit trail: kaun sa lead ya setting kab badla. School-scoped, sirf admin
