@@ -246,6 +246,56 @@ export interface SchoolExam {
   updatedAt: string; // ISO timestamp
 }
 
+/** Timetable ka din (Mon–Sat, Indian schools ka aam hafta). */
+export type LessonDay =
+  | 'MONDAY'
+  | 'TUESDAY'
+  | 'WEDNESDAY'
+  | 'THURSDAY'
+  | 'FRIDAY'
+  | 'SATURDAY';
+
+export const LESSON_DAY_ORDER: LessonDay[] = [
+  'MONDAY',
+  'TUESDAY',
+  'WEDNESDAY',
+  'THURSDAY',
+  'FRIDAY',
+  'SATURDAY',
+];
+
+export const LESSON_DAY_LABELS: Record<
+  LessonDay,
+  { hi: string; en: string; bilingual: string }
+> = {
+  MONDAY: { hi: 'सोमवार', en: 'Monday', bilingual: 'सोमवार · Monday' },
+  TUESDAY: { hi: 'मंगलवार', en: 'Tuesday', bilingual: 'मंगलवार · Tuesday' },
+  WEDNESDAY: { hi: 'बुधवार', en: 'Wednesday', bilingual: 'बुधवार · Wednesday' },
+  THURSDAY: { hi: 'गुरुवार', en: 'Thursday', bilingual: 'गुरुवार · Thursday' },
+  FRIDAY: { hi: 'शुक्रवार', en: 'Friday', bilingual: 'शुक्रवार · Friday' },
+  SATURDAY: { hi: 'शनिवार', en: 'Saturday', bilingual: 'शनिवार · Saturday' },
+};
+
+/** Ek timetable period: class × din × samay × vishay. */
+export interface SchoolLesson {
+  id: string;
+  schoolSubdomain: string;
+  className: string;
+  subject: string;
+  teacherId: string | null;
+  day: LessonDay;
+  /** HH:MM (24-hour) */
+  startTime: string;
+  /** HH:MM (24-hour) */
+  endTime: string;
+  period: number | null;
+  room: string;
+  notes: string;
+  version: number;
+  createdAt: string; // ISO timestamp
+  updatedAt: string; // ISO timestamp
+}
+
 /** Daily attendance status. Re-marking (upsert) school register ka roz ka kaam hai. */
 export type AttendanceStatus = 'PRESENT' | 'ABSENT' | 'LATE' | 'HALF_DAY';
 

@@ -2334,3 +2334,208 @@ describe('admin exams', () => {
     expect(actions).toContain('exam.deleted');
   });
 });
+
+describe('admin timetable', () => {
+  let repo: FakeRepository;
+  let app: ReturnType<typeof appFor>;
+
+  beforeEach(async () => {
+    repo = await seededRepository();
+    app = appFor(repo);
+  });
+
+  async function alphaCookie() {
+    return (await login(app, 'testalpha', 'AlphaPass123')).cookie;
+  }
+
+  async function createLesson(
+    cookie: string,
+    overrides: Record<string, unknown> = {}
+  ) {
+    const response = await request(
+      app,
+      '/api/admin/lessons',
+      postJson(
+        {
+          className: 'कक्षा 6 (Class 6)',
+          subject: 'गणित (Maths)',
+          day: 'MONDAY',
+          startTime: '09:00',
+          endTime: '09:45',
+          ...overrides,
+        },
+        { cookie }
+      )
+    );
+    return {
+      response,
+      body: (await response.json()) as {
+        lesson?: { id: string; version: number; teacherId: string | null };
+        error?: { code: string };
+      },
+    };
+  }
+
+  it('requires auth, creates lessons and validates class/teacher', async () => {
+    const unauthenticated = await request(app, '/api/admin/lessons');
+    expect(unauthenticated.status).toBe(401);
+
+    const cookie = await alphaCookie();
+    const { response, body } = await createLesson(cookie);
+    expect(response.status).toBe(201);
+    expect(body.lesson?.teacherId).toBeNull();
+
+    // Asli staff se teacher link hota hai.
+    const staffCreated = await request(
+      app,
+      '/api/admin/staff',
+      postJson(
+        {
+          fullName: 'Sunita Sharma',
+          designation: 'शिक्षक (Teacher)',
+          phone: '9811111111',
+        },
+        { cookie }
+      )
+    );
+    const staffBody = (await staffCreated.json()) as { staff: { id: string } };
+    const withTeacher = await createLesson(cookie, {
+      subject: 'विज्ञान (Science)',
+      day: 'TUESDAY',
+      teacherId: staffBody.staff.id,
+    });
+    expect(withTeacher.response.status).toBe(201);
+    expect(withTeacher.body.lesson?.teacherId).toBe(staffBody.staff.id);
+
+    const unknownTeacher = await createLesson(cookie, { teacherId: crypto.randomUUID() });
+    expect(unknownTeacher.response.status).toBe(404);
+    expect(unknownTeacher.body.error?.code).toBe('STAFF_NOT_FOUND');
+
+    const badClass = await createLesson(cookie, { className: 'कक्षा 99 (Class 99)' });
+    expect(badClass.response.status).toBe(400);
+    expect(badClass.body.error?.code).toBe('INVALID_CLASS');
+  });
+
+  it('orders the week by day then start time in lists', async () => {
+    const cookie = await alphaCookie();
+    await createLesson(cookie, { day: 'WEDNESDAY', startTime: '10:00', endTime: '10:45' });
+    await createLesson(cookie, { day: 'MONDAY', startTime: '09:00', endTime: '09:45' });
+    await createLesson(cookie, { day: 'MONDAY', startTime: '08:00', endTime: '08:45' });
+
+    const list = await request(app, '/api/admin/lessons?className=' + encodeURIComponent('कक्षा 6 (Class 6)'), {
+      headers: { cookie },
+    });
+    const listBody = (await list.json()) as {
+      lessons: Array<{ day: string; startTime: string }>;
+    };
+    expect(listBody.lessons.map((l) => `${l.day} ${l.startTime}`)).toEqual([
+      'MONDAY 08:00',
+      'MONDAY 09:00',
+      'WEDNESDAY 10:00',
+    ]);
+
+    const mondayOnly = await request(app, '/api/admin/lessons?day=MONDAY', {
+      headers: { cookie },
+    });
+    const mondayBody = (await mondayOnly.json()) as { totalCount: number };
+    expect(mondayBody.totalCount).toBe(2);
+  });
+
+  it('patches with merged time validation, conflicts and deletes', async () => {
+    const cookie = await alphaCookie();
+    const { body } = await createLesson(cookie);
+    const id = body.lesson!.id;
+
+    const invalidTime = await request(
+      app,
+      `/api/admin/lessons/${id}`,
+      patchJson({ endTime: '08:00' }, { cookie })
+    );
+    expect(invalidTime.status).toBe(400);
+    const invalidBody = (await invalidTime.json()) as { error: { code: string } };
+    expect(invalidBody.error.code).toBe('INVALID_TIME');
+
+    const updated = await request(
+      app,
+      `/api/admin/lessons/${id}`,
+      patchJson({ endTime: '10:00', expectedVersion: 0 }, { cookie })
+    );
+    expect(updated.status).toBe(200);
+    const updatedBody = (await updated.json()) as { lesson: { version: number; endTime: string } };
+    expect(updatedBody.lesson.version).toBe(1);
+    expect(updatedBody.lesson.endTime).toBe('10:00');
+
+    const stale = await request(
+      app,
+      `/api/admin/lessons/${id}`,
+      patchJson({ subject: 'Stale', expectedVersion: 0 }, { cookie })
+    );
+    expect(stale.status).toBe(409);
+    const staleBody = (await stale.json()) as { error: { code: string } };
+    expect(staleBody.error.code).toBe('LESSON_CONFLICT');
+
+    const deleted = await request(app, `/api/admin/lessons/${id}`, {
+      method: 'DELETE',
+      headers: { cookie },
+    });
+    expect(deleted.status).toBe(200);
+    const deletedAgain = await request(app, `/api/admin/lessons/${id}`, {
+      method: 'DELETE',
+      headers: { cookie },
+    });
+    expect(deletedAgain.status).toBe(404);
+  });
+
+  it('serves the public weekly timetable with teacher names', async () => {
+    const cookie = await alphaCookie();
+    const staffCreated = await request(
+      app,
+      '/api/admin/staff',
+      postJson(
+        {
+          fullName: 'Sunita Sharma',
+          designation: 'शिक्षक (Teacher)',
+          phone: '9811111111',
+        },
+        { cookie }
+      )
+    );
+    const staffId = ((await staffCreated.json()) as { staff: { id: string } }).staff.id;
+    await createLesson(cookie, { teacherId: staffId });
+    await createLesson(cookie, {
+      subject: 'अंग्रेज़ी (English)',
+      day: 'TUESDAY',
+      startTime: '09:00',
+      endTime: '09:45',
+    });
+
+    const pub = await request(
+      app,
+      '/api/public/timetable?schoolSubdomain=testalpha&className=' +
+        encodeURIComponent('कक्षा 6 (Class 6)')
+    );
+    expect(pub.status).toBe(200);
+    const pubBody = (await pub.json()) as {
+      lessons: Array<{ subject: string; teacherName: string | null }>;
+    };
+    expect(pubBody.lessons).toHaveLength(2);
+    expect(pubBody.lessons[0].teacherName).toBe('Sunita Sharma');
+    expect(pubBody.lessons[1].teacherName).toBeNull();
+
+    const noClass = await request(app, '/api/public/timetable?schoolSubdomain=testalpha');
+    expect(noClass.status).toBe(400);
+
+    const unknownSchool = await request(
+      app,
+      '/api/public/timetable?schoolSubdomain=nope-school&className=X'
+    );
+    expect(unknownSchool.status).toBe(404);
+
+    const auditResponse = await request(app, '/api/admin/audit?limit=50', {
+      headers: { cookie },
+    });
+    const auditBody = (await auditResponse.json()) as { entries: Array<{ action: string }> };
+    const actions = auditBody.entries.map((entry) => entry.action);
+    expect(actions).toContain('lesson.created');
+  });
+});

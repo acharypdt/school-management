@@ -7,10 +7,12 @@ import type {
   ExamType,
   FormFieldsConfig,
   LeadStatus,
+  LessonDay,
   SchoolAnnouncement,
   SchoolConfig,
   SchoolExam,
   SchoolFeatureFlags,
+  SchoolLesson,
   SchoolStaffMember,
   SchoolStudent,
   StaffStatus,
@@ -20,6 +22,7 @@ import type {
   StudentStatus,
 } from '@pragya/shared';
 import {
+  LESSON_DAY_ORDER,
   computeDashboardCounts,
   computeGradeBand,
   computePercentage,
@@ -36,6 +39,8 @@ import type {
   ExamPageQuery,
   LeadPage,
   LeadPageQuery,
+  LessonPage,
+  LessonPageQuery,
   NewAuditEntry,
   Repository,
   ResultListQuery,
@@ -53,6 +58,7 @@ import {
   DuplicateStaffCodeError,
   ExamConflictError,
   LeadConflictError,
+  LessonConflictError,
   StaffConflictError,
   StudentConflictError,
 } from '../db/repository';
@@ -66,6 +72,7 @@ export class FakeRepository implements Repository {
   announcements: SchoolAnnouncement[] = [];
   staff: SchoolStaffMember[] = [];
   exams: SchoolExam[] = [];
+  lessons: SchoolLesson[] = [];
   audit: AuditEntry[] = [];
   passwordResets: Array<{
     subdomain: string;
@@ -902,6 +909,115 @@ export class FakeRepository implements Repository {
     this.results = this.results.map((result) =>
       result.examId === examId ? { ...result, examId: null } : result
     );
+    return true;
+  }
+
+  async createLesson(lesson: SchoolLesson): Promise<SchoolLesson> {
+    this.lessons.push(lesson);
+    return lesson;
+  }
+
+  async listLessonsPage(
+    schoolSubdomain: string,
+    query: LessonPageQuery
+  ): Promise<LessonPage> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    const dayIndex = (day: LessonDay) => LESSON_DAY_ORDER.indexOf(day);
+    let filtered = this.lessons
+      .filter((lesson) => lesson.schoolSubdomain === target)
+      .sort(
+        (a, b) =>
+          dayIndex(a.day) - dayIndex(b.day) ||
+          a.startTime.localeCompare(b.startTime)
+      );
+
+    if (query.className && query.className !== 'ALL') {
+      filtered = filtered.filter((lesson) => lesson.className === query.className);
+    }
+    if (query.day && query.day !== 'ALL') {
+      filtered = filtered.filter((lesson) => lesson.day === query.day);
+    }
+    const needle = (query.searchQuery ?? '').trim().toLowerCase();
+    if (needle) {
+      filtered = filtered.filter((lesson) =>
+        lesson.subject.toLowerCase().includes(needle)
+      );
+    }
+
+    const limit = Math.max(1, Math.min(query.limit, 500));
+    const offset = Math.max(0, query.offset);
+    return {
+      lessons: filtered.slice(offset, offset + limit),
+      totalCount: filtered.length,
+    };
+  }
+
+  async findLessonById(
+    schoolSubdomain: string,
+    lessonId: string
+  ): Promise<SchoolLesson | null> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    return (
+      this.lessons.find(
+        (lesson) => lesson.id === lessonId && lesson.schoolSubdomain === target
+      ) ?? null
+    );
+  }
+
+  async updateLesson(
+    schoolSubdomain: string,
+    lessonId: string,
+    updates: {
+      className?: string;
+      subject?: string;
+      teacherId?: string | null;
+      day?: LessonDay;
+      startTime?: string;
+      endTime?: string;
+      period?: number | null;
+      room?: string;
+      notes?: string;
+      updatedAt: string;
+      expectedVersion?: number;
+    }
+  ): Promise<SchoolLesson | null> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    const index = this.lessons.findIndex(
+      (lesson) => lesson.id === lessonId && lesson.schoolSubdomain === target
+    );
+    if (index === -1) return null;
+    const existing = this.lessons[index];
+    if (
+      updates.expectedVersion !== undefined &&
+      existing.version !== updates.expectedVersion
+    ) {
+      throw new LessonConflictError(existing);
+    }
+    const updated: SchoolLesson = {
+      ...existing,
+      ...(updates.className !== undefined ? { className: updates.className } : {}),
+      ...(updates.subject !== undefined ? { subject: updates.subject } : {}),
+      ...(updates.teacherId !== undefined ? { teacherId: updates.teacherId } : {}),
+      ...(updates.day !== undefined ? { day: updates.day } : {}),
+      ...(updates.startTime !== undefined ? { startTime: updates.startTime } : {}),
+      ...(updates.endTime !== undefined ? { endTime: updates.endTime } : {}),
+      ...(updates.period !== undefined ? { period: updates.period } : {}),
+      ...(updates.room !== undefined ? { room: updates.room } : {}),
+      ...(updates.notes !== undefined ? { notes: updates.notes } : {}),
+      version: existing.version + 1,
+      updatedAt: updates.updatedAt,
+    };
+    this.lessons[index] = updated;
+    return updated;
+  }
+
+  async deleteLesson(schoolSubdomain: string, lessonId: string): Promise<boolean> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    const index = this.lessons.findIndex(
+      (lesson) => lesson.id === lessonId && lesson.schoolSubdomain === target
+    );
+    if (index === -1) return false;
+    this.lessons.splice(index, 1);
     return true;
   }
 

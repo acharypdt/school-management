@@ -27,6 +27,7 @@ describe('database migrations', () => {
       'audit_logs',
       'exams',
       'leads',
+      'lessons',
       'password_resets',
       'schools',
       'sessions',
@@ -165,6 +166,24 @@ describe('database migrations', () => {
       db.exec(`
         INSERT INTO exams (school_subdomain, title, exam_type)
         VALUES ('testschool', 'Bad Exam', 'QUIZ')
+      `)
+    ).rejects.toThrow();
+
+    // Lessons: valid row insert, galat din aur end<=start DB check se reject.
+    await db.exec(`
+      INSERT INTO lessons (school_subdomain, class_name, subject, day, start_time, end_time)
+      VALUES ('testschool', 'Class 1', 'Maths', 'MONDAY', '09:00', '09:45')
+    `);
+    await expect(
+      db.exec(`
+        INSERT INTO lessons (school_subdomain, class_name, subject, day, start_time, end_time)
+        VALUES ('testschool', 'Class 1', 'Maths', 'SUNDAY', '09:00', '09:45')
+      `)
+    ).rejects.toThrow();
+    await expect(
+      db.exec(`
+        INSERT INTO lessons (school_subdomain, class_name, subject, day, start_time, end_time)
+        VALUES ('testschool', 'Class 1', 'Maths', 'MONDAY', '09:45', '09:00')
       `)
     ).rejects.toThrow();
 

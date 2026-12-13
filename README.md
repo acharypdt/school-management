@@ -30,6 +30,7 @@ packages/
 - Enrolled students module: lead → student conversion (ek lead = ek student), per-school unique admission numbers, class/status/search filters, optimistic-locking edits, audit trail
 - Student results: exam/subject marks with derived grade bands (CBSE A1–E) and percentage summaries, phone-verified parent result lookup by admission number
 - Exams & assignments: exam entities results se link hote hain (exam delete par link null), type/class filters, optimistic-locking edits
+- Timetable: weekly lessons (din × samay × vishay × teacher), teacher link, public class timetable week view
 - Daily attendance: single + bulk class register (upsert/re-mark), date-range history with attendance percentage summary, class day-register view
 - Announcements: admin CRUD with audience targeting (ALL/students/parents/staff), pinning and expiry, public active-announcements listing
 - Staff directory: per-school unique staff codes, teaching/non-teaching types, subjects/classes assignments, optimistic-locking edits
@@ -159,6 +160,12 @@ tenant-scoped lead edits (optimistic-locking version, filters, CSV, load-more) v
 | `GET` | `/api/admin/exams/:id` | session | ek exam |
 | `PATCH` | `/api/admin/exams/:id` | session | update; optional `expectedVersion` — stale edit 409 |
 | `DELETE` | `/api/admin/exams/:id` | session | exam delete (results ka link null ho jata hai) |
+| `POST` | `/api/admin/lessons` | session | timetable lesson banao (teacher link optional, class/time validate) |
+| `GET` | `/api/admin/lessons` | session | list — din ke order me, class/day/search filters |
+| `GET` | `/api/admin/lessons/:id` | session | ek lesson |
+| `PATCH` | `/api/admin/lessons/:id` | session | update; merged samay validate, stale edit 409 |
+| `DELETE` | `/api/admin/lessons/:id` | session | lesson delete |
+| `GET` | `/api/public/timetable` | public + rate limit | class ka weekly timetable teacher naam ke saath (`?schoolSubdomain=&className=`) |
 | `POST` | `/api/admin/students/:id/attendance` | session | ek din ki attendance mark (re-mark = update/upsert) |
 | `POST` | `/api/admin/attendance/bulk` | session | poori class ka register ek saath; created/updated counts |
 | `GET` | `/api/admin/students/:id/attendance` | session | date-range history + summary (percentage sathit) |

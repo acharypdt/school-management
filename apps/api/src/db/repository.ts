@@ -10,10 +10,12 @@ import type {
   ExamType,
   FormFieldsConfig,
   LeadStatus,
+  LessonDay,
   SchoolAnnouncement,
   SchoolConfig,
   SchoolExam,
   SchoolFeatureFlags,
+  SchoolLesson,
   SchoolStaffMember,
   SchoolStudent,
   StaffStatus,
@@ -30,6 +32,7 @@ import {
   auditLogs,
   exams,
   leads,
+  lessons,
   passwordResets,
   schools,
   sessions,
@@ -40,6 +43,7 @@ import {
   type AttendanceRow,
   type ExamRow,
   type LeadRow,
+  type LessonRow,
   type SchoolRow,
   type SessionRow,
   type StaffRow,
@@ -185,6 +189,19 @@ export interface ExamPageQuery {
 
 export interface ExamPage {
   exams: SchoolExam[];
+  totalCount: number;
+}
+
+export interface LessonPageQuery {
+  className?: string;
+  day?: LessonDay | 'ALL';
+  searchQuery?: string;
+  limit: number;
+  offset: number;
+}
+
+export interface LessonPage {
+  lessons: SchoolLesson[];
   totalCount: number;
 }
 
@@ -376,6 +393,27 @@ export interface Repository {
     }
   ): Promise<SchoolExam | null>;
   deleteExam(schoolSubdomain: string, examId: string): Promise<boolean>;
+  createLesson(lesson: SchoolLesson): Promise<SchoolLesson>;
+  listLessonsPage(schoolSubdomain: string, query: LessonPageQuery): Promise<LessonPage>;
+  findLessonById(schoolSubdomain: string, lessonId: string): Promise<SchoolLesson | null>;
+  updateLesson(
+    schoolSubdomain: string,
+    lessonId: string,
+    updates: {
+      className?: string;
+      subject?: string;
+      teacherId?: string | null;
+      day?: LessonDay;
+      startTime?: string;
+      endTime?: string;
+      period?: number | null;
+      room?: string;
+      notes?: string;
+      updatedAt: string;
+      expectedVersion?: number;
+    }
+  ): Promise<SchoolLesson | null>;
+  deleteLesson(schoolSubdomain: string, lessonId: string): Promise<boolean>;
   /** Galat PIN par counter badhao; limit cross hone par account lock karo. */
   recordLoginFailure(
     subdomain: string,
@@ -487,6 +525,14 @@ export class ExamConflictError extends Error {
   constructor(public readonly current: SchoolExam) {
     super('Exam was modified by another session');
     this.name = 'ExamConflictError';
+  }
+}
+
+/** Lesson optimistic-locking conflict. */
+export class LessonConflictError extends Error {
+  constructor(public readonly current: SchoolLesson) {
+    super('Lesson was modified by another session');
+    this.name = 'LessonConflictError';
   }
 }
 
@@ -673,6 +719,25 @@ function toExam(row: ExamRow): SchoolExam {
     term: row.term,
     examDate: row.examDate,
     maxMarks: row.maxMarks,
+    notes: row.notes,
+    version: row.version,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function toLesson(row: LessonRow): SchoolLesson {
+  return {
+    id: row.id,
+    schoolSubdomain: row.schoolSubdomain,
+    className: row.className,
+    subject: row.subject,
+    teacherId: row.teacherId,
+    day: row.day,
+    startTime: row.startTime,
+    endTime: row.endTime,
+    period: row.period,
+    room: row.room,
     notes: row.notes,
     version: row.version,
     createdAt: row.createdAt.toISOString(),
@@ -1999,6 +2064,170 @@ export class DrizzleRepository implements Repository {
           )
         )
         .returning({ id: exams.id });
+      return rows.length > 0;
+    } catch (error) {
+      if (isInvalidTextRepresentation(error)) return false;
+      throw error;
+    }
+  }
+
+  async createLesson(lesson: SchoolLesson): Promise<SchoolLesson> {
+    const rows = await this.db
+      .insert(lessons)
+      .values({
+        schoolSubdomain: normalizeSubdomain(lesson.schoolSubdomain),
+        className: lesson.className,
+        subject: lesson.subject,
+        teacherId: lesson.teacherId,
+        day: lesson.day,
+        startTime: lesson.startTime,
+        endTime: lesson.endTime,
+        period: lesson.period,
+        room: lesson.room,
+        notes: lesson.notes,
+        createdAt: new Date(lesson.createdAt),
+        updatedAt: new Date(lesson.updatedAt),
+      })
+      .returning();
+    return toLesson(rows[0]);
+  }
+
+  async listLessonsPage(
+    schoolSubdomain: string,
+    query: LessonPageQuery
+  ): Promise<LessonPage> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    const conditions = [eq(lessons.schoolSubdomain, target)];
+
+    if (query.className && query.className !== 'ALL') {
+      conditions.push(eq(lessons.className, query.className));
+    }
+    if (query.day && query.day !== 'ALL') {
+      conditions.push(eq(lessons.day, query.day));
+    }
+    const needle = (query.searchQuery ?? '').trim().toLowerCase();
+    const whereClause = needle
+      ? and(
+          ...conditions,
+          sql`lower(${lessons.subject}) like ${`%${needle.replace(/[%_\\]/g, '\\$&')}%`} escape '\\'`
+        )
+      : and(...conditions);
+
+    const dayOrder = sql<number>`case ${lessons.day} when 'MONDAY' then 1 when 'TUESDAY' then 2 when 'WEDNESDAY' then 3 when 'THURSDAY' then 4 when 'FRIDAY' then 5 when 'SATURDAY' then 6 else 7 end`;
+    const [countRows, rows] = await Promise.all([
+      this.db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(lessons)
+        .where(whereClause),
+      this.db
+        .select()
+        .from(lessons)
+        .where(whereClause)
+        .orderBy(dayOrder, asc(lessons.startTime))
+        .limit(Math.max(1, Math.min(query.limit, 500)))
+        .offset(Math.max(0, query.offset)),
+    ]);
+
+    return {
+      lessons: rows.map(toLesson),
+      totalCount: countRows[0]?.count ?? 0,
+    };
+  }
+
+  async findLessonById(
+    schoolSubdomain: string,
+    lessonId: string
+  ): Promise<SchoolLesson | null> {
+    try {
+      const rows = await this.db
+        .select()
+        .from(lessons)
+        .where(
+          and(
+            eq(lessons.id, lessonId),
+            eq(lessons.schoolSubdomain, normalizeSubdomain(schoolSubdomain))
+          )
+        )
+        .limit(1);
+      return rows[0] ? toLesson(rows[0]) : null;
+    } catch (error) {
+      if (isInvalidTextRepresentation(error)) return null;
+      throw error;
+    }
+  }
+
+  async updateLesson(
+    schoolSubdomain: string,
+    lessonId: string,
+    updates: {
+      className?: string;
+      subject?: string;
+      teacherId?: string | null;
+      day?: LessonDay;
+      startTime?: string;
+      endTime?: string;
+      period?: number | null;
+      room?: string;
+      notes?: string;
+      updatedAt: string;
+      expectedVersion?: number;
+    }
+  ): Promise<SchoolLesson | null> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    try {
+      const rows = await this.db
+        .update(lessons)
+        .set({
+          ...(updates.className !== undefined ? { className: updates.className } : {}),
+          ...(updates.subject !== undefined ? { subject: updates.subject } : {}),
+          ...(updates.teacherId !== undefined ? { teacherId: updates.teacherId } : {}),
+          ...(updates.day !== undefined ? { day: updates.day } : {}),
+          ...(updates.startTime !== undefined ? { startTime: updates.startTime } : {}),
+          ...(updates.endTime !== undefined ? { endTime: updates.endTime } : {}),
+          ...(updates.period !== undefined ? { period: updates.period } : {}),
+          ...(updates.room !== undefined ? { room: updates.room } : {}),
+          ...(updates.notes !== undefined ? { notes: updates.notes } : {}),
+          updatedAt: new Date(updates.updatedAt),
+          version: sql`${lessons.version} + 1`,
+        })
+        .where(
+          and(
+            eq(lessons.id, lessonId),
+            eq(lessons.schoolSubdomain, target),
+            ...(updates.expectedVersion !== undefined
+              ? [eq(lessons.version, updates.expectedVersion)]
+              : [])
+          )
+        )
+        .returning();
+      if (rows[0]) return toLesson(rows[0]);
+
+      if (updates.expectedVersion !== undefined) {
+        const current = await this.db
+          .select()
+          .from(lessons)
+          .where(and(eq(lessons.id, lessonId), eq(lessons.schoolSubdomain, target)))
+          .limit(1);
+        if (current[0]) throw new LessonConflictError(toLesson(current[0]));
+      }
+      return null;
+    } catch (error) {
+      if (isInvalidTextRepresentation(error)) return null;
+      throw error;
+    }
+  }
+
+  async deleteLesson(schoolSubdomain: string, lessonId: string): Promise<boolean> {
+    try {
+      const rows = await this.db
+        .delete(lessons)
+        .where(
+          and(
+            eq(lessons.id, lessonId),
+            eq(lessons.schoolSubdomain, normalizeSubdomain(schoolSubdomain))
+          )
+        )
+        .returning({ id: lessons.id });
       return rows.length > 0;
     } catch (error) {
       if (isInvalidTextRepresentation(error)) return false;

@@ -34,6 +34,7 @@ import {
   createAttendanceSchema,
   createExamSchema,
   createLeadSchema,
+  createLessonSchema,
   createResultSchema,
   createStaffSchema,
   createStudentSchema,
@@ -41,6 +42,7 @@ import {
   forgotPasswordSchema,
   isoDateSchema,
   leadQuerySchema,
+  lessonQuerySchema,
   loginSchema,
   publicResultLookupSchema,
   referenceLookupSchema,
@@ -53,6 +55,7 @@ import {
   updateAttendanceSchema,
   updateExamSchema,
   updateLeadSchema,
+  updateLessonSchema,
   updateResultSchema,
   updateStaffSchema,
   updateSchoolSchema,
@@ -68,6 +71,7 @@ import {
   ExamConflictError,
   isUniqueViolation,
   LeadConflictError,
+  LessonConflictError,
   StaffConflictError,
   StudentConflictError,
   toSchoolConfig,
@@ -740,6 +744,47 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
       offset: 0,
     });
     return c.json({ announcements: pageResult.announcements });
+  });
+
+  /**
+   * Public weekly timetable: ek class ke saare lessons, din ke order me,
+   * teacher ke naam ke saath. Rate-limited.
+   */
+  app.get('/api/public/timetable', async (c) => {
+    await enforceRateLimit(rateLimiter, c, 'timetable', env.RATE_LIMITER);
+    const subdomain = c.req.query('schoolSubdomain');
+    if (!subdomain) {
+      throw new AppError(400, 'SCHOOL_SUBDOMAIN_REQUIRED', 'स्कूल सबडोमेन आवश्यक है।');
+    }
+    const className = c.req.query('className');
+    if (!className) {
+      throw new AppError(400, 'CLASS_REQUIRED', 'कक्षा (className) आवश्यक है।');
+    }
+    const record = await repository.getSchool(subdomain);
+    if (!record) throw new AppError(404, 'SCHOOL_NOT_FOUND', 'यह स्कूल नहीं मिला।');
+
+    const pageResult = await repository.listLessonsPage(subdomain, {
+      className,
+      limit: 500,
+      offset: 0,
+    });
+    const teacherIds = [
+      ...new Set(
+        pageResult.lessons
+          .map((lesson) => lesson.teacherId)
+          .filter((id): id is string => id !== null)
+      ),
+    ];
+    const teacherNames = new Map<string, string>();
+    for (const teacherId of teacherIds) {
+      const teacher = await repository.findStaffById(subdomain, teacherId);
+      if (teacher) teacherNames.set(teacherId, teacher.fullName);
+    }
+    const lessons = pageResult.lessons.map((lesson) => ({
+      ...lesson,
+      teacherName: lesson.teacherId ? (teacherNames.get(lesson.teacherId) ?? null) : null,
+    }));
+    return c.json({ className, lessons });
   });
 
   app.use('/api/admin/*', requireSession);
@@ -1716,6 +1761,147 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
     return c.json({ ok: true });
   });
 
+  // ─── Timetable (lessons) ───
+
+  app.post('/api/admin/lessons', async (c) => {
+    const session = c.get('session');
+    const school = await requireSessionSchool(repository, session.sub, session.subdomain);
+    const input = createLessonSchema.parse(await readJson(c));
+    if (!school.classes.includes(input.className)) {
+      throw new AppError(400, 'INVALID_CLASS', 'कृपया मान्य कक्षा चुनें।');
+    }
+    if (input.teacherId) {
+      const teacher = await repository.findStaffById(session.subdomain, input.teacherId);
+      if (!teacher) throw new AppError(404, 'STAFF_NOT_FOUND', 'शिक्षक रिकॉर्ड नहीं मिला।');
+    }
+
+    const nowIso = new Date().toISOString();
+    const lesson = await repository.createLesson({
+      id: crypto.randomUUID(),
+      schoolSubdomain: session.subdomain,
+      className: input.className,
+      subject: input.subject,
+      teacherId: input.teacherId ?? null,
+      day: input.day,
+      startTime: input.startTime,
+      endTime: input.endTime,
+      period: input.period ?? null,
+      room: input.room,
+      notes: input.notes,
+      version: 0,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    });
+
+    await audit(session.subdomain, 'lesson.created', 'lesson', lesson.id, {
+      className: lesson.className,
+      day: lesson.day,
+      subject: lesson.subject,
+    });
+    return c.json({ lesson }, 201);
+  });
+
+  app.get('/api/admin/lessons', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+    const query = parseLessonQuery(c);
+    const limit = clampPageSize(c.req.query('limit'));
+    const offset = clampOffset(c.req.query('offset'));
+    const pageResult = await repository.listLessonsPage(session.subdomain, {
+      className: query.className,
+      day: query.day,
+      searchQuery: query.searchQuery,
+      limit,
+      offset,
+    });
+
+    return c.json({
+      lessons: pageResult.lessons,
+      totalCount: pageResult.totalCount,
+      limit,
+      offset,
+      hasMore: offset + pageResult.lessons.length < pageResult.totalCount,
+    });
+  });
+
+  app.get('/api/admin/lessons/:id', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+    const lessonId = c.req.param('id');
+    if (!lessonId) throw new AppError(400, 'INVALID_LESSON_ID', 'लेसन आईडी आवश्यक है।');
+    const lesson = await repository.findLessonById(session.subdomain, lessonId);
+    if (!lesson) throw new AppError(404, 'LESSON_NOT_FOUND', 'लेसन नहीं मिला।');
+    return c.json({ lesson });
+  });
+
+  app.patch('/api/admin/lessons/:id', async (c) => {
+    const session = c.get('session');
+    const school = await requireSessionSchool(repository, session.sub, session.subdomain);
+    const input = updateLessonSchema.parse(await readJson(c));
+    const lessonId = c.req.param('id');
+    if (!lessonId) throw new AppError(400, 'INVALID_LESSON_ID', 'लेसन आईडी आवश्यक है।');
+    if (input.className !== undefined && !school.classes.includes(input.className)) {
+      throw new AppError(400, 'INVALID_CLASS', 'कृपया मान्य कक्षा चुनें।');
+    }
+    if (input.teacherId) {
+      const teacher = await repository.findStaffById(session.subdomain, input.teacherId);
+      if (!teacher) throw new AppError(404, 'STAFF_NOT_FOUND', 'शिक्षक रिकॉर्ड नहीं मिला।');
+    }
+
+    const current = await repository.findLessonById(session.subdomain, lessonId);
+    if (!current) throw new AppError(404, 'LESSON_NOT_FOUND', 'लेसन नहीं मिला।');
+    const mergedStart = input.startTime ?? current.startTime;
+    const mergedEnd = input.endTime ?? current.endTime;
+    if (mergedEnd <= mergedStart) {
+      throw new AppError(400, 'INVALID_TIME', 'समाप्ति समय शुरुआत के बाद होना चाहिए।');
+    }
+
+    let updated;
+    try {
+      updated = await repository.updateLesson(session.subdomain, lessonId, {
+        className: input.className,
+        subject: input.subject,
+        teacherId: input.teacherId,
+        day: input.day,
+        startTime: input.startTime,
+        endTime: input.endTime,
+        period: input.period,
+        room: input.room,
+        notes: input.notes,
+        updatedAt: new Date().toISOString(),
+        expectedVersion: input.expectedVersion,
+      });
+    } catch (error) {
+      if (error instanceof LessonConflictError) {
+        throw new AppError(
+          409,
+          'LESSON_CONFLICT',
+          'यह लेसन अभी किसी और ने बदल दिया है। ताज़ा जानकारी देखकर फिर बदलें।'
+        );
+      }
+      throw error;
+    }
+    if (!updated) throw new AppError(404, 'LESSON_NOT_FOUND', 'लेसन नहीं मिला।');
+
+    await audit(session.subdomain, 'lesson.updated', 'lesson', lessonId, {
+      fields: Object.keys(input).filter((key) => key !== 'expectedVersion'),
+    });
+    return c.json({ lesson: updated });
+  });
+
+  app.delete('/api/admin/lessons/:id', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+    const lessonId = c.req.param('id');
+    if (!lessonId) throw new AppError(400, 'INVALID_LESSON_ID', 'लेसन आईडी आवश्यक है।');
+
+    const deleted = await repository.deleteLesson(session.subdomain, lessonId);
+    if (!deleted) throw new AppError(404, 'LESSON_NOT_FOUND', 'लेसन नहीं मिला।');
+
+    await audit(session.subdomain, 'lesson.deleted', 'lesson', lessonId, {});
+    return c.json({ ok: true });
+  });
+
   /** DPDP data portability: school apna poora data ek JSON file me le sakta hai. */
   app.get('/api/admin/export.json', async (c) => {
     const session = c.get('session');
@@ -1844,6 +2030,14 @@ function parseExamQuery(c: Context<AppEnv>) {
     Object.entries(raw).filter(([, value]) => value !== '')
   );
   return examQuerySchema.parse(cleaned);
+}
+
+function parseLessonQuery(c: Context<AppEnv>) {
+  const raw = Object.fromEntries(new URL(c.req.url).searchParams.entries());
+  const cleaned = Object.fromEntries(
+    Object.entries(raw).filter(([, value]) => value !== '')
+  );
+  return lessonQuerySchema.parse(cleaned);
 }
 
 const MAX_BODY_BYTES = 256 * 1024;

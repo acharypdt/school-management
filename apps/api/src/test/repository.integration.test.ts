@@ -5,6 +5,7 @@ import type {
   AttendanceRecord,
   SchoolAnnouncement,
   SchoolExam,
+  SchoolLesson,
   SchoolStaffMember,
   SchoolStudent,
   StudentResult,
@@ -16,13 +17,14 @@ import {
   DuplicateStaffCodeError,
   ExamConflictError,
   LeadConflictError,
+  LessonConflictError,
   StaffConflictError,
   StudentConflictError,
   toSchoolConfig,
   type CreateSchoolRecordInput,
   type LeadPageQuery,
 } from '../db/repository';
-import { auditLogs, leads, schools, students } from '../db/schema';
+import { auditLogs, leads, schools, staffMembers, students } from '../db/schema';
 import { createTestRepository, type TestRepository } from './pglite';
 
 const baseSchool: CreateSchoolRecordInput = {
@@ -201,6 +203,27 @@ function makeExam(
     term: 'Term 1',
     examDate: '2026-06-20',
     maxMarks: 100,
+    notes: '',
+    version: 0,
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
+function makeLesson(
+  overrides: Partial<SchoolLesson> & { schoolSubdomain: string; className: string }
+): SchoolLesson {
+  const now = '2026-06-15T08:00:00.000Z';
+  return {
+    id: crypto.randomUUID(),
+    subject: 'गणित (Maths)',
+    teacherId: null,
+    day: 'MONDAY',
+    startTime: '09:00',
+    endTime: '09:45',
+    period: 1,
+    room: '',
     notes: '',
     version: 0,
     createdAt: now,
@@ -1247,6 +1270,114 @@ describe('DrizzleRepository — exams', () => {
 
     await db.delete(schools).where(eq(schools.subdomain, 'testalpha'));
     expect(await repository.findExamById('testalpha', saved.id)).toBeNull();
+  });
+});
+
+describe('DrizzleRepository — lessons (timetable)', () => {
+  it('creates lessons, orders by day then start time and filters', async () => {
+    const { repository } = ctx;
+    await repository.createSchool(baseSchool);
+    await repository.createSchool({
+      ...baseSchool,
+      subdomain: 'testbeta',
+      adminEmail: 'beta@example.com',
+    });
+
+    await repository.createLesson(
+      makeLesson({
+        schoolSubdomain: 'testalpha',
+        className: 'Class 1',
+        day: 'WEDNESDAY',
+        startTime: '10:00',
+        endTime: '10:45',
+      })
+    );
+    await repository.createLesson(
+      makeLesson({
+        schoolSubdomain: 'testalpha',
+        className: 'Class 1',
+        day: 'MONDAY',
+        startTime: '09:00',
+        endTime: '09:45',
+      })
+    );
+    const friday = await repository.createLesson(
+      makeLesson({
+        schoolSubdomain: 'testalpha',
+        className: 'Class 1',
+        subject: 'विज्ञान (Science)',
+        day: 'FRIDAY',
+        startTime: '08:00',
+        endTime: '08:45',
+      })
+    );
+    expect(friday.version).toBe(0);
+
+    const ordered = await repository.listLessonsPage('testalpha', {
+      className: 'Class 1',
+      limit: 10,
+      offset: 0,
+    });
+    expect(ordered.lessons.map((l) => `${l.day} ${l.startTime}`)).toEqual([
+      'MONDAY 09:00',
+      'WEDNESDAY 10:00',
+      'FRIDAY 08:00',
+    ]);
+
+    const mondayOnly = await repository.listLessonsPage('testalpha', {
+      day: 'MONDAY',
+      limit: 10,
+      offset: 0,
+    });
+    expect(mondayOnly.totalCount).toBe(1);
+
+    expect((await repository.findLessonById('testalpha', friday.id))?.id).toBe(friday.id);
+    expect(await repository.findLessonById('testbeta', friday.id)).toBeNull();
+    expect(await repository.findLessonById('testalpha', 'not-a-uuid')).toBeNull();
+    expect(await repository.listLessonsPage('testbeta', { limit: 10, offset: 0 })).toEqual({
+      lessons: [],
+      totalCount: 0,
+    });
+  });
+
+  it('updates with version conflict and unlinks teacher on staff delete', async () => {
+    const { repository, db } = ctx;
+    await repository.createSchool(baseSchool);
+    const teacher = await repository.createStaffMember(
+      makeStaff({ schoolSubdomain: 'testalpha', staffCode: 'STF-001' })
+    );
+    const saved = await repository.createLesson(
+      makeLesson({
+        schoolSubdomain: 'testalpha',
+        className: 'Class 1',
+        teacherId: teacher.id,
+      })
+    );
+
+    const updated = await repository.updateLesson('testalpha', saved.id, {
+      subject: 'विज्ञान (Science)',
+      updatedAt: '2026-06-20T08:00:00.000Z',
+      expectedVersion: 0,
+    });
+    expect(updated?.version).toBe(1);
+    expect(updated?.subject).toBe('विज्ञान (Science)');
+
+    await expect(
+      repository.updateLesson('testalpha', saved.id, {
+        subject: 'Stale',
+        updatedAt: '2026-06-20T08:01:00.000Z',
+        expectedVersion: 0,
+      })
+    ).rejects.toBeInstanceOf(LessonConflictError);
+
+    expect(await repository.deleteLesson('testbeta', saved.id)).toBe(false);
+    expect(await repository.deleteLesson('testalpha', 'not-a-uuid')).toBe(false);
+
+    // Staff delete hone par lesson ka teacher link null, lesson rehta hai.
+    await db.delete(staffMembers).where(eq(staffMembers.id, teacher.id));
+    const afterStaffDelete = await repository.findLessonById('testalpha', saved.id);
+    expect(afterStaffDelete).not.toBeNull();
+    expect(afterStaffDelete?.teacherId).toBeNull();
   });
 });
 

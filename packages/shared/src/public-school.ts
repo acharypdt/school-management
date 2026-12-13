@@ -6,6 +6,7 @@ import type {
   SchoolAnnouncement,
   SchoolConfig,
   SchoolExam,
+  SchoolLesson,
   SchoolStaffMember,
   SchoolStudent,
   StudentResult,
@@ -76,6 +77,14 @@ export interface AdminStaffResponse {
 
 export interface AdminExamsResponse {
   exams: SchoolExam[];
+  totalCount: number;
+  limit: number;
+  offset: number;
+  hasMore: boolean;
+}
+
+export interface AdminLessonsResponse {
+  lessons: SchoolLesson[];
   totalCount: number;
   limit: number;
   offset: number;
