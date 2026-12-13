@@ -7,6 +7,8 @@ import {
   PublicReferenceStatus,
   PublicSchool,
   CreateLeadInput,
+  SchoolAnnouncement,
+  toDateKey,
 } from '@pragya/shared';
 import { LanguageMode, UI_TEXT } from '../lib/i18n';
 import {
@@ -16,6 +18,7 @@ import {
   Loader2,
   MessageSquare,
   Phone,
+  Pin,
   Search,
   Send,
   ShieldAlert,
@@ -25,6 +28,8 @@ import { ApiError } from '../lib/api-client';
 interface PublicAdmissionFormProps {
   school: PublicSchool;
   lang: LanguageMode;
+  /** Active (published+unexpired) announcements — page public API se laata hai. */
+  announcements?: SchoolAnnouncement[];
   onSubmitInquiry: (input: CreateLeadInput) => Promise<AdmissionLead>;
   onLookupReference: (input: {
     schoolSubdomain: string;
@@ -36,6 +41,7 @@ interface PublicAdmissionFormProps {
 export function PublicAdmissionForm({
   school,
   lang,
+  announcements = [],
   onSubmitInquiry,
   onLookupReference,
 }: PublicAdmissionFormProps) {
@@ -172,6 +178,40 @@ export function PublicAdmissionForm({
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-6">
+      {announcements.length > 0 && (
+        <section
+          aria-label="सूचनाएं (Announcements)"
+          className="pm-card pm-rise p-6 space-y-3"
+          data-testid="public-announcements"
+        >
+          <h2 className="font-display text-h2 font-bold text-navy-950 flex items-center gap-2">
+            <Pin className="w-4 h-4 text-brand-700" aria-hidden="true" />
+            सूचनाएं (Announcements)
+          </h2>
+          <ul className="divide-y divide-border">
+            {announcements.map((announcement) => (
+              <li key={announcement.id} className="py-3 first:pt-0 last:pb-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-bold text-fg">{announcement.title}</span>
+                  {announcement.pinned && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-brand-100 text-brand-800 px-2 py-0.5 text-caption font-bold">
+                      <Pin className="w-3 h-3" aria-hidden="true" />
+                      पिन
+                    </span>
+                  )}
+                  <span className="text-caption text-fg-faint">
+                    {toDateKey(announcement.publishedAt)}
+                  </span>
+                </div>
+                <p className="mt-1 text-small text-fg-muted leading-relaxed whitespace-pre-wrap">
+                  {announcement.body}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {/* मुख्य एडमिशन फॉर्म या सबमिशन कन्फर्मेशन */}
       <div className="pm-card shadow-lift pm-rise p-6 sm:p-8">
         <h1 className="font-display text-h1 font-bold text-navy-950">

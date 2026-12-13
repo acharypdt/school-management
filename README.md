@@ -21,6 +21,8 @@ packages/
 ## Features
 
 - Public admission inquiry form with per-school feature flags
+- JustDial-style schools directory on the bare domain: searchable school cards (name/city/class filters, classes offered, helpline, one-click admission form + WhatsApp) — deep links (`/@handle`) seedha concerned school par khulte hain
+- Active announcements strip on the public form page (pinned first, public API se)
 - Phone-verified reference-number status lookup
 - WhatsApp notification: Cloud API se auto-send (template support), warna `wa.me` link
 - Admin email+password login with HttpOnly signed session cookie, server-side revocable sessions (PBKDF2-SHA256 password hash, 100k iterations)

@@ -8,6 +8,7 @@ import {
   LeadQueryInput,
   LeadStatus,
   PublicSchool,
+  SchoolAnnouncement,
   SchoolStudent,
   RegisterSchoolApiInput,
   SignupApiInput,
@@ -23,6 +24,7 @@ import {
   invalidateSchoolsCache,
   createInquiry,
   convertLeadToStudent,
+  listPublicAnnouncements,
   createSchool,
   exportLeadsCsv,
   listLeads,
@@ -38,6 +40,7 @@ import { LanguageMode, UI_TEXT } from '../lib/i18n';
 import { PublicAdmissionForm } from '../components/public-admission-form';
 import { AdminDashboard } from '../components/admin-dashboard';
 import { StudentsPanel } from '../components/students-panel';
+import { SchoolsDirectory } from '../components/schools-directory';
 import { AttendancePanel } from '../components/attendance-panel';
 import { AnnouncementsPanel } from '../components/announcements-panel';
 import { StaffPanel } from '../components/staff-panel';
@@ -50,6 +53,7 @@ import { schoolFromPath, schoolLabel, schoolUrl } from '../lib/app-config';
 import { BrandLogo } from '../components/brand-logo';
 
 type ActiveTab =
+  | 'schools'
   | 'public_form'
   | 'admin_leads'
   | 'students'
@@ -159,6 +163,13 @@ export default function PragyaMitraApp() {
           normalizeSubdomain(candidate || '') || loadedSchools[0]?.subdomain || ''
         );
 
+        // Koi specific school URL/saved se nahi mila (bare domain) to homepage
+        // schools directory hai — JustDial-style discovery. Deep links par
+        // seedha usi school ka form khulta rahega (candidate mila to yahan nahi aate).
+        if (!candidate && !resetTokenParam) {
+          setActiveTab('schools');
+        }
+
         if (cancelled) return;
         if (session) {
           setSessionSchool(session);
@@ -197,6 +208,25 @@ export default function PragyaMitraApp() {
       null,
     [schools, activeSubdomain]
   );
+
+  const [publicAnnouncements, setPublicAnnouncements] = useState<SchoolAnnouncement[]>([]);
+
+  useEffect(() => {
+    if (!activeSchool) return;
+    let cancelled = false;
+    const subdomain = activeSchool.subdomain;
+    void (async () => {
+      try {
+        const items = await listPublicAnnouncements(subdomain, 'PARENTS');
+        if (!cancelled) setPublicAnnouncements(items);
+      } catch {
+        if (!cancelled) setPublicAnnouncements([]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeSchool]);
 
   const handleSwitchSubdomain = (newSubdomain: string) => {
     const normalized = normalizeSubdomain(newSubdomain);
@@ -377,6 +407,11 @@ export default function PragyaMitraApp() {
             className="order-3 flex w-full items-center gap-1 overflow-x-auto px-4 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:order-none sm:w-auto sm:px-0 -mx-4 sm:mx-0 lg:min-w-0 lg:flex-1 lg:justify-center"
           >
             <NavButton
+              active={activeTab === 'schools'}
+              onClick={() => setActiveTab('schools')}
+              label={t.navSchools}
+            />
+            <NavButton
               active={activeTab === 'public_form'}
               onClick={() => setActiveTab('public_form')}
               label={t.navPublicForm}
@@ -442,7 +477,11 @@ export default function PragyaMitraApp() {
 
       {/* School identity hero: naam, sheher, official link, helpline aur
           khuli kakshayein ek professional band me; switcher bhi yahin hai. */}
-      <div className="pm-hero text-white border-b border-white/10 shadow-header">
+      <div
+        className={`pm-hero text-white border-b border-white/10 shadow-header ${
+          activeTab === 'schools' ? 'hidden' : ''
+        }`}
+      >
         <div className="mx-auto flex w-full max-w-shell flex-col gap-5 px-4 py-6 sm:px-6 lg:flex-row lg:items-end lg:justify-between">
           <div className="min-w-0">
             <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-brand-400">
@@ -517,11 +556,23 @@ export default function PragyaMitraApp() {
           </div>
         )}
 
+        {activeTab === 'schools' && (
+          <SchoolsDirectory
+            schools={schools}
+            lang={lang}
+            onSelectSchool={(subdomain) => {
+              handleSwitchSubdomain(subdomain);
+              setActiveTab('public_form');
+            }}
+          />
+        )}
+
         {activeTab === 'public_form' && (
           <PublicAdmissionForm
             key={activeSchool.subdomain}
             school={activeSchool}
             lang={lang}
+            announcements={publicAnnouncements}
             onSubmitInquiry={handleSubmitPublicInquiry}
             onLookupReference={async ({ schoolSubdomain, referenceNumber, phone }) =>
               lookupReference({ schoolSubdomain, referenceNumber, phone })
