@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
+  computeGradeBand,
+  computePercentage,
   createLeadSchema,
+  createResultSchema,
   createStudentSchema,
   isValidPhone,
   isValidSubdomain,
   normalizeSubdomain,
   registerSchoolSchema,
+  summarizeResults,
   updateLeadSchema,
   updateStudentSchema,
 } from './index';
@@ -128,5 +132,53 @@ describe('request schemas', () => {
     expect(() => updateStudentSchema.parse({ status: 'WRONG' })).toThrow();
     // Nullable fields ko null karke clear karna valid update hai.
     expect(updateStudentSchema.parse({ dateOfBirth: null })).toMatchObject({ dateOfBirth: null });
+  });
+
+  it('computes grade bands, percentages and result summaries', () => {
+    expect(computeGradeBand(100)).toBe('A1');
+    expect(computeGradeBand(91)).toBe('A1');
+    expect(computeGradeBand(90.99)).toBe('A2');
+    expect(computeGradeBand(81)).toBe('A2');
+    expect(computeGradeBand(71)).toBe('B1');
+    expect(computeGradeBand(61)).toBe('B2');
+    expect(computeGradeBand(51)).toBe('C1');
+    expect(computeGradeBand(41)).toBe('C2');
+    expect(computeGradeBand(33)).toBe('D1');
+    expect(computeGradeBand(21)).toBe('D2');
+    expect(computeGradeBand(20)).toBe('E');
+
+    expect(computePercentage(85, 100)).toBe(85);
+    expect(computePercentage(1, 3)).toBe(33.33);
+    expect(computePercentage(10, 0)).toBe(0);
+
+    expect(
+      summarizeResults([
+        { marksObtained: 85, maxMarks: 100 },
+        { marksObtained: 100, maxMarks: 100 },
+      ])
+    ).toEqual({ totalObtained: 185, totalMax: 200, percentage: 92.5, grade: 'A1' });
+    expect(summarizeResults([])).toEqual({
+      totalObtained: 0,
+      totalMax: 0,
+      percentage: 0,
+      grade: 'E',
+    });
+
+    expect(() =>
+      createResultSchema.parse({
+        subject: 'Maths',
+        examName: 'Half Yearly',
+        marksObtained: 101,
+        maxMarks: 100,
+      })
+    ).toThrow();
+    expect(
+      createResultSchema.parse({
+        subject: 'Maths',
+        examName: 'Half Yearly',
+        marksObtained: 100,
+        maxMarks: 100,
+      })
+    ).toMatchObject({ marksObtained: 100, term: '' });
   });
 });

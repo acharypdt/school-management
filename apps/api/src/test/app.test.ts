@@ -1310,3 +1310,226 @@ describe('admin students', () => {
     expect(actions).toContain('student.converted_from_lead');
   });
 });
+
+describe('student results', () => {
+  let repo: FakeRepository;
+  let app: ReturnType<typeof appFor>;
+
+  beforeEach(async () => {
+    repo = await seededRepository();
+    app = appFor(repo);
+  });
+
+  async function setupStudent() {
+    const cookie = (await login(app, 'testalpha', 'AlphaPass123')).cookie;
+    const created = await request(
+      app,
+      '/api/admin/students',
+      postJson(
+        {
+          studentName: 'Aarav Sharma',
+          parentName: 'Rajesh Sharma',
+          phone: '9876543210',
+          className: 'कक्षा 6 (Class 6)',
+        },
+        { cookie }
+      )
+    );
+    const body = (await created.json()) as {
+      student: { id: string; admissionNo: string };
+    };
+    return { cookie, studentId: body.student.id, admissionNo: body.student.admissionNo };
+  }
+
+  async function addResult(
+    cookie: string,
+    studentId: string,
+    overrides: Record<string, unknown> = {}
+  ) {
+    const response = await request(
+      app,
+      `/api/admin/students/${studentId}/results`,
+      postJson(
+        {
+          subject: 'गणित (Maths)',
+          examName: 'Half Yearly',
+          term: 'Term 1',
+          marksObtained: 85,
+          maxMarks: 100,
+          ...overrides,
+        },
+        { cookie }
+      )
+    );
+    return {
+      response,
+      body: (await response.json()) as {
+        result?: { id: string; percentage: number; grade: string };
+        error?: { code: string };
+      },
+    };
+  }
+
+  it('requires auth and derives percentage and grade on create', async () => {
+    const { cookie, studentId } = await setupStudent();
+
+    const unauthenticated = await request(app, `/api/admin/students/${studentId}/results`);
+    expect(unauthenticated.status).toBe(401);
+
+    const { response, body } = await addResult(cookie, studentId);
+    expect(response.status).toBe(201);
+    expect(body.result?.percentage).toBe(85);
+    expect(body.result?.grade).toBe('A2');
+
+    await addResult(cookie, studentId, {
+      subject: 'अंग्रेज़ी (English)',
+      marksObtained: 100,
+    });
+
+    const list = await request(app, `/api/admin/students/${studentId}/results`, {
+      headers: { cookie },
+    });
+    expect(list.status).toBe(200);
+    const listBody = (await list.json()) as {
+      results: unknown[];
+      summary: { totalObtained: number; totalMax: number; percentage: number; grade: string };
+    };
+    expect(listBody.results).toHaveLength(2);
+    expect(listBody.summary).toEqual({
+      totalObtained: 185,
+      totalMax: 200,
+      percentage: 92.5,
+      grade: 'A1',
+    });
+  });
+
+  it('rejects marks above max and unknown or cross-tenant students', async () => {
+    const { cookie, studentId } = await setupStudent();
+
+    const tooMany = await addResult(cookie, studentId, { marksObtained: 101, maxMarks: 100 });
+    expect(tooMany.response.status).toBe(400);
+
+    const missingStudent = await addResult(cookie, crypto.randomUUID());
+    expect(missingStudent.response.status).toBe(404);
+    expect(missingStudent.body.error?.code).toBe('STUDENT_NOT_FOUND');
+
+    const betaCookie = (await login(app, 'testbeta', 'BetaPass123')).cookie;
+    const crossTenant = await addResult(betaCookie, studentId);
+    expect(crossTenant.response.status).toBe(404);
+    expect(crossTenant.body.error?.code).toBe('STUDENT_NOT_FOUND');
+  });
+
+  it('patches marks with recomputed grade, rejects invalid merges and deletes', async () => {
+    const { cookie, studentId } = await setupStudent();
+    const { body } = await addResult(cookie, studentId);
+    const resultId = body.result!.id;
+
+    const patched = await request(
+      app,
+      `/api/admin/results/${resultId}`,
+      patchJson({ marksObtained: 95 }, { cookie })
+    );
+    expect(patched.status).toBe(200);
+    const patchedBody = (await patched.json()) as {
+      result: { percentage: number; grade: string };
+    };
+    expect(patchedBody.result.percentage).toBe(95);
+    expect(patchedBody.result.grade).toBe('A1');
+
+    // Merged marks (150) current max (100) se zyada — 400.
+    const invalid = await request(
+      app,
+      `/api/admin/results/${resultId}`,
+      patchJson({ marksObtained: 150 }, { cookie })
+    );
+    expect(invalid.status).toBe(400);
+    const invalidBody = (await invalid.json()) as { error: { code: string } };
+    expect(invalidBody.error.code).toBe('INVALID_MARKS');
+
+    // Doosra school is result ko patch/delete nahi kar sakta.
+    const betaCookie = (await login(app, 'testbeta', 'BetaPass123')).cookie;
+    const crossPatch = await request(
+      app,
+      `/api/admin/results/${resultId}`,
+      patchJson({ marksObtained: 10 }, { cookie: betaCookie })
+    );
+    expect(crossPatch.status).toBe(404);
+
+    const deleted = await request(app, `/api/admin/results/${resultId}`, {
+      method: 'DELETE',
+      headers: { cookie },
+    });
+    expect(deleted.status).toBe(200);
+
+    const list = await request(app, `/api/admin/students/${studentId}/results`, {
+      headers: { cookie },
+    });
+    const listBody = (await list.json()) as { results: unknown[]; summary: { totalMax: number } };
+    expect(listBody.results).toHaveLength(0);
+    expect(listBody.summary.totalMax).toBe(0);
+
+    const deleteAgain = await request(app, `/api/admin/results/${resultId}`, {
+      method: 'DELETE',
+      headers: { cookie },
+    });
+    expect(deleteAgain.status).toBe(404);
+  });
+
+  it('serves phone-verified public results without revealing which part failed', async () => {
+    const { cookie, studentId, admissionNo } = await setupStudent();
+    await addResult(cookie, studentId);
+
+    const ok = await request(
+      app,
+      '/api/public-results',
+      postJson({ schoolSubdomain: 'testalpha', admissionNo, phone: '9876543210' })
+    );
+    expect(ok.status).toBe(200);
+    const okBody = (await ok.json()) as {
+      studentName: string;
+      summary: { percentage: number; grade: string };
+    };
+    expect(okBody.studentName).toBe('Aarav Sharma');
+    expect(okBody.summary.percentage).toBe(85);
+
+    // Galat phone aur galat admission number — dono ek hi generic 404.
+    const wrongPhone = await request(
+      app,
+      '/api/public-results',
+      postJson({ schoolSubdomain: 'testalpha', admissionNo, phone: '9000000000' })
+    );
+    expect(wrongPhone.status).toBe(404);
+    const wrongPhoneBody = (await wrongPhone.json()) as { error: { code: string } };
+    expect(wrongPhoneBody.error.code).toBe('RESULT_NOT_FOUND');
+
+    const wrongAdmission = await request(
+      app,
+      '/api/public-results',
+      postJson({ schoolSubdomain: 'testalpha', admissionNo: 'ADM-NOPE-1', phone: '9876543210' })
+    );
+    expect(wrongAdmission.status).toBe(404);
+    const wrongAdmissionBody = (await wrongAdmission.json()) as { error: { code: string } };
+    expect(wrongAdmissionBody.error.code).toBe('RESULT_NOT_FOUND');
+    expect(wrongAdmissionBody.error.code).toBe(wrongPhoneBody.error.code);
+  });
+
+  it('writes audit entries across the result lifecycle', async () => {
+    const { cookie, studentId } = await setupStudent();
+    const { body } = await addResult(cookie, studentId);
+    const resultId = body.result!.id;
+    await request(app, `/api/admin/results/${resultId}`, patchJson({ marksObtained: 90 }, { cookie }));
+    await request(app, `/api/admin/results/${resultId}`, {
+      method: 'DELETE',
+      headers: { cookie },
+    });
+
+    const auditResponse = await request(app, '/api/admin/audit?limit=50', {
+      headers: { cookie },
+    });
+    const auditBody = (await auditResponse.json()) as { entries: Array<{ action: string }> };
+    const actions = auditBody.entries.map((entry) => entry.action);
+    expect(actions).toContain('result.created');
+    expect(actions).toContain('result.updated');
+    expect(actions).toContain('result.deleted');
+  });
+});

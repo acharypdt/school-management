@@ -1,5 +1,12 @@
 import type { DashboardCounts } from './pragya-engine';
-import type { AdmissionLead, LeadStatus, SchoolConfig, SchoolStudent } from './tenant-rules';
+import type {
+  AdmissionLead,
+  LeadStatus,
+  ResultSummary,
+  SchoolConfig,
+  SchoolStudent,
+  StudentResult,
+} from './tenant-rules';
 
 /**
  * School shape safe to send to a browser: never expose the admin PIN or PIN hash.
@@ -37,6 +44,15 @@ export interface AdminStudentsResponse {
   limit: number;
   offset: number;
   hasMore: boolean;
+}
+
+/** Parent ko phone-verified public result lookup par milne wala shape. */
+export interface PublicStudentResult {
+  admissionNo: string;
+  studentName: string;
+  className: string;
+  results: StudentResult[];
+  summary: ResultSummary;
 }
 
 /** Ek audit entry — school-scoped activity log. */

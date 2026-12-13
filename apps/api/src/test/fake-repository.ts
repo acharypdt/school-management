@@ -7,9 +7,16 @@ import type {
   SchoolFeatureFlags,
   SchoolStudent,
   StudentGender,
+  StudentResult,
   StudentStatus,
 } from '@pragya/shared';
-import { computeDashboardCounts, filterSchoolLeads, normalizeSubdomain } from '@pragya/shared';
+import {
+  computeDashboardCounts,
+  computeGradeBand,
+  computePercentage,
+  filterSchoolLeads,
+  normalizeSubdomain,
+} from '@pragya/shared';
 import type { DashboardCounts } from '@pragya/shared';
 import type {
   CreateSchoolRecordInput,
@@ -17,6 +24,7 @@ import type {
   LeadPageQuery,
   NewAuditEntry,
   Repository,
+  ResultListQuery,
   SchoolRecord,
   StudentPage,
   StudentPageQuery,
@@ -33,6 +41,7 @@ export class FakeRepository implements Repository {
   schools: SchoolRecord[] = [];
   leads: AdmissionLead[] = [];
   students: SchoolStudent[] = [];
+  results: Array<Omit<StudentResult, 'percentage' | 'grade'>> = [];
   audit: AuditEntry[] = [];
   passwordResets: Array<{
     subdomain: string;
@@ -327,6 +336,102 @@ export class FakeRepository implements Repository {
     };
     this.students[index] = updated;
     return updated;
+  }
+
+  private withComputed(result: Omit<StudentResult, 'percentage' | 'grade'>): StudentResult {
+    const percentage = computePercentage(result.marksObtained, result.maxMarks);
+    return { ...result, percentage, grade: computeGradeBand(percentage) };
+  }
+
+  async createResult(
+    result: Omit<StudentResult, 'percentage' | 'grade'>
+  ): Promise<StudentResult> {
+    this.results.push(result);
+    return this.withComputed(result);
+  }
+
+  async listResultsByStudent(
+    schoolSubdomain: string,
+    studentId: string,
+    query: ResultListQuery = {}
+  ): Promise<StudentResult[]> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    let filtered = this.results.filter(
+      (result) => result.schoolSubdomain === target && result.studentId === studentId
+    );
+    if (query.examName) {
+      filtered = filtered.filter((result) => result.examName === query.examName);
+    }
+    if (query.term) {
+      filtered = filtered.filter((result) => result.term === query.term);
+    }
+    const needle = (query.searchQuery ?? '').trim().toLowerCase();
+    if (needle) {
+      filtered = filtered.filter((result) =>
+        `${result.subject} ${result.examName}`.toLowerCase().includes(needle)
+      );
+    }
+    return filtered
+      .map((result) => this.withComputed(result))
+      .sort(
+        (a, b) =>
+          a.examName.localeCompare(b.examName) || a.subject.localeCompare(b.subject)
+      );
+  }
+
+  async findResultById(
+    schoolSubdomain: string,
+    resultId: string
+  ): Promise<StudentResult | null> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    const found = this.results.find(
+      (result) => result.id === resultId && result.schoolSubdomain === target
+    );
+    return found ? this.withComputed(found) : null;
+  }
+
+  async updateResult(
+    schoolSubdomain: string,
+    resultId: string,
+    updates: {
+      subject?: string;
+      examName?: string;
+      term?: string;
+      marksObtained?: number;
+      maxMarks?: number;
+      notes?: string;
+      updatedAt: string;
+    }
+  ): Promise<StudentResult | null> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    const index = this.results.findIndex(
+      (result) => result.id === resultId && result.schoolSubdomain === target
+    );
+    if (index === -1) return null;
+    const updated: Omit<StudentResult, 'percentage' | 'grade'> = {
+      ...this.results[index],
+      ...(updates.subject !== undefined ? { subject: updates.subject } : {}),
+      ...(updates.examName !== undefined ? { examName: updates.examName } : {}),
+      ...(updates.term !== undefined ? { term: updates.term } : {}),
+      ...(updates.marksObtained !== undefined
+        ? { marksObtained: updates.marksObtained }
+        : {}),
+      ...(updates.maxMarks !== undefined ? { maxMarks: updates.maxMarks } : {}),
+      ...(updates.notes !== undefined ? { notes: updates.notes } : {}),
+      updatedAt: updates.updatedAt,
+    };
+    this.results[index] = updated;
+    return this.withComputed(updated);
+  }
+
+  async deleteResult(schoolSubdomain: string, resultId: string): Promise<boolean> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    const index = this.results.findIndex(
+      (result) => result.id === resultId && result.schoolSubdomain === target
+    );
+    if (index === -1) return false;
+    this.results.splice(index, 1);
+    return true;
   }
 
   async recordLoginFailure(

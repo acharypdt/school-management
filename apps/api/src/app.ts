@@ -12,6 +12,7 @@ import {
   hashResetToken,
   normalizeSubdomain,
   registerSchoolByConfig,
+  summarizeResults,
   toPublicSchool,
   toDateKey,
   verifyPassword,
@@ -26,16 +27,19 @@ import {
 import {
   changePasswordSchema,
   createLeadSchema,
+  createResultSchema,
   createStudentSchema,
   forgotPasswordSchema,
   leadQuerySchema,
   loginSchema,
+  publicResultLookupSchema,
   referenceLookupSchema,
   registerSchoolSchema,
   resetPasswordSchema,
   signupSchema,
   studentQuerySchema,
   updateLeadSchema,
+  updateResultSchema,
   updateSchoolSchema,
   updateStudentSchema,
 } from '@pragya/shared';
@@ -652,6 +656,47 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
     });
   });
 
+  /**
+   * Parent ke liye phone-verified result lookup. Reference lookup jaisa hi
+   * pattern: admission number + wahi phone jo record par hai, warna generic
+   * 404 (koi enumeration nahi). Rate-limited hai.
+   */
+  app.post('/api/public-results', async (c) => {
+    await enforceRateLimit(rateLimiter, c, 'result-lookup', env.RATE_LIMITER);
+    const input = publicResultLookupSchema.parse(await readJson(c));
+    const record = await repository.getSchool(input.schoolSubdomain);
+    if (!record) throw new AppError(404, 'SCHOOL_NOT_FOUND', 'यह स्कूल नहीं मिला।');
+
+    const student = await repository.findStudentByAdmissionNo(
+      input.schoolSubdomain,
+      input.admissionNo
+    );
+    const phoneMatches =
+      student &&
+      lastTenDigits(student.phone) === lastTenDigits(input.phone) &&
+      lastTenDigits(student.phone).length === 10;
+
+    if (!student || !phoneMatches) {
+      throw new AppError(
+        404,
+        'RESULT_NOT_FOUND',
+        'इस एडमिशन नंबर और फ़ोन नंबर से कोई परिणाम नहीं मिला।'
+      );
+    }
+
+    const results = await repository.listResultsByStudent(
+      input.schoolSubdomain,
+      student.id
+    );
+    return c.json({
+      admissionNo: student.admissionNo,
+      studentName: student.studentName,
+      className: student.className,
+      results,
+      summary: summarizeResults(results),
+    });
+  });
+
   app.use('/api/admin/*', requireSession);
 
   app.get('/api/admin/audit', async (c) => {
@@ -943,6 +988,105 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
       referenceNumber: lead.referenceNumber,
     });
     return c.json({ student }, 201);
+  });
+
+  // ─── Student results (exam/subject marks) ───
+
+  app.post('/api/admin/students/:id/results', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+    const studentId = c.req.param('id');
+    if (!studentId) throw new AppError(400, 'INVALID_STUDENT_ID', 'छात्र आईडी आवश्यक है।');
+    const student = await repository.findStudentById(session.subdomain, studentId);
+    if (!student) throw new AppError(404, 'STUDENT_NOT_FOUND', 'छात्र रिकॉर्ड नहीं मिला।');
+
+    const input = createResultSchema.parse(await readJson(c));
+    const nowIso = new Date().toISOString();
+    const result = await repository.createResult({
+      id: crypto.randomUUID(),
+      schoolSubdomain: session.subdomain,
+      studentId: student.id,
+      subject: input.subject,
+      examName: input.examName,
+      term: input.term,
+      marksObtained: input.marksObtained,
+      maxMarks: input.maxMarks,
+      notes: input.notes,
+      recordedAt: nowIso,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    });
+
+    await audit(session.subdomain, 'result.created', 'result', result.id, {
+      studentId: student.id,
+      subject: result.subject,
+      examName: result.examName,
+      marksObtained: result.marksObtained,
+      maxMarks: result.maxMarks,
+    });
+    return c.json({ result }, 201);
+  });
+
+  app.get('/api/admin/students/:id/results', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+    const studentId = c.req.param('id');
+    if (!studentId) throw new AppError(400, 'INVALID_STUDENT_ID', 'छात्र आईडी आवश्यक है।');
+    const student = await repository.findStudentById(session.subdomain, studentId);
+    if (!student) throw new AppError(404, 'STUDENT_NOT_FOUND', 'छात्र रिकॉर्ड नहीं मिला।');
+
+    const results = await repository.listResultsByStudent(session.subdomain, student.id, {
+      examName: c.req.query('examName') || undefined,
+      term: c.req.query('term') || undefined,
+      searchQuery: c.req.query('searchQuery') || undefined,
+    });
+    return c.json({ results, summary: summarizeResults(results) });
+  });
+
+  app.patch('/api/admin/results/:id', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+    const resultId = c.req.param('id');
+    if (!resultId) throw new AppError(400, 'INVALID_RESULT_ID', 'परिणाम आईडी आवश्यक है।');
+    const input = updateResultSchema.parse(await readJson(c));
+
+    const current = await repository.findResultById(session.subdomain, resultId);
+    if (!current) throw new AppError(404, 'RESULT_NOT_FOUND', 'परिणाम नहीं मिला।');
+
+    const mergedObtained = input.marksObtained ?? current.marksObtained;
+    const mergedMax = input.maxMarks ?? current.maxMarks;
+    if (mergedObtained > mergedMax) {
+      throw new AppError(400, 'INVALID_MARKS', 'प्राप्त अंक पूर्णांक से ज़्यादा नहीं हो सकते।');
+    }
+
+    const updated = await repository.updateResult(session.subdomain, resultId, {
+      subject: input.subject,
+      examName: input.examName,
+      term: input.term,
+      marksObtained: input.marksObtained,
+      maxMarks: input.maxMarks,
+      notes: input.notes,
+      updatedAt: new Date().toISOString(),
+    });
+    if (!updated) throw new AppError(404, 'RESULT_NOT_FOUND', 'परिणाम नहीं मिला।');
+
+    await audit(session.subdomain, 'result.updated', 'result', resultId, {
+      fields: Object.keys(input),
+    });
+    return c.json({ result: updated });
+  });
+
+  app.delete('/api/admin/results/:id', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+    const resultId = c.req.param('id');
+    if (!resultId) throw new AppError(400, 'INVALID_RESULT_ID', 'परिणाम आईडी आवश्यक है।');
+
+    const deleted = await repository.deleteResult(session.subdomain, resultId);
+    if (!deleted) throw new AppError(404, 'RESULT_NOT_FOUND', 'परिणाम नहीं मिला।');
+
+    await audit(session.subdomain, 'result.deleted', 'result', resultId, {});
+    return c.json({ ok: true });
   });
 
   /** DPDP data portability: school apna poora data ek JSON file me le sakta hai. */

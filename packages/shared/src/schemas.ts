@@ -149,6 +149,46 @@ export const studentQuerySchema = z.object({
   searchQuery: z.string().trim().max(200).optional(),
 });
 
+export const createResultSchema = z
+  .object({
+    subject: z.string().trim().min(1, 'कृपया विषय दर्ज करें।').max(80),
+    examName: z.string().trim().min(1, 'कृपया परीक्षा का नाम दर्ज करें।').max(120),
+    term: z.string().trim().max(60).optional().default(''),
+    marksObtained: z.number().int().min(0, 'प्राप्त अंक ऋणात्मक नहीं हो सकते।'),
+    maxMarks: z.number().int().min(1, 'पूर्णांक कम से कम 1 होना चाहिए।').max(10000),
+    notes: z.string().max(2000).optional().default(''),
+  })
+  .refine((value) => value.marksObtained <= value.maxMarks, {
+    message: 'प्राप्त अंक पूर्णांक से ज़्यादा नहीं हो सकते।',
+    path: ['marksObtained'],
+  });
+
+export const updateResultSchema = z
+  .object({
+    subject: z.string().trim().min(1, 'कृपया विषय दर्ज करें।').max(80).optional(),
+    examName: z.string().trim().min(1, 'कृपया परीक्षा का नाम दर्ज करें।').max(120).optional(),
+    term: z.string().trim().max(60).optional(),
+    marksObtained: z.number().int().min(0, 'प्राप्त अंक ऋणात्मक नहीं हो सकते।').optional(),
+    maxMarks: z.number().int().min(1, 'पूर्णांक कम से कम 1 होना चाहिए।').max(10000).optional(),
+    notes: z.string().max(2000).optional(),
+  })
+  .refine(
+    (value) =>
+      value.subject !== undefined ||
+      value.examName !== undefined ||
+      value.term !== undefined ||
+      value.marksObtained !== undefined ||
+      value.maxMarks !== undefined ||
+      value.notes !== undefined,
+    { message: 'कम से एक फ़ील्ड बदलना आवश्यक है।' }
+  );
+
+export const publicResultLookupSchema = z.object({
+  schoolSubdomain: subdomainSchema,
+  admissionNo: z.string().trim().min(3).max(40),
+  phone: phoneSchema,
+});
+
 export const referenceLookupSchema = z.object({
   schoolSubdomain: subdomainSchema,
   referenceNumber: z.string().trim().min(6).max(40),
@@ -255,3 +295,6 @@ export type LeadQueryInput = z.infer<typeof leadQuerySchema>;
 export type CreateStudentApiInput = z.infer<typeof createStudentSchema>;
 export type UpdateStudentApiInput = z.infer<typeof updateStudentSchema>;
 export type StudentQueryInput = z.infer<typeof studentQuerySchema>;
+export type CreateResultApiInput = z.infer<typeof createResultSchema>;
+export type UpdateResultApiInput = z.infer<typeof updateResultSchema>;
+export type PublicResultLookupInput = z.infer<typeof publicResultLookupSchema>;

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
-import type { AdmissionLead, SchoolStudent } from '@pragya/shared';
+import type { AdmissionLead, SchoolStudent, StudentResult } from '@pragya/shared';
 import {
   DuplicateAdmissionError,
   DuplicateReferenceError,
@@ -10,7 +10,7 @@ import {
   type CreateSchoolRecordInput,
   type LeadPageQuery,
 } from '../db/repository';
-import { auditLogs, leads, schools } from '../db/schema';
+import { auditLogs, leads, schools, students } from '../db/schema';
 import { createTestRepository, type TestRepository } from './pglite';
 
 const baseSchool: CreateSchoolRecordInput = {
@@ -85,6 +85,28 @@ function makeStudent(
     notes: '',
     version: 0,
     enrolledAt: now,
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
+function makeResultInput(
+  overrides: Partial<Omit<StudentResult, 'percentage' | 'grade'>> & {
+    schoolSubdomain: string;
+    studentId: string;
+  }
+): Omit<StudentResult, 'percentage' | 'grade'> {
+  const now = '2026-06-16T08:00:00.000Z';
+  return {
+    id: crypto.randomUUID(),
+    subject: 'गणित (Maths)',
+    examName: 'Half Yearly',
+    term: 'Term 1',
+    marksObtained: 85,
+    maxMarks: 100,
+    notes: '',
+    recordedAt: now,
     createdAt: now,
     updatedAt: now,
     ...overrides,
@@ -595,6 +617,103 @@ describe('DrizzleRepository — students', () => {
     // School delete hone par students cascade se chale jate hain.
     await db.delete(schools).where(eq(schools.subdomain, 'testalpha'));
     expect(await repository.findStudentById('testalpha', student.id)).toBeNull();
+  });
+});
+
+describe('DrizzleRepository — student results', () => {
+  it('creates results with derived bands, filters, updates and cascades', async () => {
+    const { repository, db } = ctx;
+    await repository.createSchool(baseSchool);
+    await repository.createSchool({
+      ...baseSchool,
+      subdomain: 'testbeta',
+      adminEmail: 'beta@example.com',
+    });
+    const student = await repository.createStudent(
+      makeStudent({ admissionNo: 'ADM-001', schoolSubdomain: 'testalpha' })
+    );
+
+    const saved = await repository.createResult(
+      makeResultInput({ schoolSubdomain: 'testalpha', studentId: student.id })
+    );
+    expect(saved.percentage).toBe(85);
+    expect(saved.grade).toBe('A2');
+
+    await repository.createResult(
+      makeResultInput({
+        schoolSubdomain: 'testalpha',
+        studentId: student.id,
+        subject: 'अंग्रेज़ी (English)',
+        examName: 'Half Yearly',
+        marksObtained: 100,
+      })
+    );
+    await repository.createResult(
+      makeResultInput({
+        schoolSubdomain: 'testalpha',
+        studentId: student.id,
+        subject: 'विज्ञान (Science)',
+        examName: 'Unit Test 1',
+        marksObtained: 40,
+      })
+    );
+
+    const halfYearly = await repository.listResultsByStudent('testalpha', student.id, {
+      examName: 'Half Yearly',
+    });
+    expect(halfYearly).toHaveLength(2);
+
+    const searched = await repository.listResultsByStudent('testalpha', student.id, {
+      searchQuery: 'maths',
+    });
+    expect(searched).toHaveLength(1); // "(Maths)" wala subject match hota hai.
+    const searchedHindi = await repository.listResultsByStudent('testalpha', student.id, {
+      searchQuery: 'गणित',
+    });
+    expect(searchedHindi).toHaveLength(1);
+    const noMatch = await repository.listResultsByStudent('testalpha', student.id, {
+      searchQuery: 'history',
+    });
+    expect(noMatch).toHaveLength(0);
+
+    expect(await repository.listResultsByStudent('testbeta', student.id)).toHaveLength(0);
+    expect(await repository.listResultsByStudent('testalpha', 'not-a-uuid')).toEqual([]);
+
+    // DB check: marks > max kabhi save nahi hoga.
+    await expect(
+      repository.createResult(
+        makeResultInput({
+          schoolSubdomain: 'testalpha',
+          studentId: student.id,
+          marksObtained: 150,
+          maxMarks: 100,
+        })
+      )
+    ).rejects.toThrow();
+
+    const updated = await repository.updateResult('testalpha', saved.id, {
+      marksObtained: 95,
+      updatedAt: '2026-06-20T08:00:00.000Z',
+    });
+    expect(updated?.percentage).toBe(95);
+    expect(updated?.grade).toBe('A1');
+
+    expect(
+      await repository.updateResult('testbeta', saved.id, {
+        marksObtained: 10,
+        updatedAt: '2026-06-20T08:01:00.000Z',
+      })
+    ).toBeNull();
+    expect(await repository.findResultById('testbeta', saved.id)).toBeNull();
+    expect(await repository.findResultById('testalpha', 'not-a-uuid')).toBeNull();
+    expect(await repository.deleteResult('testbeta', saved.id)).toBe(false);
+
+    expect(await repository.deleteResult('testalpha', saved.id)).toBe(true);
+    expect(await repository.findResultById('testalpha', saved.id)).toBeNull();
+
+    // Student delete hone par results cascade ho jate hain.
+    await db.delete(students).where(eq(students.id, student.id));
+    expect(await repository.listResultsByStudent('testalpha', student.id)).toEqual([]);
   });
 });
 
