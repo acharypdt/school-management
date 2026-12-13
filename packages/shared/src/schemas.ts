@@ -447,6 +447,44 @@ export const lessonQuerySchema = z.object({
   searchQuery: z.string().trim().max(200).optional(),
 });
 
+export const createParentSchema = z.object({
+  fullName: z.string().trim().min(2, 'कृपया अभिभावक का पूरा नाम दर्ज करें।').max(120),
+  relation: z.string().trim().max(40).optional().default(''),
+  phone: phoneSchema,
+  email: emailSchema.optional().nullable(),
+  address: z.string().trim().max(500).optional().default(''),
+  notes: z.string().max(4000).optional().default(''),
+});
+
+export const updateParentSchema = z
+  .object({
+    fullName: z.string().trim().min(2, 'कृपया अभिभावक का पूरा नाम दर्ज करें।').max(120).optional(),
+    relation: z.string().trim().max(40).optional(),
+    phone: phoneSchema.optional(),
+    email: emailSchema.optional().nullable(),
+    address: z.string().trim().max(500).optional(),
+    notes: z.string().max(4000).optional(),
+    expectedVersion: z.number().int().min(0).optional(),
+  })
+  .refine(
+    (value) =>
+      value.fullName !== undefined ||
+      value.relation !== undefined ||
+      value.phone !== undefined ||
+      value.email !== undefined ||
+      value.address !== undefined ||
+      value.notes !== undefined,
+    { message: 'कम से एक फ़ील्ड बदलना आवश्यक है।' }
+  );
+
+export const parentQuerySchema = z.object({
+  searchQuery: z.string().trim().max(200).optional(),
+});
+
+export const linkParentSchema = z.object({
+  parentId: z.string().trim().min(1).max(64),
+});
+
 export const referenceLookupSchema = z.object({
   schoolSubdomain: subdomainSchema,
   referenceNumber: z.string().trim().min(6).max(40),
@@ -572,3 +610,7 @@ export type ExamQueryInput = z.infer<typeof examQuerySchema>;
 export type CreateLessonApiInput = z.infer<typeof createLessonSchema>;
 export type UpdateLessonApiInput = z.infer<typeof updateLessonSchema>;
 export type LessonQueryInput = z.infer<typeof lessonQuerySchema>;
+export type CreateParentApiInput = z.infer<typeof createParentSchema>;
+export type UpdateParentApiInput = z.infer<typeof updateParentSchema>;
+export type ParentQueryInput = z.infer<typeof parentQuerySchema>;
+export type LinkParentApiInput = z.infer<typeof linkParentSchema>;

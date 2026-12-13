@@ -2539,3 +2539,240 @@ describe('admin timetable', () => {
     expect(actions).toContain('lesson.created');
   });
 });
+
+describe('admin parents', () => {
+  let repo: FakeRepository;
+  let app: ReturnType<typeof appFor>;
+
+  beforeEach(async () => {
+    repo = await seededRepository();
+    app = appFor(repo);
+  });
+
+  async function alphaCookie() {
+    return (await login(app, 'testalpha', 'AlphaPass123')).cookie;
+  }
+
+  async function createParent(
+    cookie: string,
+    overrides: Record<string, unknown> = {}
+  ) {
+    const response = await request(
+      app,
+      '/api/admin/parents',
+      postJson(
+        {
+          fullName: 'Rajesh Sharma (राजेश शर्मा)',
+          relation: 'पिता',
+          phone: '9876543210',
+          ...overrides,
+        },
+        { cookie }
+      )
+    );
+    return {
+      response,
+      body: (await response.json()) as {
+        parent?: { id: string; phone: string; version: number };
+        error?: { code: string };
+      },
+    };
+  }
+
+  async function createStudent(cookie: string, phone: string) {
+    const created = await request(
+      app,
+      '/api/admin/students',
+      postJson(
+        {
+          studentName: 'Aarav Sharma',
+          parentName: 'Rajesh Sharma',
+          phone,
+          className: 'कक्षा 6 (Class 6)',
+        },
+        { cookie }
+      )
+    );
+    return ((await created.json()) as { student: { id: string } }).student;
+  }
+
+  it('requires auth, creates parents and rejects duplicate phones', async () => {
+    const unauthenticated = await request(app, '/api/admin/parents');
+    expect(unauthenticated.status).toBe(401);
+
+    const cookie = await alphaCookie();
+    const { response, body } = await createParent(cookie);
+    expect(response.status).toBe(201);
+    expect(body.parent?.phone).toBe('9876543210');
+
+    const duplicate = await createParent(cookie, { fullName: 'Doosra Naam' });
+    expect(duplicate.response.status).toBe(409);
+    expect(duplicate.body.error?.code).toBe('PARENT_PHONE_EXISTS');
+
+    // Patch par bhi dusre parent ka phone lene par 409.
+    const second = await createParent(cookie, {
+      fullName: 'Kavita Sharma',
+      phone: '9811111111',
+    });
+    const clash = await request(
+      app,
+      `/api/admin/parents/${second.body.parent!.id}`,
+      patchJson({ phone: '9876543210' }, { cookie })
+    );
+    expect(clash.status).toBe(409);
+    const clashBody = (await clash.json()) as { error: { code: string } };
+    expect(clashBody.error.code).toBe('PARENT_PHONE_EXISTS');
+  });
+
+  it('patches with optimistic locking', async () => {
+    const cookie = await alphaCookie();
+    const { body } = await createParent(cookie);
+    const id = body.parent!.id;
+
+    const updated = await request(
+      app,
+      `/api/admin/parents/${id}`,
+      patchJson({ relation: 'पिता (Father)', expectedVersion: 0 }, { cookie })
+    );
+    expect(updated.status).toBe(200);
+    const updatedBody = (await updated.json()) as { parent: { version: number } };
+    expect(updatedBody.parent.version).toBe(1);
+
+    const stale = await request(
+      app,
+      `/api/admin/parents/${id}`,
+      patchJson({ fullName: 'Stale', expectedVersion: 0 }, { cookie })
+    );
+    expect(stale.status).toBe(409);
+    const staleBody = (await stale.json()) as { error: { code: string } };
+    expect(staleBody.error.code).toBe('PARENT_CONFLICT');
+  });
+
+  it('links students and parents many-to-many with dedupe', async () => {
+    const cookie = await alphaCookie();
+    const student = await createStudent(cookie, '9876543210');
+    const father = await createParent(cookie);
+    const mother = await createParent(cookie, {
+      fullName: 'Sunita Sharma',
+      relation: 'माता',
+      phone: '9822222222',
+    });
+
+    const link1 = await request(
+      app,
+      `/api/admin/students/${student.id}/parents`,
+      postJson({ parentId: father.body.parent!.id }, { cookie })
+    );
+    expect(link1.status).toBe(201);
+
+    const relink = await request(
+      app,
+      `/api/admin/students/${student.id}/parents`,
+      postJson({ parentId: father.body.parent!.id }, { cookie })
+    );
+    expect(relink.status).toBe(409);
+    const relinkBody = (await relink.json()) as { error: { code: string } };
+    expect(relinkBody.error.code).toBe('PARENT_ALREADY_LINKED');
+
+    const link2 = await request(
+      app,
+      `/api/admin/students/${student.id}/parents`,
+      postJson({ parentId: mother.body.parent!.id }, { cookie })
+    );
+    expect(link2.status).toBe(201);
+
+    const studentParents = await request(
+      app,
+      `/api/admin/students/${student.id}/parents`,
+      { headers: { cookie } }
+    );
+    const studentParentsBody = (await studentParents.json()) as {
+      parents: Array<{ fullName: string }>;
+    };
+    expect(studentParentsBody.parents).toHaveLength(2);
+
+    const fatherStudents = await request(
+      app,
+      `/api/admin/parents/${father.body.parent!.id}/students`,
+      { headers: { cookie } }
+    );
+    const fatherStudentsBody = (await fatherStudents.json()) as {
+      students: Array<{ id: string }>;
+    };
+    expect(fatherStudentsBody.students.map((s) => s.id)).toEqual([student.id]);
+
+    const unlinked = await request(
+      app,
+      `/api/admin/students/${student.id}/parents/${father.body.parent!.id}`,
+      { method: 'DELETE', headers: { cookie } }
+    );
+    expect(unlinked.status).toBe(200);
+
+    const unlinkAgain = await request(
+      app,
+      `/api/admin/students/${student.id}/parents/${father.body.parent!.id}`,
+      { method: 'DELETE', headers: { cookie } }
+    );
+    expect(unlinkAgain.status).toBe(404);
+
+    const unknownParent = await request(
+      app,
+      `/api/admin/students/${student.id}/parents`,
+      postJson({ parentId: crypto.randomUUID() }, { cookie })
+    );
+    expect(unknownParent.status).toBe(404);
+  });
+
+  it('cascades links on parent delete and isolates tenants', async () => {
+    const cookie = await alphaCookie();
+    const student = await createStudent(cookie, '9876543210');
+    const { body } = await createParent(cookie);
+    const parentId = body.parent!.id;
+    await request(
+      app,
+      `/api/admin/students/${student.id}/parents`,
+      postJson({ parentId }, { cookie })
+    );
+
+    const betaCookie = (await login(app, 'testbeta', 'BetaPass123')).cookie;
+    const crossTenant = await request(app, `/api/admin/parents/${parentId}`, {
+      headers: { cookie: betaCookie },
+    });
+    expect(crossTenant.status).toBe(404);
+
+    await request(
+      app,
+      `/api/admin/students/${student.id}/parents/${parentId}`,
+      { method: 'DELETE', headers: { cookie } }
+    );
+    await request(
+      app,
+      `/api/admin/students/${student.id}/parents`,
+      postJson({ parentId }, { cookie })
+    );
+
+    const deleted = await request(app, `/api/admin/parents/${parentId}`, {
+      method: 'DELETE',
+      headers: { cookie },
+    });
+    expect(deleted.status).toBe(200);
+
+    const afterDelete = await request(
+      app,
+      `/api/admin/students/${student.id}/parents`,
+      { headers: { cookie } }
+    );
+    const afterBody = (await afterDelete.json()) as { parents: unknown[] };
+    expect(afterBody.parents).toHaveLength(0);
+
+    const auditResponse = await request(app, '/api/admin/audit?limit=50', {
+      headers: { cookie },
+    });
+    const auditBody = (await auditResponse.json()) as { entries: Array<{ action: string }> };
+    const actions = auditBody.entries.map((entry) => entry.action);
+    expect(actions).toContain('parent.created');
+    expect(actions).toContain('student_parent.linked');
+    expect(actions).toContain('student_parent.unlinked');
+    expect(actions).toContain('parent.deleted');
+  });
+});

@@ -8,6 +8,7 @@ import {
   createExamSchema,
   createLeadSchema,
   createLessonSchema,
+  createParentSchema,
   createResultSchema,
   createStaffSchema,
   createStudentSchema,
@@ -356,6 +357,32 @@ describe('request schemas', () => {
         day: 'SUNDAY',
         startTime: '09:00',
         endTime: '09:45',
+      })
+    ).toThrow();
+  });
+
+  it('validates parent schemas', () => {
+    const parsed = createParentSchema.parse({
+      fullName: 'Rajesh Sharma',
+      phone: '9876543210',
+    });
+    expect(parsed.relation).toBe('');
+    expect(parsed.email).toBeUndefined();
+
+    expect(() =>
+      createParentSchema.parse({ fullName: 'R', phone: '9876543210' })
+    ).toThrow();
+    expect(() =>
+      createParentSchema.parse({
+        fullName: 'Rajesh Sharma',
+        phone: '12345',
+      })
+    ).toThrow();
+    expect(() =>
+      createParentSchema.parse({
+        fullName: 'Rajesh Sharma',
+        phone: '9876543210',
+        email: 'not-an-email',
       })
     ).toThrow();
   });

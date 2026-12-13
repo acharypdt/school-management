@@ -7,6 +7,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -457,6 +458,56 @@ export const lessons = pgTable(
   ]
 );
 
+/**
+ * Guardians: ek parent kai bachchon ka, ek bachche ke kai parents ho sakte
+ * hain (link neeche student_parents me). Phone school ke andar unique hai.
+ */
+export const parents = pgTable(
+  'parents',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    schoolSubdomain: text('school_subdomain')
+      .notNull()
+      .references(() => schools.subdomain, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    fullName: text('full_name').notNull(),
+    relation: text('relation').notNull().default(''),
+    phone: text('phone').notNull(),
+    email: text('email'),
+    address: text('address').notNull().default(''),
+    notes: text('notes').notNull().default(''),
+    /** Optimistic-locking revision. */
+    version: integer('version').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('parents_school_phone_key').on(table.schoolSubdomain, table.phone),
+    index('parents_school_created_idx').on(table.schoolSubdomain, table.createdAt),
+  ]
+);
+
+/** Student × parent many-to-many link. Composite PK dobara link rokta hai. */
+export const studentParents = pgTable(
+  'student_parents',
+  {
+    schoolSubdomain: text('school_subdomain')
+      .notNull()
+      .references(() => schools.subdomain, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    studentId: uuid('student_id')
+      .notNull()
+      .references(() => students.id, { onDelete: 'cascade' }),
+    parentId: uuid('parent_id')
+      .notNull()
+      .references(() => parents.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.studentId, table.parentId] }),
+    index('student_parents_parent_idx').on(table.parentId),
+    index('student_parents_school_idx').on(table.schoolSubdomain, table.studentId),
+  ]
+);
+
 export type SchoolRow = typeof schools.$inferSelect;
 export type NewSchoolRow = typeof schools.$inferInsert;
 export type LeadRow = typeof leads.$inferSelect;
@@ -475,6 +526,9 @@ export type ExamRow = typeof exams.$inferSelect;
 export type NewExamRow = typeof exams.$inferInsert;
 export type LessonRow = typeof lessons.$inferSelect;
 export type NewLessonRow = typeof lessons.$inferInsert;
+export type ParentRow = typeof parents.$inferSelect;
+export type NewParentRow = typeof parents.$inferInsert;
+export type StudentParentRow = typeof studentParents.$inferSelect;
 
 /**
  * Audit trail: kaun sa lead ya setting kab badla. School-scoped, sirf admin
