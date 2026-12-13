@@ -15,7 +15,7 @@ import {
 } from '@pragya/shared';
 import {
   ApiError,
-  changeAdminPin,
+  changePassword,
   forgotPassword as apiForgotPassword,
   resetPassword as apiResetPassword,
   currentSession,
@@ -200,6 +200,13 @@ export default function PragyaMitraApp() {
     localStorage.setItem(STORAGE_KEYS.LANG, next);
   };
 
+  // Document language ko UI language ke saath sync rakho: screen readers,
+  // browser spellcheck aur translation tools isi se bhasha pahchante hain.
+  // Layout ka server default 'hi' hai, isliye effect se override karte hain.
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
+
   const handleSubmitPublicInquiry = async (input: CreateLeadInput): Promise<AdmissionLead> => {
     if (!activeSchool) throw new Error('कोई स्कूल चयनित नहीं है।');
     return createInquiry({ ...input, schoolSubdomain: activeSchool.subdomain });
@@ -271,8 +278,8 @@ export default function PragyaMitraApp() {
     return created;
   };
 
-  const handleChangeAdminPin = async (currentPassword: string, newPassword: string): Promise<void> => {
-    await changeAdminPin(currentPassword, newPassword);
+  const handleChangePassword = async (currentPassword: string, newPassword: string): Promise<void> => {
+    await changePassword(currentPassword, newPassword);
   };
 
   const handleForgotPassword = async (email: string): Promise<void> => {
@@ -308,7 +315,6 @@ export default function PragyaMitraApp() {
           </div>
         )}
         <SchoolSignupPanel
-          lang={lang}
           existingSchools={schools}
           onSignup={handleSignupSchool}
           onSelectSchool={(subdomain) => {
@@ -462,8 +468,6 @@ export default function PragyaMitraApp() {
             lang={lang}
             onLoginAdmin={handleLoginAdmin}
             onLogoutAdmin={handleLogoutAdmin}
-            resetToken={resetToken}
-            onResetPassword={handleResetPassword}
             onUpdateLead={handleUpdateLead}
             onExportCsv={async (query: LeadQueryInput) => exportLeadsCsv(query, lang)}
             hasMoreLeads={leadsHasMore}
@@ -482,7 +486,7 @@ export default function PragyaMitraApp() {
             onSaveSchoolSettings={handleSaveSchoolSettings}
             resetToken={resetToken}
             onResetPassword={handleResetPassword}
-            onChangePin={handleChangeAdminPin}
+            onChangePassword={handleChangePassword}
           />
         )}
 
@@ -507,7 +511,6 @@ export default function PragyaMitraApp() {
 
         {activeTab === 'signup' && (
           <SchoolSignupPanel
-            lang={lang}
             existingSchools={schools}
             onSignup={handleSignupSchool}
             onSelectSchool={(subdomain) => {

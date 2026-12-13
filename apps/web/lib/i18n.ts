@@ -2,8 +2,6 @@ export type LanguageMode = 'hi' | 'en';
 
 export const UI_TEXT = {
   hi: {
-    brandTitle: 'प्रज्ञा मित्र',
-    brandSubtitle: 'स्कूल एडमिशन इन्क्वायरी सिस्टम',
     navPublicForm: 'पब्लिक एडमिशन फॉर्म',
     navAdminLeads: 'एडमिन लीड्स और डैशबोर्ड',
     navSchoolSettings: 'स्कूल सेटिंग्स',
@@ -24,11 +22,9 @@ export const UI_TEXT = {
     phoneLabel: 'मोबाइल / व्हाट्सएप नंबर (Phone Number)',
     phonePlaceholder: '10 अंकों का मोबाइल नंबर दर्ज करें',
     classLabel: 'प्रवेश हेतु कक्षा चुनें (Select Class)',
-    classPlaceholder: 'कक्षा चुनें...',
     messageLabel: 'संदेश या प्रश्न (Message / Inquiry Note)',
     messagePlaceholder: 'प्रवेश प्रक्रिया या कैंपस विज़िट के बारे में अपना प्रश्न लिखें...',
     submitButton: 'इन्क्वायरी सबमिट करें',
-    submittingButton: 'सबमिट हो रहा है...',
     referenceSuccessTitle: 'आपकी एडमिशन इन्क्वायरी सफलतापूर्वक दर्ज हो गई है',
     referenceNumberLabel: 'आपका रेफरेंस नंबर (Reference Number)',
     whatsappDispatchedTitle: 'स्कूल के व्हाट्सएप नंबर पर सूचना तैयार है',
@@ -42,13 +38,7 @@ export const UI_TEXT = {
     featureDisabledTitle: 'ऑनलाइन एडमिशन इन्क्वायरी वर्तमान में बंद है',
     featureDisabledDesc:
       'इस स्कूल प्रशासन ने वर्तमान में ऑनलाइन इन्क्वायरी फॉर्म को अस्थायी रूप से बंद रखा है। कृपया स्कूल के व्हाट्सएप नंबर पर सीधे संपर्क करें।',
-    adminLoginTitle: 'प्रिंसिपल / एडमिन लॉगिन',
-    adminLoginSubtitle:
-      'प्रत्येक स्कूल का डेटा पूरी तरह आइसोलेटेड (अलग) है। केवल संबंधित स्कूल के प्रिंसिपल/एडमिन ही अपनी लीड्स देख सकते हैं।',
-    adminPinLabel: 'स्कूल एडमिन पिन (Admin PIN)',
-    adminLoginBtn: 'एडमिन डैशबोर्ड खोलें',
     adminLogoutBtn: 'लॉग आउट',
-    quickDemoLoginBtn: 'वन-क्लिक डेमो एडमिन लॉगिन',
     kpiToday: 'आज की लीड्स (Today)',
     kpiThisWeek: 'इस सप्ताह (This Week)',
     kpiTotal: 'कुल लीड्स (Total)',
@@ -74,8 +64,6 @@ export const UI_TEXT = {
     isolationBadgeText: 'मल्टी-टेनेंट डेटा आइसोलेशन सक्रिय: अन्य स्कूलों का डेटा पूर्णतः प्रतिबंधित है',
   },
   en: {
-    brandTitle: 'Pragya Mitra',
-    brandSubtitle: 'School Admission Inquiry System',
     navPublicForm: 'Public Admission Form',
     navAdminLeads: 'Admin Leads & Dashboard',
     navSchoolSettings: 'School Settings',
@@ -96,11 +84,9 @@ export const UI_TEXT = {
     phoneLabel: 'Mobile / WhatsApp Number (फ़ोन नंबर)',
     phonePlaceholder: 'Enter 10-digit mobile number',
     classLabel: 'Select Class for Admission (कक्षा चुनें)',
-    classPlaceholder: 'Choose class...',
     messageLabel: 'Message or Question (संदेश)',
     messagePlaceholder: 'Write any question about admission process or campus visit...',
     submitButton: 'Submit Admission Inquiry',
-    submittingButton: 'Submitting...',
     referenceSuccessTitle: 'Your Admission Inquiry Has Been Registered',
     referenceNumberLabel: 'Your Reference Number (रेफरेंस नंबर)',
     whatsappDispatchedTitle: 'School WhatsApp Notification Ready',
@@ -114,13 +100,7 @@ export const UI_TEXT = {
     featureDisabledTitle: 'Online Admission Inquiry Currently Paused',
     featureDisabledDesc:
       'The school administration has currently turned off the online admission inquiry module. Please contact the school office directly.',
-    adminLoginTitle: 'Principal / Admin Login',
-    adminLoginSubtitle:
-      'Each school subdomain has strictly isolated data. Principals can only access leads belonging to their own school.',
-    adminPinLabel: 'School Admin PIN',
-    adminLoginBtn: 'Unlock Admin Dashboard',
     adminLogoutBtn: 'Log Out',
-    quickDemoLoginBtn: 'One-Click Demo Admin Login',
     kpiToday: "Today's Inquiries (आज)",
     kpiThisWeek: 'This Week (इस सप्ताह)',
     kpiTotal: 'Total Inquiries (कुल)',

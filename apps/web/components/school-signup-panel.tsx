@@ -2,12 +2,10 @@
 
 import React, { useState } from 'react';
 import { PublicSchool, SignupApiInput, isValidSubdomain, normalizeSubdomain } from '@pragya/shared';
-import { LanguageMode } from '../lib/i18n';
 import { ApiError } from '../lib/api-client';
 import { Building2, Loader2, ShieldCheck } from 'lucide-react';
 
 interface SchoolSignupPanelProps {
-  lang: LanguageMode;
   existingSchools: PublicSchool[];
   onSignup: (input: SignupApiInput) => Promise<PublicSchool>;
   onSelectSchool: (subdomain: string) => void;
