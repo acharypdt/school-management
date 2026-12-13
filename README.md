@@ -96,7 +96,7 @@ pnpm dev:api   # Hono Worker → http://localhost:8787
 ## Tests & checks
 
 ```bash
-pnpm test          # shared + API tests
+pnpm test          # shared + API + web component tests
 pnpm typecheck     # सभी packages
 pnpm lint          # web ESLint
 pnpm build         # API bundle + static web export
@@ -110,7 +110,9 @@ CI deploy ke baad (`smoke-test` job) aur har 15 minute ke uptime check me chalta
 API tests fake repository के साथ पूरा HTTP surface cover करते हैं (auth, tenant isolation,
 inquiry, lookup, lead updates, CSV, onboarding)। एक migration test PGlite (real PostgreSQL
 engine) पर SQL apply करके FK, CHECK और unique constraints validate करता है। Shared tests
-business engine और auth helpers cover करते हैं।
+business engine और auth helpers cover करते हैं। Web component tests (Vitest + Testing Library,
+jsdom) public admission form ka submit/consent/lookup flow aur admin dashboard ke
+tenant-scoped lead edits (optimistic-locking version, filters, CSV, load-more) verify karte hain.
 
 ## API overview
 

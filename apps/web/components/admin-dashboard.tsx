@@ -149,6 +149,17 @@ export function AdminDashboard({
     }
   };
 
+  const handleChangeStatus = async (lead: AdmissionLead, status: LeadStatus) => {
+    setActionError(null);
+    try {
+      await onUpdateLead(lead.id, { status, expectedVersion: lead.version });
+    } catch (err) {
+      // Conflict / network error yahan dikhna chahiye; warna status dropdown
+      // chupchaap purani value par wapas chala jaata hai.
+      setActionError(err instanceof Error ? err.message : 'स्टेटस बदला नहीं जा सका।');
+    }
+  };
+
   const getNextStatus = (current: LeadStatus): LeadStatus | null => {
     const idx = LEAD_STATUS_ORDER.indexOf(current);
     if (idx >= 0 && idx < LEAD_STATUS_ORDER.length - 1) {
@@ -573,10 +584,7 @@ export function AdminDashboard({
                             aria-label={`${lead.studentName} का स्टेटस बदलें`}
                             value={lead.status}
                             onChange={(e) =>
-                              void onUpdateLead(lead.id, {
-                                status: e.target.value as LeadStatus,
-                                expectedVersion: lead.version,
-                              })
+                              void handleChangeStatus(lead, e.target.value as LeadStatus)
                             }
                             className="pm-input min-h-11"
                           >
@@ -590,12 +598,7 @@ export function AdminDashboard({
                           {nextStatus && (
                             <button
                               type="button"
-                              onClick={() =>
-                                void onUpdateLead(lead.id, {
-                                  status: nextStatus,
-                                  expectedVersion: lead.version,
-                                })
-                              }
+                              onClick={() => void handleChangeStatus(lead, nextStatus)}
                               className="min-h-11 px-3 text-small text-warning-800 bg-warning-50 border border-warning-200 hover:bg-warning-100 inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
                             >
                               <span>
