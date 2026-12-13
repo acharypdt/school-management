@@ -100,6 +100,64 @@ export interface AdmissionLead {
 }
 
 /**
+ * Enrolled student. Admission lead se alag entity hai: lead inquiry hai,
+ * student school ka asal record. `leadId`/`referenceNumber` us lead se link
+ * rakhte hain jisse student bana (convert flow).
+ */
+export type StudentStatus = 'ACTIVE' | 'INACTIVE' | 'GRADUATED';
+
+export const STUDENT_STATUS_ORDER: StudentStatus[] = ['ACTIVE', 'INACTIVE', 'GRADUATED'];
+
+export const STUDENT_STATUS_LABELS: Record<
+  StudentStatus,
+  { hi: string; en: string; bilingual: string }
+> = {
+  ACTIVE: {
+    hi: 'एक्टिव (पढ़ रहा है)',
+    en: 'Active',
+    bilingual: 'एक्टिव · Active',
+  },
+  INACTIVE: {
+    hi: 'इनएक्टिव (बंद)',
+    en: 'Inactive',
+    bilingual: 'इनएक्टिव · Inactive',
+  },
+  GRADUATED: {
+    hi: 'ग्रेजुएटेड (पास हो गया)',
+    en: 'Graduated',
+    bilingual: 'ग्रेजुएटेड · Graduated',
+  },
+};
+
+export type StudentGender = 'MALE' | 'FEMALE';
+
+export interface SchoolStudent {
+  id: string;
+  schoolSubdomain: string; // Strict tenant isolation key
+  /** School ke andar unique admission number (lead convert par reference no). */
+  admissionNo: string;
+  /** Kis admission lead se bana, agar convert se bana hai to. */
+  leadId: string | null;
+  referenceNumber: string | null;
+  studentName: string;
+  parentName: string;
+  phone: string;
+  className: string;
+  status: StudentStatus;
+  /** YYYY-MM-DD ya null agar pata nahi. */
+  dateOfBirth: string | null;
+  gender: StudentGender | null;
+  address: string;
+  bloodGroup: string | null;
+  notes: string;
+  /** Optimistic-locking revision (lead jaisa hi pattern). */
+  version: number;
+  enrolledAt: string; // ISO timestamp
+  createdAt: string; // ISO timestamp
+  updatedAt: string; // ISO timestamp
+}
+
+/**
  * नियम 1: सबडोमेन सामान्यीकरण (Subdomain Normalization & Validation)
  */
 export function normalizeSubdomain(raw: string): string {

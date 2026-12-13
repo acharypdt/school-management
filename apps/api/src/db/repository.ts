@@ -8,6 +8,9 @@ import type {
   LeadStatus,
   SchoolConfig,
   SchoolFeatureFlags,
+  SchoolStudent,
+  StudentGender,
+  StudentStatus,
 } from '@pragya/shared';
 import { normalizeSubdomain } from '@pragya/shared';
 import type { Database } from './client';
@@ -17,9 +20,11 @@ import {
   passwordResets,
   schools,
   sessions,
+  students,
   type LeadRow,
   type SchoolRow,
   type SessionRow,
+  type StudentRow,
 } from './schema';
 
 export interface SchoolRecord {
@@ -94,6 +99,19 @@ export interface LeadPage {
   totalCount: number;
 }
 
+export interface StudentPageQuery {
+  className?: string;
+  status?: StudentStatus | 'ALL';
+  searchQuery?: string;
+  limit: number;
+  offset: number;
+}
+
+export interface StudentPage {
+  students: SchoolStudent[];
+  totalCount: number;
+}
+
 export interface SessionRecord {
   id: string;
   schoolSubdomain: string;
@@ -132,6 +150,37 @@ export interface Repository {
     schoolSubdomain: string,
     referenceNumber: string
   ): Promise<AdmissionLead | null>;
+  /** Ek lead usi school ki hai ya nahi (convert-to-student flow ke liye). */
+  findLeadById(schoolSubdomain: string, leadId: string): Promise<AdmissionLead | null>;
+  /** Naya enrolled student banao; admission number school me unique rakho. */
+  createStudent(student: SchoolStudent): Promise<SchoolStudent>;
+  findStudentById(schoolSubdomain: string, studentId: string): Promise<SchoolStudent | null>;
+  findStudentByAdmissionNo(
+    schoolSubdomain: string,
+    admissionNo: string
+  ): Promise<SchoolStudent | null>;
+  /** Convert dedupe ke liye: is lead se student pehle hi bana hai kya? */
+  findStudentByLeadId(schoolSubdomain: string, leadId: string): Promise<SchoolStudent | null>;
+  /** Survey-level filter + pagination (leads jaisa SQL pattern). */
+  listStudentsPage(schoolSubdomain: string, query: StudentPageQuery): Promise<StudentPage>;
+  updateStudent(
+    schoolSubdomain: string,
+    studentId: string,
+    updates: {
+      studentName?: string;
+      parentName?: string;
+      phone?: string;
+      className?: string;
+      status?: StudentStatus;
+      dateOfBirth?: string | null;
+      gender?: StudentGender | null;
+      address?: string;
+      bloodGroup?: string | null;
+      notes?: string;
+      updatedAt: string;
+      expectedVersion?: number;
+    }
+  ): Promise<SchoolStudent | null>;
   /** Galat PIN par counter badhao; limit cross hone par account lock karo. */
   recordLoginFailure(
     subdomain: string,
@@ -195,6 +244,22 @@ export class LeadConflictError extends Error {
   constructor(public readonly current: AdmissionLead) {
     super('Lead was modified by another session');
     this.name = 'LeadConflictError';
+  }
+}
+
+/** Admission number usi school me pehle se hai (DB unique constraint). */
+export class DuplicateAdmissionError extends Error {
+  constructor(admissionNo: string) {
+    super(`Admission number already exists: ${admissionNo}`);
+    this.name = 'DuplicateAdmissionError';
+  }
+}
+
+/** Student optimistic-locking conflict (lead wala hi pattern). */
+export class StudentConflictError extends Error {
+  constructor(public readonly current: SchoolStudent) {
+    super('Student was modified by another session');
+    this.name = 'StudentConflictError';
   }
 }
 
@@ -266,6 +331,30 @@ function toLead(row: LeadRow): AdmissionLead {
     whatsappUrl: row.whatsappUrl,
     consentAt: row.consentAt ? row.consentAt.toISOString() : null,
     version: row.version,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function toStudent(row: StudentRow): SchoolStudent {
+  return {
+    id: row.id,
+    schoolSubdomain: row.schoolSubdomain,
+    admissionNo: row.admissionNo,
+    leadId: row.leadId,
+    referenceNumber: row.referenceNumber,
+    studentName: row.studentName,
+    parentName: row.parentName,
+    phone: row.phone,
+    className: row.className,
+    status: row.status,
+    dateOfBirth: row.dateOfBirth,
+    gender: row.gender,
+    address: row.address,
+    bloodGroup: row.bloodGroup,
+    notes: row.notes,
+    version: row.version,
+    enrolledAt: row.enrolledAt.toISOString(),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -555,6 +644,228 @@ export class DrizzleRepository implements Repository {
       )
       .limit(1);
     return rows[0] ? toLead(rows[0]) : null;
+  }
+
+  async findLeadById(
+    schoolSubdomain: string,
+    leadId: string
+  ): Promise<AdmissionLead | null> {
+    try {
+      const rows = await this.db
+        .select()
+        .from(leads)
+        .where(
+          and(eq(leads.id, leadId), eq(leads.schoolSubdomain, normalizeSubdomain(schoolSubdomain)))
+        )
+        .limit(1);
+      return rows[0] ? toLead(rows[0]) : null;
+    } catch (error) {
+      if (isInvalidTextRepresentation(error)) return null;
+      throw error;
+    }
+  }
+
+  async createStudent(student: SchoolStudent): Promise<SchoolStudent> {
+    try {
+      const rows = await this.db
+        .insert(students)
+        .values({
+          schoolSubdomain: normalizeSubdomain(student.schoolSubdomain),
+          admissionNo: student.admissionNo,
+          leadId: student.leadId,
+          referenceNumber: student.referenceNumber,
+          studentName: student.studentName,
+          parentName: student.parentName,
+          phone: student.phone,
+          className: student.className,
+          status: student.status,
+          dateOfBirth: student.dateOfBirth,
+          gender: student.gender,
+          address: student.address,
+          bloodGroup: student.bloodGroup,
+          notes: student.notes,
+          enrolledAt: new Date(student.enrolledAt),
+          createdAt: new Date(student.createdAt),
+          updatedAt: new Date(student.updatedAt),
+        })
+        .returning();
+      return toStudent(rows[0]);
+    } catch (error) {
+      if (isUniqueViolation(error)) throw new DuplicateAdmissionError(student.admissionNo);
+      throw error;
+    }
+  }
+
+  async findStudentById(
+    schoolSubdomain: string,
+    studentId: string
+  ): Promise<SchoolStudent | null> {
+    try {
+      const rows = await this.db
+        .select()
+        .from(students)
+        .where(
+          and(
+            eq(students.id, studentId),
+            eq(students.schoolSubdomain, normalizeSubdomain(schoolSubdomain))
+          )
+        )
+        .limit(1);
+      return rows[0] ? toStudent(rows[0]) : null;
+    } catch (error) {
+      if (isInvalidTextRepresentation(error)) return null;
+      throw error;
+    }
+  }
+
+  async findStudentByAdmissionNo(
+    schoolSubdomain: string,
+    admissionNo: string
+  ): Promise<SchoolStudent | null> {
+    const rows = await this.db
+      .select()
+      .from(students)
+      .where(
+        and(
+          eq(students.schoolSubdomain, normalizeSubdomain(schoolSubdomain)),
+          eq(students.admissionNo, admissionNo.trim().toUpperCase())
+        )
+      )
+      .limit(1);
+    return rows[0] ? toStudent(rows[0]) : null;
+  }
+
+  async findStudentByLeadId(
+    schoolSubdomain: string,
+    leadId: string
+  ): Promise<SchoolStudent | null> {
+    try {
+      const rows = await this.db
+        .select()
+        .from(students)
+        .where(
+          and(
+            eq(students.leadId, leadId),
+            eq(students.schoolSubdomain, normalizeSubdomain(schoolSubdomain))
+          )
+        )
+        .limit(1);
+      return rows[0] ? toStudent(rows[0]) : null;
+    } catch (error) {
+      if (isInvalidTextRepresentation(error)) return null;
+      throw error;
+    }
+  }
+
+  async listStudentsPage(
+    schoolSubdomain: string,
+    query: StudentPageQuery
+  ): Promise<StudentPage> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    const conditions = [eq(students.schoolSubdomain, target)];
+
+    if (query.className && query.className !== 'ALL') {
+      conditions.push(eq(students.className, query.className));
+    }
+    if (query.status && query.status !== 'ALL') {
+      conditions.push(eq(students.status, query.status));
+    }
+    const needle = (query.searchQuery ?? '').trim().toLowerCase();
+    const escaped = `%${needle.replace(/[%_\\]/g, '\\$&')}%`;
+    const whereClause = needle
+      ? and(
+          ...conditions,
+          sql`(
+            lower(${students.studentName}) like ${escaped} escape '\\'
+            or lower(${students.parentName}) like ${escaped} escape '\\'
+            or lower(${students.phone}) like ${escaped} escape '\\'
+            or lower(${students.admissionNo}) like ${escaped} escape '\\'
+            or lower(coalesce(${students.referenceNumber}, '')) like ${escaped} escape '\\'
+          )`
+        )
+      : and(...conditions);
+
+    const [countRows, rows] = await Promise.all([
+      this.db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(students)
+        .where(whereClause),
+      this.db
+        .select()
+        .from(students)
+        .where(whereClause)
+        .orderBy(desc(students.createdAt))
+        .limit(Math.max(1, Math.min(query.limit, 500)))
+        .offset(Math.max(0, query.offset)),
+    ]);
+
+    return {
+      students: rows.map(toStudent),
+      totalCount: countRows[0]?.count ?? 0,
+    };
+  }
+
+  async updateStudent(
+    schoolSubdomain: string,
+    studentId: string,
+    updates: {
+      studentName?: string;
+      parentName?: string;
+      phone?: string;
+      className?: string;
+      status?: StudentStatus;
+      dateOfBirth?: string | null;
+      gender?: StudentGender | null;
+      address?: string;
+      bloodGroup?: string | null;
+      notes?: string;
+      updatedAt: string;
+      expectedVersion?: number;
+    }
+  ): Promise<SchoolStudent | null> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    try {
+      const rows = await this.db
+        .update(students)
+        .set({
+          ...(updates.studentName !== undefined ? { studentName: updates.studentName } : {}),
+          ...(updates.parentName !== undefined ? { parentName: updates.parentName } : {}),
+          ...(updates.phone !== undefined ? { phone: updates.phone } : {}),
+          ...(updates.className !== undefined ? { className: updates.className } : {}),
+          ...(updates.status !== undefined ? { status: updates.status } : {}),
+          ...(updates.dateOfBirth !== undefined ? { dateOfBirth: updates.dateOfBirth } : {}),
+          ...(updates.gender !== undefined ? { gender: updates.gender } : {}),
+          ...(updates.address !== undefined ? { address: updates.address } : {}),
+          ...(updates.bloodGroup !== undefined ? { bloodGroup: updates.bloodGroup } : {}),
+          ...(updates.notes !== undefined ? { notes: updates.notes } : {}),
+          updatedAt: new Date(updates.updatedAt),
+          version: sql`${students.version} + 1`,
+        })
+        .where(
+          and(
+            eq(students.id, studentId),
+            eq(students.schoolSubdomain, target),
+            ...(updates.expectedVersion !== undefined
+              ? [eq(students.version, updates.expectedVersion)]
+              : [])
+          )
+        )
+        .returning();
+      if (rows[0]) return toStudent(rows[0]);
+
+      if (updates.expectedVersion !== undefined) {
+        const current = await this.db
+          .select()
+          .from(students)
+          .where(and(eq(students.id, studentId), eq(students.schoolSubdomain, target)))
+          .limit(1);
+        if (current[0]) throw new StudentConflictError(toStudent(current[0]));
+      }
+      return null;
+    } catch (error) {
+      if (isInvalidTextRepresentation(error)) return null;
+      throw error;
+    }
   }
 
   async recordLoginFailure(

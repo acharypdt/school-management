@@ -25,6 +25,7 @@ packages/
 - WhatsApp notification: Cloud API se auto-send (template support), warna `wa.me` link
 - Admin email+password login with HttpOnly signed session cookie, server-side revocable sessions (PBKDF2-SHA256 password hash, 100k iterations)
 - Per-school lead pipeline, filters, search, notes and CSV export
+- Enrolled students module: lead → student conversion (ek lead = ek student), per-school unique admission numbers, class/status/search filters, optimistic-locking edits, audit trail
 - Strict tenant isolation by `school_subdomain` on every query
 - Platform-token protected onboarding of new schools (no code changes)
 - School configuration panel: classes, visible form fields, features
@@ -135,7 +136,12 @@ tenant-scoped lead edits (optimistic-locking version, filters, CSV, load-more) v
 | `POST` | `/api/reference-lookup` | public + rate limit | phone-verified status lookup |
 | `GET` | `/api/admin/leads` | session | tenant-scoped leads + counts |
 | `PATCH` | `/api/admin/leads/:id` | session | status/notes update; optional `expectedVersion` — stale edit 409 |
+| `POST` | `/api/admin/leads/:id/convert-to-student` | session | admission lead ko enrolled student me badlo (409 agar pehle se bana hai) |
 | `GET` | `/api/admin/leads/export.csv` | session | tenant-scoped CSV export |
+| `POST` | `/api/admin/students` | session | naya student; admissionNo optional (server unique banata hai), duplicate par 409 |
+| `GET` | `/api/admin/students` | session | class/status/search filters + pagination |
+| `GET` | `/api/admin/students/:id` | session | ek student record |
+| `PATCH` | `/api/admin/students/:id` | session | fields update; optional `expectedVersion` — stale edit 409 |
 | `GET` | `/api/admin/audit` | session | tenant-scoped audit trail |
 | `GET` | `/api/admin/export.json` | session | tenant-scoped DPDP JSON data export |
 

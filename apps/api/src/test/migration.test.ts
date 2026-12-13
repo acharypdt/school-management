@@ -27,6 +27,7 @@ describe('database migrations', () => {
       'password_resets',
       'schools',
       'sessions',
+      'students',
     ]);
 
     const indexes = await db.query<{ indexname: string }>(
@@ -41,6 +42,8 @@ describe('database migrations', () => {
     expect(indexNames).toContain('leads_school_status_idx');
     expect(indexNames).toContain('sessions_school_created_idx');
     expect(indexNames).toContain('sessions_expires_idx');
+    expect(indexNames).toContain('students_school_admission_key');
+    expect(indexNames).toContain('students_school_created_idx');
 
     await db.exec(schoolInsert);
     await db.exec(`
@@ -81,6 +84,30 @@ describe('database migrations', () => {
       db.exec(`
         INSERT INTO leads (reference_number, school_subdomain, student_name, phone, class_name)
         VALUES ('PM-TEST-260101-0003', 'unknown', 'Bad', '9876543210', 'Class 1')
+      `)
+    ).rejects.toThrow();
+
+    // Students: per-school unique admission number + status check + school FK.
+    await db.exec(`
+      INSERT INTO students (school_subdomain, admission_no, student_name, phone, class_name)
+      VALUES ('testschool', 'ADM-TEST-001', 'टेस्ट स्टूडेंट', '9876543210', 'Class 1')
+    `);
+    await expect(
+      db.exec(`
+        INSERT INTO students (school_subdomain, admission_no, student_name, phone, class_name)
+        VALUES ('testschool', 'ADM-TEST-001', 'Dup', '9876543210', 'Class 1')
+      `)
+    ).rejects.toThrow();
+    await expect(
+      db.exec(`
+        INSERT INTO students (school_subdomain, admission_no, student_name, phone, class_name, status)
+        VALUES ('testschool', 'ADM-TEST-002', 'Bad', '9876543210', 'Class 1', 'HACKED')
+      `)
+    ).rejects.toThrow();
+    await expect(
+      db.exec(`
+        INSERT INTO students (school_subdomain, admission_no, student_name, phone, class_name)
+        VALUES ('unknown', 'ADM-TEST-003', 'Bad', '9876543210', 'Class 1')
       `)
     ).rejects.toThrow();
 

@@ -1,14 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
-import type { AdmissionLead } from '@pragya/shared';
+import type { AdmissionLead, SchoolStudent } from '@pragya/shared';
 import {
+  DuplicateAdmissionError,
   DuplicateReferenceError,
   LeadConflictError,
+  StudentConflictError,
   toSchoolConfig,
   type CreateSchoolRecordInput,
   type LeadPageQuery,
 } from '../db/repository';
-import { auditLogs, schools } from '../db/schema';
+import { auditLogs, leads, schools } from '../db/schema';
 import { createTestRepository, type TestRepository } from './pglite';
 
 const baseSchool: CreateSchoolRecordInput = {
@@ -59,6 +61,32 @@ function makeLead(
     consentAt: null,
     version: 0,
     updatedAt: overrides.createdAt,
+    ...overrides,
+  };
+}
+
+function makeStudent(
+  overrides: Partial<SchoolStudent> & { admissionNo: string; schoolSubdomain: string }
+): SchoolStudent {
+  const now = '2026-06-15T08:00:00.000Z';
+  return {
+    id: crypto.randomUUID(),
+    leadId: null,
+    referenceNumber: null,
+    studentName: 'Aarav Student',
+    parentName: 'Rajesh Parent',
+    phone: '9876543210',
+    className: 'Class 1',
+    status: 'ACTIVE',
+    dateOfBirth: '2015-05-20',
+    gender: 'MALE',
+    address: '',
+    bloodGroup: 'O+',
+    notes: '',
+    version: 0,
+    enrolledAt: now,
+    createdAt: now,
+    updatedAt: now,
     ...overrides,
   };
 }
@@ -406,6 +434,167 @@ describe('DrizzleRepository — leads', () => {
         updatedAt: '2026-06-16T08:03:00.000Z',
       })
     ).toBeNull();
+  });
+});
+
+describe('DrizzleRepository — students', () => {
+  it('creates students, enforces per-school admission uniqueness and isolates tenants', async () => {
+    const { repository } = ctx;
+    await repository.createSchool(baseSchool);
+    await repository.createSchool({
+      ...baseSchool,
+      subdomain: 'testbeta',
+      adminEmail: 'beta@example.com',
+    });
+
+    const saved = await repository.createStudent(
+      makeStudent({ admissionNo: 'ADM-001', schoolSubdomain: 'testalpha' })
+    );
+    expect(saved.version).toBe(0);
+    expect(saved.admissionNo).toBe('ADM-001');
+    expect(saved.dateOfBirth).toBe('2015-05-20');
+
+    // Ek hi school me duplicate admission number DB constraint se reject.
+    await expect(
+      repository.createStudent(makeStudent({ admissionNo: 'ADM-001', schoolSubdomain: 'testalpha' }))
+    ).rejects.toBeInstanceOf(DuplicateAdmissionError);
+
+    // Doosre school me wahi number chalega (per-school uniqueness).
+    const betaSaved = await repository.createStudent(
+      makeStudent({ admissionNo: 'ADM-001', schoolSubdomain: 'testbeta' })
+    );
+    expect(betaSaved.schoolSubdomain).toBe('testbeta');
+
+    expect((await repository.findStudentById('testalpha', saved.id))?.id).toBe(saved.id);
+    expect(await repository.findStudentById('testbeta', saved.id)).toBeNull();
+    expect(await repository.findStudentById('testalpha', 'not-a-uuid')).toBeNull();
+    expect(
+      (await repository.findStudentByAdmissionNo('testalpha', ' adm-001 '))?.id
+    ).toBe(saved.id);
+
+    await repository.createStudent(
+      makeStudent({
+        admissionNo: 'ADM-002',
+        schoolSubdomain: 'testalpha',
+        studentName: 'Vihaan Student',
+        className: 'Class 2',
+        status: 'INACTIVE',
+        createdAt: '2026-06-16T08:00:00.000Z',
+      })
+    );
+
+    const byClass = await repository.listStudentsPage('testalpha', {
+      className: 'Class 2',
+      limit: 10,
+      offset: 0,
+    });
+    expect(byClass.totalCount).toBe(1);
+    expect(byClass.students[0].studentName).toBe('Vihaan Student');
+
+    const byStatus = await repository.listStudentsPage('testalpha', {
+      status: 'INACTIVE',
+      limit: 10,
+      offset: 0,
+    });
+    expect(byStatus.totalCount).toBe(1);
+
+    const bySearch = await repository.listStudentsPage('testalpha', {
+      searchQuery: 'aarav',
+      limit: 10,
+      offset: 0,
+    });
+    expect(bySearch.totalCount).toBe(1);
+
+    const page = await repository.listStudentsPage('testalpha', { limit: 1, offset: 1 });
+    expect(page.totalCount).toBe(2);
+    expect(page.students).toHaveLength(1);
+
+    const betaList = await repository.listStudentsPage('testbeta', { limit: 10, offset: 0 });
+    expect(betaList.totalCount).toBe(1);
+  });
+
+  it('updates students with version bumps, conflicts on stale and rejects cross-tenant writes', async () => {
+    const { repository } = ctx;
+    await repository.createSchool(baseSchool);
+    await repository.createSchool({
+      ...baseSchool,
+      subdomain: 'testbeta',
+      adminEmail: 'beta@example.com',
+    });
+    const saved = await repository.createStudent(
+      makeStudent({ admissionNo: 'ADM-001', schoolSubdomain: 'testalpha' })
+    );
+
+    const updated = await repository.updateStudent('testalpha', saved.id, {
+      notes: 'Fee paid',
+      status: 'GRADUATED',
+      dateOfBirth: null,
+      updatedAt: '2026-06-20T08:00:00.000Z',
+      expectedVersion: 0,
+    });
+    expect(updated?.version).toBe(1);
+    expect(updated?.status).toBe('GRADUATED');
+    expect(updated?.dateOfBirth).toBeNull();
+
+    let conflict: unknown;
+    try {
+      await repository.updateStudent('testalpha', saved.id, {
+        notes: 'stale',
+        updatedAt: '2026-06-20T08:01:00.000Z',
+        expectedVersion: 0,
+      });
+    } catch (error) {
+      conflict = error;
+    }
+    expect(conflict).toBeInstanceOf(StudentConflictError);
+    expect((conflict as StudentConflictError).current.version).toBe(1);
+
+    expect(
+      await repository.updateStudent('testbeta', saved.id, {
+        notes: 'hijack',
+        updatedAt: '2026-06-20T08:02:00.000Z',
+      })
+    ).toBeNull();
+    expect(
+      await repository.updateStudent('testalpha', 'not-a-uuid', {
+        notes: 'x',
+        updatedAt: '2026-06-20T08:03:00.000Z',
+      })
+    ).toBeNull();
+  });
+
+  it('links converted students to leads and cascades deletes correctly', async () => {
+    const { repository, db } = ctx;
+    await repository.createSchool(baseSchool);
+    const savedLead = await repository.createLead(
+      makeLead({
+        referenceNumber: 'PM-ALPH-260615-7777',
+        schoolSubdomain: 'testalpha',
+        createdAt: '2026-06-15T08:00:00.000Z',
+      })
+    );
+
+    const student = await repository.createStudent(
+      makeStudent({
+        admissionNo: savedLead.referenceNumber,
+        schoolSubdomain: 'testalpha',
+        leadId: savedLead.id,
+        referenceNumber: savedLead.referenceNumber,
+        studentName: savedLead.studentName,
+      })
+    );
+    expect((await repository.findStudentByLeadId('testalpha', savedLead.id))?.id).toBe(student.id);
+    expect(await repository.findStudentByLeadId('testbeta', savedLead.id)).toBeNull();
+
+    // Lead delete hone par link null ho jata hai, student record rehta hai.
+    await db.delete(leads).where(eq(leads.id, savedLead.id));
+    const afterLeadDelete = await repository.findStudentById('testalpha', student.id);
+    expect(afterLeadDelete).not.toBeNull();
+    expect(afterLeadDelete?.leadId).toBeNull();
+
+    // School delete hone par students cascade se chale jate hain.
+    await db.delete(schools).where(eq(schools.subdomain, 'testalpha'));
+    expect(await repository.findStudentById('testalpha', student.id)).toBeNull();
   });
 });
 
