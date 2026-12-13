@@ -1,25 +1,5 @@
-import { readFileSync, readdirSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { PGlite } from '@electric-sql/pglite';
 import { describe, expect, it } from 'vitest';
-
-const migrationsFolder = fileURLToPath(new URL('../../migrations', import.meta.url));
-
-async function migratedDb(): Promise<PGlite> {
-  const db = new PGlite();
-  const files = readdirSync(migrationsFolder)
-    .filter((name) => name.endsWith('.sql'))
-    .sort();
-
-  for (const file of files) {
-    const sql = readFileSync(`${migrationsFolder}/${file}`, 'utf8');
-    for (const statement of sql.split('--> statement-breakpoint')) {
-      const trimmed = statement.trim();
-      if (trimmed) await db.exec(trimmed);
-    }
-  }
-  return db;
-}
+import { createMigratedPglite } from './pglite';
 
 const schoolInsert = `
   INSERT INTO schools (
@@ -35,7 +15,7 @@ const schoolInsert = `
 
 describe('database migrations', () => {
   it('apply cleanly and create the expected constraints', async () => {
-    const db = await migratedDb();
+    const db = await createMigratedPglite();
 
     const tables = await db.query<{ table_name: string }>(
       `SELECT table_name FROM information_schema.tables
