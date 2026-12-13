@@ -222,9 +222,6 @@ export async function signupSchool(input: SignupApiInput): Promise<PublicSchool>
   return data.school;
 }
 
-/** @deprecated Use changePassword. Kept as alias during migration. */
-export const changeAdminPin = changePassword;
-
 /** DPDP: school ka saara data JSON me export karta hai (blob caller download karta hai). */
 export async function exportSchoolJson(): Promise<Blob> {
   const response = await fetch(`${API_ROOT}/admin/export.json`, {

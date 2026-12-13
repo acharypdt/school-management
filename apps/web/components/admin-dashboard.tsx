@@ -35,8 +35,6 @@ interface AdminDashboardProps {
   serverCounts?: DashboardCounts | null;
   lang: LanguageMode;
   onLoginAdmin: (email: string, password: string) => Promise<boolean>;
-  resetToken?: string;
-  onResetPassword?: (newPassword: string) => Promise<void>;
   onLogoutAdmin: () => Promise<void>;
   onUpdateLead: (
     leadId: string,
@@ -56,8 +54,6 @@ export function AdminDashboard({
   lang,
   onLoginAdmin,
   onLogoutAdmin,
-  resetToken,
-  onResetPassword,
   onUpdateLead,
   onExportCsv,
   hasMoreLeads = false,

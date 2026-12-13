@@ -25,7 +25,7 @@ interface SchoolSettingsPanelProps {
   resetToken?: string;
   onResetPassword?: (newPassword: string) => Promise<void>;
   onSaveSchoolSettings: (input: UpdateSchoolApiInput) => Promise<void>;
-  onChangePin: (currentPassword: string, newPassword: string) => Promise<void>;
+  onChangePassword: (currentPassword: string, newPassword: string) => Promise<void>;
 }
 
 export function SchoolSettingsPanel({
@@ -36,7 +36,7 @@ export function SchoolSettingsPanel({
   onSaveSchoolSettings,
   resetToken,
   onResetPassword,
-  onChangePin,
+  onChangePassword,
 }: SchoolSettingsPanelProps) {
   const isAuthenticated = authenticatedSchoolSubdomain === school.subdomain;
 
@@ -155,7 +155,7 @@ export function SchoolSettingsPanel({
 
     setPasswordSaving(true);
     try {
-      await onChangePin(currentPassword, newPassword);
+      await onChangePassword(currentPassword, newPassword);
       setPasswordSuccess(true);
       setCurrentPassword('');
       setNewPassword('');

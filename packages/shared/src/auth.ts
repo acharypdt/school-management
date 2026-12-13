@@ -69,16 +69,6 @@ export const hashPassword = hashPin;
 export const verifyPassword = (password: string, storedHash: string): Promise<boolean> =>
   verifyPin(password, storedHash);
 
-/** Password policy: kam se kam 8 akshar, ek letter + ek digit zaroori. */
-export function isStrongPassword(password: string): boolean {
-  return (
-    password.length >= 8 &&
-    password.length <= 128 &&
-    /[A-Za-z]/.test(password) &&
-    /\d/.test(password)
-  );
-}
-
 /** Forgot-password token: 32 random bytes (base64url). Sirf iska SHA-256 hash DB me jata hai. */
 export function generateResetToken(): string {
   const bytes = new Uint8Array(new ArrayBuffer(32));
