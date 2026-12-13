@@ -16,6 +16,9 @@ import {
 import { LanguageMode, UI_TEXT } from '../lib/i18n';
 import {
   ArrowRight,
+  BadgeCheck,
+  CalendarDays,
+  CalendarRange,
   Download,
   ExternalLink,
   KeyRound,
@@ -24,6 +27,7 @@ import {
   Save,
   Search,
   ShieldCheck,
+  Users,
 } from 'lucide-react';
 import { schoolLabel } from '../lib/app-config';
 import { AdminAuthGate } from './admin-auth-gate';
@@ -188,7 +192,7 @@ export function AdminDashboard({
             <ShieldCheck className="w-4 h-4 text-success-700 shrink-0" />
             <span>{t.isolationBadgeText}</span>
           </div>
-          <h1 className="text-h2 sm:text-h1 text-fg mt-1">
+          <h1 className="font-display text-h2 sm:text-h1 font-bold text-navy-950 mt-1">
             {lang === 'hi' ? school.displayNameHi : school.displayNameEn} — एडमिन लीड डैशबोर्ड
           </h1>
           <div className="text-caption text-fg-muted mt-0.5 font-mono">
@@ -237,54 +241,82 @@ export function AdminDashboard({
       {/* डैशबोर्ड काउंट्स: आज, इस सप्ताह, कुल, प्रवेश पूर्ण */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="pm-card pm-kpi-accent pm-tilt p-5">
-          <div className="text-caption font-semibold uppercase tracking-wide text-fg-muted">{t.kpiToday}</div>
-          <div
-            className="text-3xl font-bold font-mono tabular-nums text-fg mt-2"
-            data-testid="count-today"
-          >
-            {counts.todayCount}
-          </div>
-          <div className="text-caption text-fg-muted mt-1">
-            आज प्राप्त नई इन्क्वायरी
-          </div>
-        </div>
-
-        <div className="pm-card pm-kpi-accent pm-tilt p-5">
-          <div className="text-caption font-semibold uppercase tracking-wide text-fg-muted">{t.kpiThisWeek}</div>
-          <div
-            className="text-3xl font-bold font-mono tabular-nums text-fg mt-2"
-            data-testid="count-this-week"
-          >
-            {counts.thisWeekCount}
-          </div>
-          <div className="text-caption text-fg-muted mt-1">
-            पिछले 7 दिनों में प्राप्त लीड्स
+          <div className="flex items-start gap-3.5">
+            <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-navy-50 text-navy-700">
+              <CalendarDays className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-caption font-semibold uppercase tracking-wide text-fg-muted">{t.kpiToday}</div>
+              <div
+                className="text-3xl font-bold font-mono tabular-nums text-fg mt-1"
+                data-testid="count-today"
+              >
+                {counts.todayCount}
+              </div>
+              <div className="text-caption text-fg-muted mt-1">
+                आज प्राप्त नई इन्क्वायरी
+              </div>
+            </div>
           </div>
         </div>
 
         <div className="pm-card pm-kpi-accent pm-tilt p-5">
-          <div className="text-caption font-semibold uppercase tracking-wide text-fg-muted">{t.kpiTotal}</div>
-          <div
-            className="text-3xl font-bold font-mono tabular-nums text-fg mt-2"
-            data-testid="count-total"
-          >
-            {counts.totalCount}
-          </div>
-          <div className="text-caption text-fg-muted mt-1">
-            केवल {school.subdomain} स्कूल की लीड्स
+          <div className="flex items-start gap-3.5">
+            <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-navy-50 text-navy-700">
+              <CalendarRange className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-caption font-semibold uppercase tracking-wide text-fg-muted">{t.kpiThisWeek}</div>
+              <div
+                className="text-3xl font-bold font-mono tabular-nums text-fg mt-1"
+                data-testid="count-this-week"
+              >
+                {counts.thisWeekCount}
+              </div>
+              <div className="text-caption text-fg-muted mt-1">
+                पिछले 7 दिनों में प्राप्त लीड्स
+              </div>
+            </div>
           </div>
         </div>
 
         <div className="pm-card pm-kpi-accent pm-tilt p-5">
-          <div className="text-caption font-semibold uppercase tracking-wide text-fg-muted">{t.kpiAdmitted}</div>
-          <div
-            className="text-3xl font-bold font-mono tabular-nums text-success-700 mt-2"
-            data-testid="count-admitted"
-          >
-            {counts.byStatus.ADMITTED}
+          <div className="flex items-start gap-3.5">
+            <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-navy-50 text-navy-700">
+              <Users className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-caption font-semibold uppercase tracking-wide text-fg-muted">{t.kpiTotal}</div>
+              <div
+                className="text-3xl font-bold font-mono tabular-nums text-fg mt-1"
+                data-testid="count-total"
+              >
+                {counts.totalCount}
+              </div>
+              <div className="text-caption text-fg-muted mt-1">
+                केवल {school.subdomain} स्कूल की लीड्स
+              </div>
+            </div>
           </div>
-          <div className="text-caption text-fg-muted mt-1">
-            एडमिटेड स्टेटस वाली लीड्स
+        </div>
+
+        <div className="pm-card pm-kpi-accent pm-tilt p-5">
+          <div className="flex items-start gap-3.5">
+            <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-success-50 text-success-700">
+              <BadgeCheck className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-caption font-semibold uppercase tracking-wide text-fg-muted">{t.kpiAdmitted}</div>
+              <div
+                className="text-3xl font-bold font-mono tabular-nums text-success-700 mt-1"
+                data-testid="count-admitted"
+              >
+                {counts.byStatus.ADMITTED}
+              </div>
+              <div className="text-caption text-fg-muted mt-1">
+                एडमिटेड स्टेटस वाली लीड्स
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -313,13 +345,13 @@ export function AdminDashboard({
                   }
                   className={`min-h-11 p-3 rounded-lg border text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
                     isSelected
-                      ? 'bg-peacock-900 text-white border-peacock-900 shadow-sm'
+                      ? 'bg-navy-900 text-white border-navy-900 shadow-sm'
                       : 'bg-surface-muted text-fg border-border'
                   }`}
                 >
                   <div
                     className={`text-xs font-medium truncate ${
-                      isSelected ? 'text-peacock-100' : 'text-fg-muted'
+                      isSelected ? 'text-navy-100' : 'text-fg-muted'
                     }`}
                   >
                     {lang === 'hi'
@@ -357,7 +389,7 @@ export function AdminDashboard({
                   }
                   className={`min-h-11 px-3 py-2.5 rounded-lg border text-left flex items-center justify-between gap-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
                     isSelected
-                      ? 'bg-peacock-900 text-white border-peacock-900 shadow-sm'
+                      ? 'bg-navy-900 text-white border-navy-900 shadow-sm'
                       : 'bg-surface-muted text-fg border-border'
                   }`}
                 >
@@ -510,7 +542,7 @@ export function AdminDashboard({
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[680px] text-left border-collapse">
+            <table className="pm-table w-full min-w-[680px] text-left border-collapse">
               <thead>
                 <tr className="border-b border-border bg-surface-muted text-caption font-semibold text-fg-muted">
                   <th className="py-3 px-4">{t.tableColRef}</th>
@@ -650,7 +682,7 @@ export function AdminDashboard({
           </div>
         )}
         {hasMoreLeads && onLoadMoreLeads && (
-          <div className="px-5 py-4 border-t border-peacock-100 bg-peacock-50/60 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div className="px-5 py-4 border-t border-navy-100 bg-navy-50/60 flex flex-col sm:flex-row items-center justify-between gap-3">
             <p className="text-xs text-fg-muted">
               {filteredLeads.length} लीड्स लोड हैं — बाकी देखने के लिए और लोड करें।
             </p>

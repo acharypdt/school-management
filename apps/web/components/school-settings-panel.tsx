@@ -542,7 +542,7 @@ export function SchoolSettingsPanel({
             <button
               type="button"
               onClick={handleAddClass}
-              className="pm-btn-marigold px-4 whitespace-nowrap cursor-pointer"
+              className="pm-btn-amber px-4 whitespace-nowrap cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>नई कक्षा जोड़ें</span>
@@ -619,7 +619,7 @@ export function SchoolSettingsPanel({
         type="button"
         onClick={handleChangePin}
         disabled={passwordSaving}
-        className="pm-btn-marigold mt-4 px-4 py-2 text-xs cursor-pointer"
+        className="pm-btn-amber mt-4 px-4 py-2 text-xs cursor-pointer"
       >
         <KeyRound className="w-3.5 h-3.5" />
         <span>{passwordSaving ? 'बदला जा रहा है...' : 'पासवर्ड अपडेट करें'}</span>

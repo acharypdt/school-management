@@ -39,7 +39,7 @@ import { SchoolSettingsPanel } from '../components/school-settings-panel';
 import { NewSchoolConfigPanel } from '../components/new-school-config-panel';
 import { SchoolSignupPanel } from '../components/school-signup-panel';
 import { AuditTrailPanel } from '../components/audit-trail-panel';
-import { Globe, Loader2, Shield } from 'lucide-react';
+import { Globe, GraduationCap, Loader2, Phone, Shield } from 'lucide-react';
 import { schoolFromPath, schoolLabel, schoolUrl } from '../lib/app-config';
 import { BrandLogo } from '../components/brand-logo';
 
@@ -309,7 +309,7 @@ export default function PragyaMitraApp() {
       <div role="status" className="min-h-screen flex items-center justify-center pm-hero">
         <div className="inline-flex items-center gap-3 text-sm font-medium text-white/85">
           <BrandLogo size={36} />
-          <Loader2 className="w-4 h-4 animate-spin text-marigold-400" />
+          <Loader2 className="w-4 h-4 animate-spin text-brand-400" />
           <span>प्रज्ञा मित्र लोड हो रहा है...</span>
         </div>
       </div>
@@ -343,7 +343,7 @@ export default function PragyaMitraApp() {
   return (
     <div className="min-h-screen flex flex-col bg-surface-muted text-fg">
       <header className="pm-glass-bar text-white shadow-header">
-        <div className="mx-auto flex w-full max-w-shell flex-wrap items-center gap-x-4 px-4 py-2 sm:px-6 sm:py-3">
+        <div className="mx-auto flex w-full max-w-shell flex-wrap items-center gap-x-4 px-4 py-2 sm:px-6 sm:py-3 lg:flex-nowrap">
           <a
             href="#top"
             onClick={(event) => {
@@ -354,14 +354,14 @@ export default function PragyaMitraApp() {
           >
             <BrandLogo size={42} />
             <span className="leading-tight">
-              <span className="block font-display text-xl font-bold tracking-tight text-white group-hover:text-marigold-100 transition-colors">प्रज्ञा मित्र</span>
-              <span className="block text-[11px] font-semibold uppercase tracking-[0.18em] text-marigold-400">Pragya Mitra</span>
+              <span className="block font-display text-xl font-bold tracking-tight text-white group-hover:text-brand-100 transition-colors">प्रज्ञा मित्र</span>
+              <span className="block text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-400">Pragya Mitra</span>
             </span>
           </a>
 
           <nav
             aria-label="मुख्य नेविगेशन"
-            className="order-3 flex w-full items-center gap-1 overflow-x-auto px-4 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:order-none sm:w-auto sm:px-0 -mx-4 sm:mx-0"
+            className="order-3 flex w-full items-center gap-1 overflow-x-auto px-4 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:order-none sm:w-auto sm:px-0 -mx-4 sm:mx-0 lg:min-w-0 lg:flex-1 lg:justify-center"
           >
             <NavButton
               active={activeTab === 'public_form'}
@@ -395,11 +395,11 @@ export default function PragyaMitraApp() {
             />
           </nav>
 
-          <div className="flex items-center shrink-0">
+          <div className="ml-auto flex shrink-0 items-center lg:ml-0">
             <button
               type="button"
               onClick={handleToggleLang}
-              className="inline-flex min-h-11 items-center justify-center px-4 text-small font-bold text-peacock-950 bg-marigold-500 hover:bg-marigold-400 rounded-xl shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-on-dark"
+              className="inline-flex min-h-11 items-center justify-center px-4 text-small font-bold text-navy-950 bg-brand-500 hover:bg-brand-400 rounded-xl shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-on-dark"
             >
               {t.langToggleLabel}
             </button>
@@ -407,43 +407,69 @@ export default function PragyaMitraApp() {
         </div>
       </header>
 
-      <div className="bg-peacock-800 text-peacock-100 py-3 border-b border-peacock-700/60">
-        <div className="mx-auto flex w-full max-w-shell flex-col justify-between gap-3 px-4 sm:px-6 md:flex-row md:items-center">
-          <div className="flex flex-wrap items-center gap-3 text-xs">
-            <span className="inline-flex items-center gap-1.5 text-marigold-400 font-semibold">
-              <Globe className="w-3.5 h-3.5" />
+      {/* School identity hero: naam, sheher, official link, helpline aur
+          khuli kakshayein ek professional band me; switcher bhi yahin hai. */}
+      <div className="pm-hero text-white border-b border-white/10 shadow-header">
+        <div className="mx-auto flex w-full max-w-shell flex-col gap-5 px-4 py-6 sm:px-6 lg:flex-row lg:items-end lg:justify-between">
+          <div className="min-w-0">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-brand-400">
+              <Globe className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{t.activeSubdomainLabel}:</span>
-            </span>
-            <span className="font-mono font-bold text-white" data-testid="active-subdomain-host">
-              {schoolUrl(activeSchool.subdomain)}
-            </span>
-            <span aria-hidden="true" className="text-white/50">
-              ·
-            </span>
-            <span className="text-peacock-100">
+            </div>
+            <p className="mt-2 font-display text-3xl font-bold leading-tight text-white">
               {lang === 'hi' ? activeSchool.displayNameHi : activeSchool.displayNameEn}
+            </p>
+            <p className="mt-1.5 text-sm text-navy-100/85">
+              {lang === 'hi' ? activeSchool.cityHi : activeSchool.cityEn}
+            </p>
+            <span
+              className="mt-3 inline-block rounded-md bg-white/10 px-2.5 py-1 font-mono text-xs font-semibold text-white"
+              data-testid="active-subdomain-host"
+            >
+              {schoolUrl(activeSchool.subdomain)}
             </span>
           </div>
 
-          <div className="flex flex-nowrap items-center gap-2 overflow-x-auto py-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-visible">
-            <span className="shrink-0 text-xs text-marigold-400 mr-1">{t.switchSchoolLabel}:</span>
-            {schools.map((school) => {
-              const isCurrent = school.subdomain === activeSchool.subdomain;
-              return (
-                <button
-                  key={school.subdomain}
-                  type="button"
-                  onClick={() => handleSwitchSubdomain(school.subdomain)}
-                  className={`inline-flex min-h-11 shrink-0 items-center justify-center px-3.5 text-caption font-mono rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-                    isCurrent
-                      ? 'bg-marigold-500 text-peacock-950 font-bold shadow-sm'
-                      : 'bg-white/10 text-white hover:bg-white/20 hover:text-white'
-                  }`}
-                >
-                  {schoolLabel(school.subdomain)}
-                </button>
-              );
-            })}
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm lg:justify-end">
+              <span className="inline-flex items-center gap-1.5 text-navy-100">
+                <Phone className="w-4 h-4 text-brand-400" aria-hidden="true" />
+                <span className="text-navy-100/75">आधिकारिक व्हाट्सएप हेल्पलाइन</span>
+                <span className="font-mono font-semibold tabular-nums text-white">
+                  +{activeSchool.whatsappNumber}
+                </span>
+              </span>
+              <span className="inline-flex items-start gap-1.5 text-navy-100">
+                <GraduationCap className="w-4 h-4 shrink-0 text-brand-400 mt-0.5" aria-hidden="true" />
+                <span>
+                  <span className="text-navy-100/75">सत्र 2026-27 के लिए खुली कक्षाएं: </span>
+                  <span className="font-semibold text-white">{activeSchool.classes.join(' · ')}</span>
+                </span>
+              </span>
+            </div>
+
+            <div className="flex flex-nowrap items-center gap-2 overflow-x-auto py-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-visible lg:justify-end">
+              <span className="shrink-0 text-xs font-semibold text-brand-400 mr-1">
+                {t.switchSchoolLabel}:
+              </span>
+              {schools.map((school) => {
+                const isCurrent = school.subdomain === activeSchool.subdomain;
+                return (
+                  <button
+                    key={school.subdomain}
+                    type="button"
+                    onClick={() => handleSwitchSubdomain(school.subdomain)}
+                    className={`inline-flex min-h-11 shrink-0 items-center justify-center px-3.5 text-caption font-mono rounded-md transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-on-dark ${
+                      isCurrent
+                        ? 'bg-brand-500 text-navy-950 font-bold shadow-sm'
+                        : 'bg-white/10 text-white hover:bg-white/20'
+                    }`}
+                  >
+                    {schoolLabel(school.subdomain)}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       </div>
@@ -533,10 +559,10 @@ export default function PragyaMitraApp() {
         )}
       </main>
 
-      <footer className="bg-peacock-950 text-caption text-white/75 py-4 border-t border-white/10">
+      <footer className="bg-navy-950 text-caption text-white/75 py-4 border-t border-white/10">
         <div className="mx-auto flex w-full max-w-shell flex-col items-center justify-between gap-2 px-4 sm:px-6 sm:flex-row">
           <div className="flex items-center gap-2">
-            <Shield className="w-3.5 h-3.5 text-marigold-400" />
+            <Shield className="w-3.5 h-3.5 text-brand-400" />
             <span>
               प्रज्ञा मित्र (Pragya Mitra) — मल्टी-टेनेंट स्कूल एडमिशन इन्क्वायरी सिस्टम · प्रत्येक
               स्कूल का सबडोमेन और डेटा पूर्णतः स्वतंत्र है
@@ -566,7 +592,9 @@ function NavButton({
       aria-current={active ? 'page' : undefined}
       onClick={onClick}
       className={`inline-flex min-h-11 shrink-0 items-center rounded-control px-3 text-small transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-on-dark ${
-        active ? 'bg-white/10 font-bold text-white' : 'text-white/80 hover:text-white'
+        active
+          ? 'bg-brand-500 font-bold text-navy-950 shadow-sm'
+          : 'text-white/80 hover:bg-white/10 hover:text-white'
       }`}
     >
       {label}

@@ -20,7 +20,6 @@ import {
   Send,
   ShieldAlert,
 } from 'lucide-react';
-import { schoolLabel } from '../lib/app-config';
 import { ApiError } from '../lib/api-client';
 
 interface PublicAdmissionFormProps {
@@ -172,19 +171,13 @@ export function PublicAdmissionForm({
   }
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-      {/* बायां कॉलम: मुख्य पब्लिक एडमिशन फॉर्म या सबमिशन कन्फर्मेशन */}
-      <div className="lg:col-span-7 pm-card shadow-lift pm-rise p-6 sm:p-8">
-        <div className="inline-flex items-center rounded-full bg-warning-100 px-3 py-1 text-xs font-bold text-warning-800 mb-3">
-          {t.parentPortalKicker} · {schoolLabel(school.subdomain)}
-        </div>
-        <h1 className="text-2xl sm:text-3xl font-bold text-fg tracking-tight text-balance">
-          {lang === 'hi' ? school.displayNameHi : school.displayNameEn}
+    <div className="mx-auto w-full max-w-3xl space-y-6">
+      {/* मुख्य एडमिशन फॉर्म या सबमिशन कन्फर्मेशन */}
+      <div className="pm-card shadow-lift pm-rise p-6 sm:p-8">
+        <h1 className="font-display text-h1 font-bold text-navy-950">
+          {t.parentFormTitle}
         </h1>
-        <p className="mt-1 text-sm text-fg-muted">
-          {lang === 'hi' ? school.cityHi : school.cityEn} · {t.parentFormTitle}
-        </p>
-        <p className="mt-3 text-sm text-fg-muted leading-relaxed border-b border-border pb-5">
+        <p className="mt-2 text-sm text-fg-muted leading-relaxed border-b border-border pb-5">
           {t.parentFormDesc}
         </p>
 
@@ -214,7 +207,7 @@ export function PublicAdmissionForm({
               <button
                 type="button"
                 onClick={() => handleCopyRef(submittedLead.referenceNumber)}
-                className="inline-flex items-center gap-1.5 min-h-11 px-4 text-small font-medium text-fg bg-surface-muted hover:bg-peacock-100 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 min-h-11 px-4 text-small font-medium text-fg bg-surface-muted hover:bg-navy-100 rounded-lg transition-colors whitespace-nowrap shrink-0"
               >
                 <Copy className="w-3.5 h-3.5" />
                 <span>{copiedRef ? 'कॉपी हो गया (Copied)' : 'रेफरेंस कॉपी करें'}</span>
@@ -289,6 +282,7 @@ export function PublicAdmissionForm({
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="mt-6 space-y-5" noValidate>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label
                 htmlFor="student-name-input"
@@ -327,6 +321,7 @@ export function PublicAdmissionForm({
                 />
               </div>
             )}
+            </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
@@ -393,7 +388,7 @@ export function PublicAdmissionForm({
             <div className="pt-2">
               <label
                 htmlFor="admission-consent"
-                className="flex items-start gap-2.5 min-h-11 text-small text-fg-muted mb-4 cursor-pointer"
+                className="flex items-start gap-2.5 min-h-11 text-small text-fg-muted mb-4 cursor-pointer rounded-control border border-navy-100 bg-navy-50 p-3.5"
               >
                 <input
                   id="admission-consent"
@@ -421,7 +416,7 @@ export function PublicAdmissionForm({
                 type="submit"
                 disabled={submitting}
                 aria-busy={submitting}
-                className="pm-btn-marigold min-h-12 w-full sm:w-auto px-6"
+                className="pm-btn-amber min-h-12 w-full sm:w-auto px-6"
               >
                 {submitting ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -435,46 +430,10 @@ export function PublicAdmissionForm({
         )}
       </div>
 
-      {/* दायां कॉलम: स्कूल विवरण, उपलब्ध कक्षाएं और रेफरेंस नंबर स्टेटस ट्रैकर */}
-      <div className="lg:col-span-5 space-y-6">
-        <div className="pm-card pm-rise-1 p-6">
-          <h2 className="text-base font-bold text-peacock-950">
-            स्कूल प्रवेश जानकारी (School Admission Details)
-          </h2>
-          <div className="mt-3 space-y-2.5 text-small text-fg-muted">
-            <div className="flex items-center justify-between py-1.5 border-b border-border">
-              <span>स्कूल सबडोमेन (Subdomain)</span>
-              <span className="font-mono font-semibold text-fg">
-                {schoolLabel(school.subdomain)}
-              </span>
-            </div>
-            <div className="flex items-center justify-between py-1.5 border-b border-border">
-              <span>आधिकारिक व्हाट्सएप हेल्पलाइन</span>
-              <span className="font-mono tabular-nums font-semibold text-fg">
-                +{school.whatsappNumber}
-              </span>
-            </div>
-            <div className="flex items-center justify-between py-1.5 border-b border-border">
-              <span>उपलब्ध कक्षाएं (Configured Classes)</span>
-              <span className="font-mono tabular-nums font-semibold text-fg">
-                {school.classes.length}
-              </span>
-            </div>
-          </div>
-
-          <div className="mt-4">
-            <div className="text-xs font-medium text-fg-muted mb-2">
-              सत्र 2026-27 के लिए खुली कक्षाएं:
-            </div>
-            <div className="text-small text-fg leading-relaxed">
-              {school.classes.join(' · ')}
-            </div>
-          </div>
-        </div>
-
+      {/* रेफरेंस स्टेटस ट्रैकर (स्कूल विवरण अब page hero me hai) */}
         {school.features.referenceStatusLookup && (
           <div className="pm-card pm-rise-2 p-6">
-            <h2 className="text-base font-bold text-peacock-950">
+            <h2 className="text-base font-bold text-navy-950">
               {t.lookupRefHeading}
             </h2>
             <p className="mt-1 text-small text-fg-muted">
@@ -585,7 +544,6 @@ export function PublicAdmissionForm({
             )}
           </div>
         )}
-      </div>
     </div>
   );
 }
