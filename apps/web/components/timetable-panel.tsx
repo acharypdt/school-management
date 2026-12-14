@@ -470,7 +470,10 @@ export function TimetablePanel({
           <span>समय-सारिणी लोड हो रही है...</span>
         </div>
       ) : grouped.length === 0 ? (
-        <div className="pm-card p-10 text-center">
+        <div className="pm-card pm-empty">
+          <span className="pm-empty-icon" aria-hidden="true">
+            <CalendarRange className="w-6 h-6" aria-hidden="true" />
+          </span>
           <p className="text-small font-medium text-fg-muted">इस चयन के लिए कोई लेसन नहीं है।</p>
           <p className="text-small text-fg-muted mt-1">पहला लेसन जोड़कर सप्ताह की शुरुआत करें।</p>
         </div>

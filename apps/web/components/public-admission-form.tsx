@@ -8,6 +8,7 @@ import {
   PublicSchool,
   CreateLeadInput,
   SchoolAnnouncement,
+  isValidPhone,
   toDateKey,
 } from '@pragya/shared';
 import { LanguageMode, UI_TEXT } from '../lib/i18n';
@@ -66,6 +67,14 @@ export function PublicAdmissionForm({
     PublicReferenceStatus | null | 'NOT_FOUND'
   >(null);
   const [consent, setConsent] = useState(false);
+  // Inline field validation: galat field ke theek neeche error (aria-describedby
+  // se juda), poore form ka banner sirf server/consent galtiyon ke liye.
+  const [fieldErrors, setFieldErrors] = useState<{
+    studentName?: string;
+    parentName?: string;
+    phone?: string;
+  }>({});
+  const [consentError, setConsentError] = useState(false);
 
   // Derive valid selected class for the current school
   const selectedClassName = school.classes.includes(className)
@@ -76,10 +85,27 @@ export function PublicAdmissionForm({
     e.preventDefault();
     setErrorMsg(null);
 
+    const errors: typeof fieldErrors = {};
+    if (studentName.trim().length < 2) {
+      errors.studentName = 'कृपया छात्र का पूरा नाम दर्ज करें।';
+    }
+    if (school.visibleFields.parentName && parentName.trim().length < 2) {
+      errors.parentName = 'कृपया अभिभावक का नाम दर्ज करें।';
+    }
+    if (!isValidPhone(phone)) {
+      errors.phone = 'कृपया 10 अंकों का मान्य फ़ोन नंबर दर्ज करें।';
+    }
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      return;
+    }
+
     if (!consent) {
+      setConsentError(true);
       setErrorMsg('आगे बढ़ने के लिए डेटा उपयोग की सहमति दें।');
       return;
     }
+    setConsentError(false);
 
     setSubmitting(true);
 
@@ -120,7 +146,10 @@ export function PublicAdmissionForm({
   const handleLookup = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = lookupInput.trim().toUpperCase();
-    if (!cleaned || !lookupPhone.trim()) return;
+    if (!cleaned || !lookupPhone.trim()) {
+      setLookupError('कृपया रेफरेंस नंबर और फ़ोन नंबर दोनों दर्ज करें।');
+      return;
+    }
 
     setLookupLoading(true);
     setLookupError(null);
@@ -335,10 +364,20 @@ export function PublicAdmissionForm({
                 type="text"
                 required
                 value={studentName}
-                onChange={(e) => setStudentName(e.target.value)}
+                onChange={(e) => {
+                  setStudentName(e.target.value);
+                  setFieldErrors((previous) => ({ ...previous, studentName: undefined }));
+                }}
                 placeholder={t.studentNamePlaceholder}
                 className="pm-input"
+                aria-invalid={fieldErrors.studentName ? true : undefined}
+                aria-describedby={fieldErrors.studentName ? 'student-name-error' : undefined}
               />
+              {fieldErrors.studentName && (
+                <p id="student-name-error" className="pm-field-error">
+                  {fieldErrors.studentName}
+                </p>
+              )}
             </div>
 
             {school.visibleFields.parentName && (
@@ -355,10 +394,20 @@ export function PublicAdmissionForm({
                   required
                   autoComplete="name"
                   value={parentName}
-                  onChange={(e) => setParentName(e.target.value)}
+                  onChange={(e) => {
+                    setParentName(e.target.value);
+                    setFieldErrors((previous) => ({ ...previous, parentName: undefined }));
+                  }}
                   placeholder={t.parentNamePlaceholder}
                   className="pm-input"
+                  aria-invalid={fieldErrors.parentName ? true : undefined}
+                  aria-describedby={fieldErrors.parentName ? 'parent-name-error' : undefined}
                 />
+                {fieldErrors.parentName && (
+                  <p id="parent-name-error" className="pm-field-error">
+                    {fieldErrors.parentName}
+                  </p>
+                )}
               </div>
             )}
             </div>
@@ -378,10 +427,20 @@ export function PublicAdmissionForm({
                   autoComplete="tel"
                   inputMode="tel"
                   value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
+                  onChange={(e) => {
+                    setPhone(e.target.value);
+                    setFieldErrors((previous) => ({ ...previous, phone: undefined }));
+                  }}
                   placeholder={t.phonePlaceholder}
                   className="pm-input font-mono tabular-nums"
+                  aria-invalid={fieldErrors.phone ? true : undefined}
+                  aria-describedby={fieldErrors.phone ? 'phone-error' : undefined}
                 />
+                {fieldErrors.phone && (
+                  <p id="phone-error" className="pm-field-error">
+                    {fieldErrors.phone}
+                  </p>
+                )}
               </div>
 
               <div>
@@ -434,7 +493,12 @@ export function PublicAdmissionForm({
                   id="admission-consent"
                   type="checkbox"
                   checked={consent}
-                  onChange={(e) => setConsent(e.target.checked)}
+                  onChange={(e) => {
+                    setConsent(e.target.checked);
+                    if (e.target.checked) setConsentError(false);
+                  }}
+                  aria-invalid={consentError ? true : undefined}
+                  aria-describedby={consentError ? 'admission-consent-error' : undefined}
                   className="mt-0.5 h-5 w-5 shrink-0 rounded border-border-input accent-warning-700 cursor-pointer"
                 />
                 <span>
@@ -445,6 +509,12 @@ export function PublicAdmissionForm({
                   द्वारा उपयोग की जाएगी और किसी तीसरे पक्ष के साथ साझा नहीं की जाएगी।
                 </span>
               </label>
+
+              {consentError && (
+                <p id="admission-consent-error" className="pm-field-error mb-3">
+                  आगे बढ़ने के लिए सहमति बॉक्स पर टिक करें।
+                </p>
+              )}
 
               {errorMsg && (
                 <div role="alert" className="pm-alert-error mb-4">

@@ -192,9 +192,11 @@ export function SchoolsDirectory({ schools, lang, onSelectSchool }: SchoolsDirec
       </div>
 
       {filtered.length === 0 ? (
-        <div className="pm-card p-10 text-center">
-          <GraduationCap className="w-8 h-8 mx-auto text-fg-faint" aria-hidden="true" />
-          <p className="text-small font-medium text-fg-muted mt-3">
+        <div className="pm-card pm-empty">
+          <span className="pm-empty-icon" aria-hidden="true">
+            <GraduationCap className="w-6 h-6" aria-hidden="true" />
+          </span>
+          <p className="text-small font-medium text-fg-muted">
             {lang === 'hi'
               ? 'इस खोज से कोई स्कूल नहीं मिला।'
               : 'No school matches this search.'}

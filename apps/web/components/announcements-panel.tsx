@@ -440,7 +440,10 @@ export function AnnouncementsPanel({
             <span>सूचनाएं लोड हो रही हैं...</span>
           </div>
         ) : announcements.length === 0 ? (
-          <div className="p-10 text-center">
+          <div className="pm-empty">
+            <span className="pm-empty-icon" aria-hidden="true">
+              <Megaphone className="w-6 h-6" aria-hidden="true" />
+            </span>
             <p className="text-small font-medium text-fg-muted">अभी कोई सूचना नहीं है।</p>
             <p className="text-small text-fg-muted mt-1">
               पहली सूचना लिखकर अभिभावकों तक पहुँचाएं — वह पब्लिक सूची में अपने-आप दिखेगी।
