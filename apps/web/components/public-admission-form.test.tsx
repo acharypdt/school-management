@@ -225,6 +225,29 @@ describe('PublicAdmissionForm', () => {
     ).toBe('PM-TEST-000000-0000');
   });
 
+  it('shows inline field errors with aria-invalid on empty submit', async () => {
+    const user = userEvent.setup();
+    const { onSubmitInquiry } = renderForm();
+
+    await user.click(
+      screen.getByRole('button', { name: UI_TEXT.hi.submitButton })
+    );
+
+    expect(onSubmitInquiry).not.toHaveBeenCalled();
+    const nameInput = screen.getByLabelText(/Student Name/);
+    expect(nameInput.getAttribute('aria-invalid')).toBe('true');
+    expect(nameInput.getAttribute('aria-describedby')).toBe('student-name-error');
+    expect(screen.getByText('कृपया छात्र का पूरा नाम दर्ज करें।')).not.toBeNull();
+    const phoneInput = screen.getByLabelText(/Phone Number/);
+    expect(phoneInput.getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByText('कृपया 10 अंकों का मान्य फ़ोन नंबर दर्ज करें।')).not.toBeNull();
+
+    // Type karte hi us field ka error aur aria-invalid hat jata hai.
+    await user.type(nameInput, 'Aarav');
+    expect(nameInput.getAttribute('aria-invalid')).toBeNull();
+    expect(screen.queryByText('कृपया छात्र का पूरा नाम दर्ज करें।')).toBeNull();
+  });
+
   it('keeps the form closed when admission inquiries are disabled', () => {
     render(
       <PublicAdmissionForm

@@ -174,9 +174,11 @@ export function AuditTrailPanel({ school, isAuthenticated, lang }: AuditTrailPan
       )}
 
       {!error && !loading && entries.length === 0 && (
-        <div className="py-10 text-center">
-          <Activity className="mx-auto text-fg-muted" aria-hidden="true" />
-          <p className="mt-2 text-small text-fg-muted">अभी कोई गतिविधि दर्ज नहीं है।</p>
+        <div className="pm-empty">
+          <span className="pm-empty-icon" aria-hidden="true">
+            <Activity className="w-6 h-6" aria-hidden="true" />
+          </span>
+          <p className="text-small text-fg-muted">अभी कोई गतिविधि दर्ज नहीं है।</p>
         </div>
       )}
 

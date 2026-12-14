@@ -427,9 +427,11 @@ export function StudentsPanel({
             <span>छात्र सूची लोड हो रही है...</span>
           </div>
         ) : students.length === 0 ? (
-          <div className="p-10 text-center">
-            <GraduationCap className="w-8 h-8 mx-auto text-fg-faint" aria-hidden="true" />
-            <p className="text-small font-medium text-fg-muted mt-3">
+          <div className="pm-empty">
+            <span className="pm-empty-icon" aria-hidden="true">
+              <GraduationCap className="w-6 h-6" aria-hidden="true" />
+            </span>
+            <p className="text-small font-medium text-fg-muted">
               अभी कोई छात्र रिकॉर्ड नहीं है।
             </p>
             <p className="text-small text-fg-muted mt-1">

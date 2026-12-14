@@ -268,7 +268,10 @@ export function AttendancePanel({
             <span>रजिस्टर लोड हो रहा है...</span>
           </div>
         ) : entries.length === 0 ? (
-          <div className="p-10 text-center">
+          <div className="pm-empty">
+            <span className="pm-empty-icon" aria-hidden="true">
+              <CalendarCheck className="w-6 h-6" aria-hidden="true" />
+            </span>
             <p className="text-small font-medium text-fg-muted">
               इस कक्षा/तिथि के लिए कोई छात्र नहीं मिला।
             </p>
