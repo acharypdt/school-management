@@ -2,19 +2,22 @@
   "name": "pragya-mitra",
   "version": "1.0.0",
   "private": true,
-  "packageManager": "pnpm@12.22.0",
+  "workspaces": [
+    "apps/web",
+    "apps/api",
+    "packages/shared"
+  ],
   "scripts": {
-    "dev": "pnpm --filter @pragya/web dev",
-    "dev:api": "pnpm --filter @pragya/api dev",
-    "build": "pnpm --filter @pragya/api build && pnpm --filter @pragya/web build",
-    "typecheck": "pnpm -r --if-present typecheck",
-    "test": "pnpm -r --if-present test",
-    "lint": "pnpm --filter @pragya/web lint",
-    "db:generate": "pnpm --filter @pragya/api db:generate",
-    "db:migrate": "pnpm --filter @pragya/api db:migrate",
+    "dev": "npm run dev --workspace=apps/web",
+    "build": "npm run build --workspace=apps/web",
+    "start": "npm run start --workspace=apps/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "lint": "npm run lint --workspace=apps/web",
+    "db:generate": "npm run db:generate --workspace=apps/api",
+    "db:migrate": "npm run db:migrate --workspace=apps/api",
     "smoke": "node scripts/smoke-test.mjs",
-    "generate:headers": "node scripts/generate-headers.mjs",
-    "deploy:api": "pnpm --filter @pragya/api deploy"
+    "generate:headers": "node scripts/generate-headers.mjs"
   },
   "devDependencies": {
     "typescript": "5.9.3"

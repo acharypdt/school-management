@@ -208,6 +208,25 @@ export async function lookupReference(input: {
   });
 }
 
+export interface PublicResultsResponse {
+  admissionNo: string;
+  studentName: string;
+  className: string;
+  results: StudentResult[];
+  summary: ResultSummary;
+}
+
+export async function lookupPublicResults(input: {
+  schoolSubdomain: string;
+  admissionNo: string;
+  phone: string;
+}): Promise<PublicResultsResponse> {
+  return request<PublicResultsResponse>('/public-results', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
 export async function listLeads(query: LeadQueryInput = {}): Promise<AdminLeadsResponse> {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {

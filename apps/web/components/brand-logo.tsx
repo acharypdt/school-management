@@ -1,10 +1,9 @@
 import React from 'react';
 
 /**
- * Pragya Mitra brand mark: an open book cradling a lit scholar's lamp.
- * Pure SVG so it stays crisp at favicon size and never needs an image file.
+ * Pragya Mitra school crest: collegiate navy emblem with open book and scholar's lamp in gold.
  */
-export function BrandLogo({ size = 40 }: { size?: number }) {
+export function BrandLogo({ size = 38 }: { size?: number }) {
   return (
     <svg
       width={size}
@@ -14,30 +13,38 @@ export function BrandLogo({ size = 40 }: { size?: number }) {
       className="shrink-0"
     >
       <defs>
-        <linearGradient id="pm-navy" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#4338ca" />
-          <stop offset="100%" stopColor="#5b21b6" />
+        <linearGradient id="pm-crest-bg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#0f2342" />
+          <stop offset="100%" stopColor="#1e437a" />
         </linearGradient>
-        <linearGradient id="pm-flame" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#fcd34d" />
-          <stop offset="100%" stopColor="#f59e0b" />
+        <linearGradient id="pm-crest-gold" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#e8c36c" />
+          <stop offset="100%" stopColor="#c98a1a" />
         </linearGradient>
       </defs>
-      <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#pm-navy)" />
-      <rect x="2" y="2" width="60" height="60" rx="16" fill="none" stroke="#fbbf24" strokeOpacity="0.55" strokeWidth="1.5" />
+      <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#pm-crest-bg)" />
+      <rect
+        x="5"
+        y="5"
+        width="54"
+        height="54"
+        rx="11"
+        fill="none"
+        stroke="#dfa93c"
+        strokeOpacity="0.55"
+        strokeWidth="1.4"
+      />
       {/* open book */}
       <path
-        d="M32 42c-4.5-3-10-4-15-3.2V26c5-0.8 10.5 0.2 15 3.2 4.5-3 10-4 15-3.2v12.8c-5-0.8-10.5 0.2-15 3.2Z"
-        fill="#f8fafc"
+        d="M32 45c-4.8-3-10.4-4-15.6-3.1V28.5c5.2-0.8 10.8 0.2 15.6 3.2 4.8-3 10.4-4 15.6-3.2v13.4c-5.2-0.9-10.8 0.1-15.6 3.1Z"
+        fill="#faf9f6"
       />
-      <path d="M32 29.2v12.8" stroke="#d97706" strokeWidth="1.6" />
+      <path d="M32 31.7v13.3" stroke="#c98a1a" strokeWidth="1.6" />
       {/* scholar's lamp flame */}
       <path
-        d="M32 11c2.4 3 3.6 5 3.6 7.2a3.6 3.6 0 1 1-7.2 0C28.4 16 29.6 14 32 11Z"
-        fill="url(#pm-flame)"
+        d="M32 13c2.5 3 3.7 5.2 3.7 7.4a3.7 3.7 0 1 1-7.4 0c0-2.2 1.2-4.4 3.7-7.4Z"
+        fill="url(#pm-crest-gold)"
       />
-      <circle cx="20" cy="17" r="1.6" fill="#efd08a" opacity="0.85" />
-      <circle cx="44" cy="17" r="1.6" fill="#efd08a" opacity="0.85" />
     </svg>
   );
 }

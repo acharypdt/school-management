@@ -18,7 +18,11 @@ function getApp(env: Env): App {
 }
 
 export default {
-  fetch(request: Request, env: Env, executionCtx: ExecutionContext): Response | Promise<Response> {
+  fetch(
+    request: Request,
+    env: Env,
+    executionCtx?: { waitUntil(promise: Promise<unknown>): void; passThroughOnException(): void }
+  ): Response | Promise<Response> {
     return getApp(env).fetch(request, env, executionCtx);
   },
 };

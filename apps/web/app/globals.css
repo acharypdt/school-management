@@ -2,94 +2,89 @@
 
 /*
   =====================================================================
-  Pragya Mitra design system v2 — single source of truth (globals.css)
-  Sections: 1) TOKENS  2) BASE  3) SURFACES & BUTTONS  4) FORM FIELDS
-            5) ALERTS / BADGES / LABELS  6) TABLES  7) EMPTY STATES
-            8) MOTION  9) HELPERS
-  Full documentation: docs/DESIGN-SYSTEM.md
-  Naya pattern jodne se pehle doc padho — classes yahin bano,
-  components me hardcoded hex/px kabhi nahi.
+  Pragya Mitra — Academic Heritage & School Portal Design System
+  60% Alabaster Paper Canvas (#F8F7F4 / #FFFFFF)
+  30% Collegiate Navy (#0F2342) + Forest Slate (#144032) + Hairline Borders
+  10% Scholarly Gold (#C98A1A) & Role-Specific Functional Accents
   =====================================================================
-
-  Vibrant academic theme: deep indigo + violet carry the
-  brand surfaces, marigold-amber is the single CTA accent, and teal /
-  coral / pink tints appear ONLY as category colour (KPI tiles, badges,
-  avatars) so every module is recognisable at a glance. Hierarchy stays
-  indigo-first: colour never competes with the primary action.
-
-  Token NAMES are unchanged from the navy/gold theme (navy-*, brand-*),
-  only the values moved, so existing components keep working.
-  - navy-* now holds the indigo scale (600 = #4338CA: white text on it
-    and anything darker passes AA; navy-500 and lighter never carry
-    white text);
-  - brand-* now holds the marigold scale (500 = #F59E0B: always paired
-    with dark navy-950 text, never white).
-  Every text pairing below is WCAG AA on its surface.
 */
 
-/* ---------- 1) TOKENS (@theme) ---------- */
 @theme {
-  --color-navy-50: #eef2ff;
-  --color-navy-100: #e0e7ff;
-  --color-navy-200: #c7d2fe;
-  --color-navy-300: #a5b4fc;
-  --color-navy-400: #818cf8;
-  --color-navy-500: #6366f1;
-  --color-navy-600: #4338ca;
-  --color-navy-700: #3730a3;
-  --color-navy-800: #2e2766;
-  --color-navy-900: #211b45;
-  --color-navy-950: #171233;
+  /* Collegiate Navy scale (Institutional Primary) */
+  --color-navy-50: #f0f4fa;
+  --color-navy-100: #dce6f5;
+  --color-navy-200: #bccfe9;
+  --color-navy-300: #8fb0dc;
+  --color-navy-400: #5b87c6;
+  --color-navy-500: #3363a8;
+  --color-navy-600: #1e437a;
+  --color-navy-700: #16325c;
+  --color-navy-800: #12294c;
+  --color-navy-900: #0f2342;
+  --color-navy-950: #09162b;
 
-  --color-brand-50: #fffbeb;
-  --color-brand-100: #fef3c7;
-  --color-brand-200: #fde68a;
-  --color-brand-300: #fcd34d;
-  --color-brand-400: #fbbf24;
-  --color-brand-500: #f59e0b;
-  --color-brand-600: #d97706;
-  --color-brand-700: #b45309;
-  --color-brand-800: #92400e;
-  --color-brand-900: #78350f;
-  --color-brand-950: #451a03;
+  /* Academic Forest scale (Teacher / Faculty Workspace) */
+  --color-forest-50: #eff6f3;
+  --color-forest-100: #d7eae2;
+  --color-forest-200: #b2d5c6;
+  --color-forest-600: #1f644d;
+  --color-forest-700: #184e3c;
+  --color-forest-800: #144032;
+  --color-forest-900: #0e3025;
 
+  /* Scholarly Gold / Ochre scale (Primary CTA & Heritage Accent) */
+  --color-brand-50: #fdf9ef;
+  --color-brand-100: #f9efd4;
+  --color-brand-200: #f2dca4;
+  --color-brand-300: #e8c36c;
+  --color-brand-400: #dfa93c;
+  --color-brand-500: #c98a1a;
+  --color-brand-600: #aa6e12;
+  --color-brand-700: #8b5511;
+  --color-brand-800: #724414;
+  --color-brand-900: #5f3915;
+  --color-brand-950: #361d08;
+
+  /* Semantic Status Colors (strictly functional, paired with text labels) */
   --color-success-50: #ecfdf5;
   --color-success-100: #d1fae5;
   --color-success-200: #a7f3d0;
-  --color-success-600: #047a5c;
-  --color-success-700: #046c4e;
-  --color-success-800: #065f46;
+  --color-success-600: #047857;
+  --color-success-700: #065f46;
+  --color-success-800: #064e3b;
 
   --color-warning-50: #fffbeb;
   --color-warning-100: #fef3c7;
   --color-warning-200: #fde68a;
   --color-warning-600: #b45309;
-  --color-warning-700: #9c4808;
-  --color-warning-800: #92400e;
+  --color-warning-700: #92400e;
+  --color-warning-800: #78350f;
 
   --color-danger-50: #fef2f2;
   --color-danger-100: #fee2e2;
   --color-danger-200: #fecaca;
-  --color-danger-600: #c81e1e;
-  --color-danger-700: #a81c1c;
-  --color-danger-800: #991b1b;
+  --color-danger-600: #b91c1c;
+  --color-danger-700: #991b1b;
+  --color-danger-800: #7f1d1d;
 
-  --color-info-50: #f0f9ff;
-  --color-info-100: #e0f2fe;
-  --color-info-200: #bae6fd;
-  --color-info-600: #0273ad;
-  --color-info-700: #026093;
-  --color-info-800: #075985;
+  --color-info-50: #f0f6ff;
+  --color-info-100: #e0edff;
+  --color-info-200: #bfd8fe;
+  --color-info-600: #1d4ed8;
+  --color-info-700: #1e40af;
+  --color-info-800: #1e3a8a;
 
-  --color-fg: #1f1b3d;
-  --color-fg-muted: #504a77;
-  --color-fg-faint: #6b6390;
+  /* Warm Alabaster Neutrals (<5% saturation) */
+  --color-fg: #141b29;
+  --color-fg-muted: #4b5565;
+  --color-fg-faint: #6b7280;
   --color-surface: #ffffff;
-  --color-surface-muted: #f4f2fb;
-  --color-border: #cdc3ec;
-  --color-border-input: #8b81b8;
-  --color-focus: #4338ca;
-  --color-focus-on-dark: #fbbf24;
+  --color-surface-muted: #f8f7f4;
+  --color-surface-subtle: #f1efe9;
+  --color-border: #e5e2da;
+  --color-border-input: #c6c1b6;
+  --color-focus: #1e437a;
+  --color-focus-on-dark: #dfa93c;
 
   --font-sans: var(--font-devanagari), var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-devanagari), var(--font-fraunces), Georgia, serif;
@@ -97,115 +92,112 @@
   --spacing-touch: 2.75rem;
   --spacing-field: 3rem;
 
-  --radius-card: 1.25rem;
-  --radius-control: 0.75rem;
+  --radius-card: 0.875rem;
+  --radius-control: 0.5rem;
   --radius-chip: 999px;
 
-  --shadow-card: 0 1px 2px rgb(49 46 129 / 0.06), 0 8px 24px -8px rgb(99 102 241 / 0.16), 0 24px 48px -24px rgb(76 29 149 / 0.14);
-  --shadow-lift: 0 2px 4px rgb(49 46 129 / 0.08), 0 16px 32px -12px rgb(99 102 241 / 0.28), 0 32px 64px -24px rgb(76 29 149 / 0.22);
-  --shadow-header: 0 10px 30px -15px rgb(23 18 51 / 0.55);
+  --shadow-card: 0 1px 2px rgb(15 35 66 / 0.04), 0 4px 16px -6px rgb(15 35 66 / 0.06);
+  --shadow-lift: 0 4px 12px -2px rgb(15 35 66 / 0.08), 0 16px 32px -12px rgb(15 35 66 / 0.12);
+  --shadow-header: 0 1px 3px rgb(15 35 66 / 0.08);
 
-  --container-shell: 80rem;
+  --container-shell: 78rem;
 
-  --text-display: clamp(1.75rem, 2.5vw + 1rem, 2.25rem);
-  --text-display--line-height: 1.3;
+  --text-display: clamp(2rem, 3.2vw + 1rem, 3.25rem);
+  --text-display--line-height: 1.18;
   --text-h1: 1.5rem;
-  --text-h1--line-height: 1.35;
+  --text-h1--line-height: 1.3;
   --text-h2: 1.125rem;
-  --text-h2--line-height: 1.4;
+  --text-h2--line-height: 1.38;
   --text-body: 1rem;
   --text-body--line-height: 1.65;
   --text-small: 0.875rem;
-  --text-small--line-height: 1.6;
+  --text-small--line-height: 1.55;
   --text-caption: 0.75rem;
-  --text-caption--line-height: 1.55;
+  --text-caption--line-height: 1.5;
 
-  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
-  --animate-fade-up: fade-up 0.45s var(--ease-out-soft) both;
+  --ease-out-soft: cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-fade-up: fade-up 0.35s var(--ease-out-soft) both;
 }
 
-/* ---------- base ---------- */
+/* ---------- Base ---------- */
 body {
   @apply bg-surface-muted text-fg font-sans;
-  /* Cleaner canvas: no texture, solid soft lavender-gray for a calmer premium feel. */
   background-color: var(--color-surface-muted);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* ---------- reusable surfaces ---------- */
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+/* ---------- Reusable Academic Surfaces ---------- */
 .pm-card {
   @apply rounded-card border border-border bg-white shadow-card;
-  transition: box-shadow 200ms var(--ease-out-soft), transform 200ms var(--ease-out-soft);
+  transition: box-shadow 180ms var(--ease-out-soft), border-color 180ms var(--ease-out-soft);
 }
+
 .pm-hero {
-  background:
-    radial-gradient(1200px 600px at 10% -30%, rgb(245 158 11 / 0.18), transparent 60%),
-    radial-gradient(900px 500px at 95% -10%, rgb(124 58 237 / 0.22), transparent 60%),
-    linear-gradient(180deg, #171233 0%, #1e1b4b 55%, #312e81 100%);
+  background: linear-gradient(135deg, #09162b 0%, #0f2342 58%, #16325c 100%);
 }
+
 .pm-glass-bar {
-  @apply sticky top-0 z-40 border-b border-white/10;
-  background: #171233;
+  @apply sticky top-0 z-40 border-b border-border bg-white/95 backdrop-blur-md;
 }
-@supports not (backdrop-filter: blur(1px)) {
-  .pm-glass-bar {
-    background: #211b45;
-  }
-}
-/* ---------- 4) FORM FIELDS ---------- */
+
+/* ---------- Form Fields ---------- */
 .pm-input {
-  @apply w-full rounded-control border border-border-input bg-white px-4 min-h-12 text-base text-navy-950 transition placeholder:text-fg-faint focus-visible:border-navy-600 focus-visible:ring-2 focus-visible:ring-focus/40 focus-visible:outline-none sm:text-sm;
+  @apply w-full rounded-control border border-border-input bg-white px-3.5 min-h-11 text-base text-fg transition placeholder:text-fg-faint focus-visible:border-navy-600 focus-visible:ring-2 focus-visible:ring-focus/25 focus-visible:outline-none sm:text-sm;
 }
-/* Native select: apna tokenized chevron (browser ka default kinare se chipka
-   nahi dikhega); keyboard parity native select ki hi rehti hai. */
+
 select.pm-input {
   appearance: none;
   -webkit-appearance: none;
-  padding-right: 2.75rem;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%233730a3' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  padding-right: 2.5rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2316325c' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
-  background-position: right 0.85rem center;
+  background-position: right 0.75rem center;
   background-size: 1rem 1rem;
 }
-/* Search inputs: magnifier icon ke liye zyada left padding. plain class
-   selector isliye: .pm-input ka px-4 utilities-layer ke pl-11 ko hara deta hai. */
+
+input.pm-input.pl-10 {
+  padding-left: 2.5rem;
+}
+
 input.pm-input.pl-11 {
   padding-left: 2.75rem;
 }
-/* Focus fallback: jo control apni ring class nahi rakhta (plain icon buttons,
-   links), use bhi visible 2px ring mile. Utilities layer ki outline-none
-   classes (pm-* buttons/nav) isse upar jeetengi, taaki double ring na bane. */
+
 @layer base {
   :focus-visible {
     outline: 2px solid var(--color-focus);
     outline-offset: 2px;
   }
-  .pm-glass-bar :focus-visible,
   .pm-hero :focus-visible {
     outline-color: var(--color-focus-on-dark);
   }
 }
+
+/* ---------- Buttons ---------- */
 .pm-btn-primary {
-  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-control px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus;
-  /* dono ends AA-safe: white text #3730A3 aur #5B21B6 dono par >= 7:1 */
-  background: linear-gradient(135deg, #3730a3 0%, #4338ca 55%, #5b21b6 100%);
+  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-control bg-navy-900 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-navy-800 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus whitespace-nowrap shrink-0;
 }
-.pm-btn-primary:hover {
-  filter: brightness(1.12);
-}
+
 .pm-btn-amber {
-  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-control px-5 py-2.5 text-sm font-bold text-navy-950 shadow-sm transition disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus;
-  /* marigold gradient: dark ink teeno stops par AA pass karta hai */
-  background: linear-gradient(135deg, #fcd34d 0%, #f59e0b 55%, #f97316 100%);
+  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-control bg-brand-400 px-5 py-2.5 text-sm font-semibold text-navy-950 transition hover:bg-brand-300 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus whitespace-nowrap shrink-0;
 }
-.pm-btn-amber:hover {
-  filter: brightness(1.06);
+
+.pm-btn-forest {
+  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-control bg-forest-800 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-forest-700 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus whitespace-nowrap shrink-0;
 }
+
 .pm-btn-ghost {
-  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-control border border-navy-200 bg-white px-4 py-2 text-sm font-semibold text-navy-800 transition hover:bg-navy-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-60;
+  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-control border border-border bg-white px-4 py-2 text-sm font-medium text-fg transition hover:bg-surface-subtle hover:border-border-input focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-60 whitespace-nowrap shrink-0;
 }
-/* ---------- 5) ALERTS / BADGES / LABELS ---------- */
+
+/* ---------- Alerts / Labels / Inline Validation ---------- */
 .pm-alert-error {
   @apply rounded-control border border-danger-200 bg-danger-50 p-3.5 text-small font-medium text-danger-800;
 }
@@ -224,9 +216,6 @@ input.pm-input.pl-11 {
 .pm-helper {
   @apply text-caption text-fg-muted mt-1;
 }
-/* Inline field validation: galat field par danger border (aria-invalid se
-   trigger) + field ke theek neeche error text, aria-describedby se juda.
-   Server/badi galtiyan phir bhi pm-alert-* banner me aati hain. */
 .pm-input[aria-invalid="true"] {
   @apply border-danger-600;
 }
@@ -234,105 +223,84 @@ input.pm-input.pl-11 {
   @apply mt-1.5 text-caption font-medium text-danger-700;
 }
 
-/* active nav pill / selected switcher: marigold gradient, dark ink */
+/* Selected states for internal dashboard controls */
 .pm-pill-amber {
-  background: linear-gradient(135deg, #fcd34d 0%, #f59e0b 60%, #f97316 100%);
-  @apply text-navy-950 font-bold shadow-sm;
+  @apply bg-brand-400 text-navy-950 font-semibold;
 }
-/* selected filter tile (admin): gehra indigo-violet gradient, safed text AA-safe */
 .pm-selected-dark {
-  background: linear-gradient(135deg, #3730a3 0%, #4338ca 55%, #5b21b6 100%);
-  @apply text-white border-transparent shadow-sm;
+  @apply bg-navy-900 text-white border-navy-900;
 }
 
-/* KPI tiles: upar wali patti ka rang tile ke hisaab se (--kpi-grad) */
+/* Clean flat KPI framing (replaces flashy top rainbow stripes) */
 .pm-kpi-accent {
-  --kpi-grad: linear-gradient(90deg, #4338ca, #7c3aed);
   position: relative;
-  overflow: hidden;
 }
-.pm-kpi-accent::after {
-  content: "";
-  position: absolute;
-  inset-inline: 0;
-  top: 0;
-  height: 4px;
-  background: var(--kpi-grad);
+.pm-kpi-violet,
+.pm-kpi-teal,
+.pm-kpi-coral,
+.pm-kpi-pink,
+.pm-kpi-amber,
+.pm-kpi-green {
+  /* Restrained single-elevation surfaces */
 }
-.pm-kpi-violet { --kpi-grad: linear-gradient(90deg, #7c3aed, #a855f7); }
-.pm-kpi-teal { --kpi-grad: linear-gradient(90deg, #0f766e, #14b8a6); }
-.pm-kpi-coral { --kpi-grad: linear-gradient(90deg, #e11d48, #fb7185); }
-.pm-kpi-pink { --kpi-grad: linear-gradient(90deg, #be185d, #ec4899); }
-.pm-kpi-amber { --kpi-grad: linear-gradient(90deg, #d97706, #f59e0b); }
-.pm-kpi-green { --kpi-grad: linear-gradient(90deg, #047857, #10b981); }
 
-/* Directory hierarchy: admissions-open card featured (moti marigold-indigo
-   patti + halki warm wash + lift shadow); baaki cards quiet patti par.
-   Status text badge se hi samajh aata hai — rang akela indicator nahi. */
 .pm-card-featured {
-  background-image: linear-gradient(180deg, rgb(245 158 11 / 0.09), rgb(245 158 11 / 0) 42%);
-  @apply shadow-lift;
+  @apply border-navy-200 bg-white;
 }
-.pm-card-featured::after {
-  height: 6px;
-  background: linear-gradient(90deg, #d97706, #f59e0b, #7c3aed);
-}
-.pm-card-quiet::after {
-  height: 3px;
-  opacity: 0.55;
+.pm-card-quiet {
+  @apply border-border bg-white;
 }
 
-/* KPI icon chips: halka tint + gehra icon rang (AA: text/icon 3:1+, aksar 7:1) */
+/* Restrained monochrome / tinted icon tiles for internal modules */
 .pm-kpi-icon {
-  @apply inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl;
+  @apply inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg;
 }
-.pm-kpi-icon-indigo { @apply bg-navy-100 text-navy-700; }
-.pm-kpi-icon-violet { @apply bg-violet-100 text-violet-800; }
-.pm-kpi-icon-teal { @apply bg-teal-100 text-teal-800; }
-.pm-kpi-icon-coral { @apply bg-rose-100 text-rose-800; }
-.pm-kpi-icon-pink { @apply bg-pink-100 text-pink-800; }
-.pm-kpi-icon-amber { @apply bg-amber-100 text-amber-800; }
-.pm-kpi-icon-green { @apply bg-emerald-100 text-emerald-800; }
+.pm-kpi-icon-indigo { @apply bg-navy-50 text-navy-700; }
+.pm-kpi-icon-violet { @apply bg-navy-50 text-navy-700; }
+.pm-kpi-icon-teal { @apply bg-forest-50 text-forest-700; }
+.pm-kpi-icon-coral { @apply bg-danger-50 text-danger-700; }
+.pm-kpi-icon-pink { @apply bg-danger-50 text-danger-700; }
+.pm-kpi-icon-amber { @apply bg-brand-50 text-brand-700; }
+.pm-kpi-icon-green { @apply bg-success-50 text-success-700; }
 
-/* category badges: halka tint + gehra text, hamesha AA-safe jodi */
+/* Subtle inline text status labels (kept compatible with existing module tables) */
 .pm-badge {
-  @apply inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-caption font-bold;
+  @apply inline-flex items-center gap-1 rounded px-2 py-0.5 text-caption font-semibold;
 }
-.pm-badge-indigo { @apply bg-navy-100 text-navy-800; }
-.pm-badge-violet { @apply bg-violet-100 text-violet-800; }
-.pm-badge-teal { @apply bg-teal-100 text-teal-800; }
-.pm-badge-coral { @apply bg-rose-100 text-rose-800; }
-.pm-badge-pink { @apply bg-pink-100 text-pink-800; }
-.pm-badge-amber { @apply bg-amber-100 text-amber-800; }
-.pm-badge-green { @apply bg-emerald-100 text-emerald-800; }
-.pm-badge-sky { @apply bg-sky-100 text-sky-800; }
+.pm-badge-indigo { @apply bg-navy-50 text-navy-800; }
+.pm-badge-violet { @apply bg-navy-50 text-navy-800; }
+.pm-badge-teal { @apply bg-forest-50 text-forest-800; }
+.pm-badge-coral { @apply bg-danger-50 text-danger-800; }
+.pm-badge-pink { @apply bg-danger-50 text-danger-800; }
+.pm-badge-amber { @apply bg-brand-100 text-brand-900; }
+.pm-badge-green { @apply bg-success-100 text-success-800; }
+.pm-badge-sky { @apply bg-info-50 text-info-800; }
 
-/* school directory avatar: gradient inline style (subdomain hash) se aata hai */
 .pm-avatar {
-  @apply inline-flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl text-white shadow-card;
+  @apply inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-lg text-white;
 }
 
-/* ---------- 6) TABLES ---------- */
-/* professional data table: quiet zebra rows, header tint stays in markup */
+/* ---------- Tables ---------- */
+.pm-table {
+  font-variant-numeric: tabular-nums;
+}
 .pm-table tbody tr:nth-child(even) {
-  background-color: #f5f3ff;
+  background-color: #faf9f6;
 }
 
-/* ---------- 7) EMPTY STATES ---------- */
-/* Khaali list/table ke liye sthayi pattern: icon chip + ek saaf line +
-   jahan zaruri ho agla kadam (CTA text). Rang akela signal nahi hota. */
+/* ---------- Empty States ---------- */
 .pm-empty {
   @apply flex flex-col items-center justify-center gap-1.5 px-6 py-10 text-center;
 }
 .pm-empty-icon {
-  @apply inline-flex h-12 w-12 items-center justify-center rounded-full bg-navy-50 text-navy-700 mb-1;
+  @apply inline-flex h-12 w-12 items-center justify-center rounded-lg bg-surface-subtle text-navy-700 mb-1;
 }
 
-/* ---------- 8) MOTION ---------- */
+/* ---------- Motion ---------- */
 @keyframes fade-up {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -342,23 +310,13 @@ input.pm-input.pl-11 {
 
 @media (prefers-reduced-motion: no-preference) {
   .pm-rise {
-    animation: fade-up 0.45s var(--ease-out-soft) both;
+    animation: fade-up 0.25s var(--ease-out-soft) both;
   }
   .pm-rise-1 {
-    animation-delay: 70ms;
+    animation-delay: 50ms;
   }
   .pm-rise-2 {
-    animation-delay: 140ms;
-  }
-}
-
-@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .pm-tilt {
-    transition: transform 0.25s var(--ease-out-soft);
-  }
-  .pm-tilt:hover {
-    transform: perspective(900px) rotateX(1.5deg) rotateY(-1.5deg) translateY(-2px);
-    @apply shadow-lift;
+    animation-delay: 100ms;
   }
 }
 
@@ -376,13 +334,13 @@ input.pm-input.pl-11 {
   }
 }
 
-/* ---------- 9) HELPERS: slim, branded scrollbars for tables/panels ---------- */
+/* ---------- Scrollbars ---------- */
 *::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
 }
 *::-webkit-scrollbar-thumb {
-  background: rgb(67 56 202 / 0.45);
+  background: rgb(15 35 66 / 0.22);
   border-radius: 999px;
 }
 *::-webkit-scrollbar-track {

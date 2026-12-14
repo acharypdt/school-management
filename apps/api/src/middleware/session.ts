@@ -73,15 +73,15 @@ export function setSessionCookie(
   token: string,
   env: Env
 ): void {
-  const isHttps = new URL(c.req.url).protocol === 'https:';
+  const forwardedProto = c.req.header('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase();
+  const isHttps = forwardedProto === 'https' || new URL(c.req.url).protocol === 'https:';
   const domain = env.SESSION_COOKIE_DOMAIN?.trim();
   setCookie(c, SESSION_COOKIE, token, {
     httpOnly: true,
-    // SESSION_COOKIE_DOMAIN set hai to cookie cross-site (SameSite=None) jati
-    // hai — browsers use plain HTTP par reject karte hain, isliye hamesha
-    // Secure rakho, chahe request URL abhi http: dikhe (dev proxy wagera).
+    // SESSION_COOKIE_DOMAIN ya HTTPS proxy (iframe) par cookie cross-site
+    // (SameSite=None; Secure) chahiye; plain HTTP localhost par Lax chalta hai.
     secure: isHttps || Boolean(domain),
-    sameSite: domain ? 'None' : 'Lax',
+    sameSite: isHttps || Boolean(domain) ? 'None' : 'Lax',
     domain: domain || undefined,
     path: '/',
     maxAge: SESSION_TTL_SECONDS,
