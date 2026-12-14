@@ -5,6 +5,7 @@ import type {
   AttendanceRecord,
   SchoolAnnouncement,
   SchoolExam,
+  SchoolFeeStructure,
   SchoolLesson,
   SchoolParent,
   SchoolStaffMember,
@@ -14,10 +15,12 @@ import type {
 import {
   AnnouncementConflictError,
   DuplicateAdmissionError,
+  DuplicateFeeStructureError,
   DuplicateReferenceError,
   DuplicateStaffCodeError,
   DuplicatePhoneError,
   ExamConflictError,
+  FeeStructureConflictError,
   LeadConflictError,
   LessonConflictError,
   ParentConflictError,
@@ -1291,6 +1294,241 @@ describe('DrizzleRepository — exams', () => {
 
     await db.delete(schools).where(eq(schools.subdomain, 'testalpha'));
     expect(await repository.findExamById('testalpha', saved.id)).toBeNull();
+  });
+});
+
+describe('DrizzleRepository — fees', () => {
+  function makeFeeStructure(
+    overrides: Partial<SchoolFeeStructure> & { schoolSubdomain: string; title: string }
+  ): SchoolFeeStructure {
+    const now = '2026-06-15T08:00:00.000Z';
+    return {
+      id: crypto.randomUUID(),
+      className: 'Class 1',
+      amountPaise: 100000,
+      frequency: 'MONTHLY',
+      academicYear: '2026-27',
+      dueDate: null,
+      active: true,
+      notes: '',
+      version: 0,
+      createdAt: now,
+      updatedAt: now,
+      ...overrides,
+    };
+  }
+
+  it('creates structures, enforces per-school uniqueness and filters lists', async () => {
+    const { repository } = ctx;
+    await repository.createSchool(baseSchool);
+    await repository.createSchool({
+      ...baseSchool,
+      subdomain: 'testbeta',
+      adminEmail: 'beta@example.com',
+    });
+
+    const structure = await repository.createFeeStructure(
+      makeFeeStructure({ schoolSubdomain: 'testalpha', title: 'मासिक शुल्क' })
+    );
+    expect(structure.version).toBe(0);
+    expect(structure.amountPaise).toBe(100000);
+
+    // Wahi naam/class/year dobara — DB unique constraint.
+    await expect(
+      repository.createFeeStructure(
+        makeFeeStructure({ schoolSubdomain: 'testalpha', title: 'मासिक शुल्क' })
+      )
+    ).rejects.toBeInstanceOf(DuplicateFeeStructureError);
+
+    // Dusre school me wahi naam chalega (tenant isolation).
+    await repository.createFeeStructure(
+      makeFeeStructure({ schoolSubdomain: 'testbeta', title: 'मासिक शुल्क' })
+    );
+
+    const onlyActiveYear = await repository.listFeeStructuresPage('testalpha', {
+      academicYear: '2026-27',
+      active: true,
+      limit: 10,
+      offset: 0,
+    });
+    expect(onlyActiveYear.totalCount).toBe(1);
+
+    expect((await repository.findFeeStructureById('testalpha', structure.id))?.id).toBe(
+      structure.id
+    );
+    expect(await repository.findFeeStructureById('testbeta', structure.id)).toBeNull();
+    expect(await repository.findFeeStructureById('testalpha', 'not-a-uuid')).toBeNull();
+  });
+
+  it('updates with version conflict, deactivates and isolates tenants', async () => {
+    const { repository, db } = ctx;
+    await repository.createSchool(baseSchool);
+    await repository.createSchool({
+      ...baseSchool,
+      subdomain: 'testbeta',
+      adminEmail: 'beta@example.com',
+    });
+    const saved = await repository.createFeeStructure(
+      makeFeeStructure({ schoolSubdomain: 'testalpha', title: 'Transport Fee' })
+    );
+
+    const updated = await repository.updateFeeStructure('testalpha', saved.id, {
+      amountPaise: 150000,
+      updatedAt: '2026-06-20T08:00:00.000Z',
+      expectedVersion: 0,
+    });
+    expect(updated?.version).toBe(1);
+    expect(updated?.amountPaise).toBe(150000);
+
+    await expect(
+      repository.updateFeeStructure('testalpha', saved.id, {
+        title: 'Stale',
+        updatedAt: '2026-06-20T08:01:00.000Z',
+        expectedVersion: 0,
+      })
+    ).rejects.toBeInstanceOf(FeeStructureConflictError);
+
+    expect(
+      await repository.updateFeeStructure('testbeta', saved.id, {
+        title: 'Hijack',
+        updatedAt: '2026-06-20T08:02:00.000Z',
+      })
+    ).toBeNull();
+
+    const deactivated = await repository.updateFeeStructure('testalpha', saved.id, {
+      active: false,
+      updatedAt: '2026-06-21T08:00:00.000Z',
+      expectedVersion: 1,
+    });
+    expect(deactivated?.active).toBe(false);
+
+    // School delete par structures cascade ho jate hain.
+    await db.delete(schools).where(eq(schools.subdomain, 'testalpha'));
+    expect(await repository.findFeeStructureById('testalpha', saved.id)).toBeNull();
+  });
+
+  it('assigns sequential per-school receipts and lists a student ledger', async () => {
+    const { repository } = ctx;
+    await repository.createSchool(baseSchool);
+    await repository.createSchool({
+      ...baseSchool,
+      subdomain: 'testbeta',
+      adminEmail: 'beta@example.com',
+    });
+    const student = await repository.createStudent(
+      makeStudent({ admissionNo: 'ADM-001', schoolSubdomain: 'testalpha' })
+    );
+    const betaStudent = await repository.createStudent(
+      makeStudent({ admissionNo: 'ADM-001', schoolSubdomain: 'testbeta' })
+    );
+    const structure = await repository.createFeeStructure(
+      makeFeeStructure({ schoolSubdomain: 'testalpha', title: 'मासिक शुल्क' })
+    );
+
+    const basePayment = {
+      schoolSubdomain: 'testalpha',
+      studentId: student.id,
+      structureId: structure.id,
+      amountPaise: 100000,
+      kind: 'PAYMENT' as const,
+      mode: 'UPI' as const,
+      paidAt: '2026-06-15',
+      notes: '',
+      recordedBy: 'admin:testalpha',
+      createdAt: '2026-06-15T08:00:00.000Z',
+    };
+    const first = await repository.createFeePayment({
+      ...basePayment,
+      id: crypto.randomUUID(),
+    });
+    const second = await repository.createFeePayment({
+      ...basePayment,
+      id: crypto.randomUUID(),
+      amountPaise: -20000,
+      kind: 'REFUND',
+      paidAt: '2026-06-16',
+    });
+    expect(first.receiptNo).toBe('RCP-0001');
+    expect(second.receiptNo).toBe('RCP-0002');
+
+    // Dusre school ki sequence alag se shuru hoti hai.
+    const betaFirst = await repository.createFeePayment({
+      ...basePayment,
+      id: crypto.randomUUID(),
+      schoolSubdomain: 'testbeta',
+      studentId: betaStudent.id,
+      structureId: null,
+      recordedBy: 'admin:testbeta',
+    });
+    expect(betaFirst.receiptNo).toBe('RCP-0001');
+
+    const ledger = await repository.listFeePaymentsByStudent('testalpha', student.id);
+    expect(ledger.map((payment) => payment.receiptNo)).toEqual(['RCP-0002', 'RCP-0001']);
+    expect(await repository.listFeePaymentsByStudent('testbeta', student.id)).toEqual([]);
+    expect(await repository.listFeePaymentsByStudent('testalpha', 'not-a-uuid')).toEqual([]);
+  });
+
+  it('computes dues from elapsed periods minus signed collections', async () => {
+    const { repository } = ctx;
+    await repository.createSchool(baseSchool);
+    const student = await repository.createStudent(
+      makeStudent({ admissionNo: 'ADM-001', schoolSubdomain: 'testalpha' })
+    );
+
+    await repository.createFeeStructure(
+      makeFeeStructure({ schoolSubdomain: 'testalpha', title: 'मासिक शुल्क', amountPaise: 100000 })
+    );
+    await repository.createFeeStructure(
+      makeFeeStructure({
+        schoolSubdomain: 'testalpha',
+        title: 'प्रवेश शुल्क',
+        amountPaise: 50000,
+        frequency: 'ONE_TIME',
+      })
+    );
+    // Band (inactive) sir dues me nahi gina jata.
+    await repository.createFeeStructure(
+      makeFeeStructure({
+        schoolSubdomain: 'testalpha',
+        title: 'पुराना शुल्क',
+        amountPaise: 99900,
+        active: false,
+      })
+    );
+
+    await repository.createFeePayment({
+      id: crypto.randomUUID(),
+      schoolSubdomain: 'testalpha',
+      studentId: student.id,
+      structureId: null,
+      amountPaise: 150000,
+      kind: 'PAYMENT',
+      mode: 'CASH',
+      paidAt: '2026-06-10',
+      notes: '',
+      recordedBy: 'admin:testalpha',
+      createdAt: '2026-06-10T08:00:00.000Z',
+    });
+
+    // Aug 2026 tak 5 mahine: 5 × ₹1000 + ₹500 ek-mushht = ₹5500 expected.
+    const rows = await repository.listFeeDues('testalpha', {
+      academicYear: '2026-27',
+      asOf: '2026-08-31',
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      studentId: student.id,
+      expectedPaise: 550000,
+      collectedPaise: 150000,
+      balancePaise: 400000,
+    });
+
+    const otherClass = await repository.listFeeDues('testalpha', {
+      className: 'Class 2',
+      academicYear: '2026-27',
+      asOf: '2026-08-31',
+    });
+    expect(otherClass).toEqual([]);
   });
 });
 

@@ -33,6 +33,8 @@ import {
   createAnnouncementSchema,
   createAttendanceSchema,
   createExamSchema,
+  createFeePaymentSchema,
+  createFeeStructureSchema,
   createLeadSchema,
   createLessonSchema,
   createParentSchema,
@@ -40,6 +42,8 @@ import {
   createStaffSchema,
   createStudentSchema,
   examQuerySchema,
+  feeDuesQuerySchema,
+  feeStructureQuerySchema,
   forgotPasswordSchema,
   isoDateSchema,
   leadQuerySchema,
@@ -57,6 +61,7 @@ import {
   updateAnnouncementSchema,
   updateAttendanceSchema,
   updateExamSchema,
+  updateFeeStructureSchema,
   updateLeadSchema,
   updateLessonSchema,
   updateParentSchema,
@@ -70,10 +75,13 @@ import {
   DrizzleRepository,
   AnnouncementConflictError,
   DuplicateAdmissionError,
+  DuplicateFeeStructureError,
   DuplicatePhoneError,
+  DuplicateReceiptError,
   DuplicateReferenceError,
   DuplicateStaffCodeError,
   ExamConflictError,
+  FeeStructureConflictError,
   isUniqueViolation,
   LeadConflictError,
   LessonConflictError,
@@ -1767,6 +1775,229 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
     return c.json({ ok: true });
   });
 
+  // ─── Fees (shulk sir + bhugtan ledger + dues) ───
+
+  app.post('/api/admin/fee-structures', async (c) => {
+    const session = c.get('session');
+    const school = await requireSessionSchool(repository, session.sub, session.subdomain);
+    const input = createFeeStructureSchema.parse(await readJson(c));
+    if (!school.classes.includes(input.className)) {
+      throw new AppError(400, 'INVALID_CLASS', 'कृपया मान्य कक्षा चुनें।');
+    }
+
+    const nowIso = new Date().toISOString();
+    let structure;
+    try {
+      structure = await repository.createFeeStructure({
+        id: crypto.randomUUID(),
+        schoolSubdomain: session.subdomain,
+        title: input.title,
+        className: input.className,
+        amountPaise: input.amountPaise,
+        frequency: input.frequency,
+        academicYear: input.academicYear,
+        dueDate: input.dueDate ?? null,
+        active: input.active,
+        notes: input.notes,
+        version: 0,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      });
+    } catch (error) {
+      if (error instanceof DuplicateFeeStructureError) {
+        throw new AppError(
+          409,
+          'DUPLICATE_FEE_STRUCTURE',
+          'इस कक्षा और शैक्षणिक वर्ष में इसी नाम का शुल्क पहले से है।'
+        );
+      }
+      throw error;
+    }
+
+    await audit(session.subdomain, 'fee_structure.created', 'fee_structure', structure.id, {
+      title: structure.title,
+      className: structure.className,
+      amountPaise: structure.amountPaise,
+      frequency: structure.frequency,
+      academicYear: structure.academicYear,
+    });
+    return c.json({ structure }, 201);
+  });
+
+  app.get('/api/admin/fee-structures', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+    const query = parseFeeStructureQuery(c);
+    const limit = clampPageSize(c.req.query('limit'));
+    const offset = clampOffset(c.req.query('offset'));
+    const pageResult = await repository.listFeeStructuresPage(session.subdomain, {
+      className: query.className,
+      academicYear: query.academicYear,
+      active: query.active === 'true' ? true : query.active === 'false' ? false : 'ALL',
+      searchQuery: query.searchQuery,
+      limit,
+      offset,
+    });
+
+    return c.json({
+      structures: pageResult.structures,
+      totalCount: pageResult.totalCount,
+      limit,
+      offset,
+      hasMore: offset + pageResult.structures.length < pageResult.totalCount,
+    });
+  });
+
+  app.get('/api/admin/fee-structures/:id', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+    const structureId = c.req.param('id');
+    if (!structureId) throw new AppError(400, 'INVALID_FEE_STRUCTURE_ID', 'शुल्क आईडी आवश्यक है।');
+    const structure = await repository.findFeeStructureById(session.subdomain, structureId);
+    if (!structure) throw new AppError(404, 'FEE_STRUCTURE_NOT_FOUND', 'शुल्क विवरण नहीं मिला।');
+    return c.json({ structure });
+  });
+
+  app.patch('/api/admin/fee-structures/:id', async (c) => {
+    const session = c.get('session');
+    const school = await requireSessionSchool(repository, session.sub, session.subdomain);
+    const input = updateFeeStructureSchema.parse(await readJson(c));
+    const structureId = c.req.param('id');
+    if (!structureId) throw new AppError(400, 'INVALID_FEE_STRUCTURE_ID', 'शुल्क आईडी आवश्यक है।');
+    if (input.className && !school.classes.includes(input.className)) {
+      throw new AppError(400, 'INVALID_CLASS', 'कृपया मान्य कक्षा चुनें।');
+    }
+
+    let updated;
+    try {
+      updated = await repository.updateFeeStructure(session.subdomain, structureId, {
+        title: input.title,
+        className: input.className,
+        amountPaise: input.amountPaise,
+        frequency: input.frequency,
+        academicYear: input.academicYear,
+        dueDate: input.dueDate,
+        active: input.active,
+        notes: input.notes,
+        updatedAt: new Date().toISOString(),
+        expectedVersion: input.expectedVersion,
+      });
+    } catch (error) {
+      if (error instanceof FeeStructureConflictError) {
+        throw new AppError(
+          409,
+          'FEE_STRUCTURE_CONFLICT',
+          'यह शुल्क विवरण अभी किसी और ने बदल दिया है। ताज़ा जानकारी देखकर फिर बदलें।'
+        );
+      }
+      if (error instanceof DuplicateFeeStructureError) {
+        throw new AppError(
+          409,
+          'DUPLICATE_FEE_STRUCTURE',
+          'इस कक्षा और शैक्षणिक वर्ष में इसी नाम का शुल्क पहले से है।'
+        );
+      }
+      throw error;
+    }
+    if (!updated) throw new AppError(404, 'FEE_STRUCTURE_NOT_FOUND', 'शुल्क विवरण नहीं मिला।');
+
+    await audit(session.subdomain, 'fee_structure.updated', 'fee_structure', structureId, {
+      fields: Object.keys(input).filter((key) => key !== 'expectedVersion'),
+    });
+    return c.json({ structure: updated });
+  });
+
+  app.post('/api/admin/students/:studentId/fee-payments', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+    const studentId = c.req.param('studentId');
+    if (!studentId) throw new AppError(400, 'INVALID_STUDENT_ID', 'छात्र आईडी आवश्यक है।');
+    const student = await repository.findStudentById(session.subdomain, studentId);
+    if (!student) throw new AppError(404, 'STUDENT_NOT_FOUND', 'छात्र रिकॉर्ड नहीं मिला।');
+
+    const input = createFeePaymentSchema.parse(await readJson(c));
+    if (input.structureId) {
+      const structure = await repository.findFeeStructureById(session.subdomain, input.structureId);
+      if (!structure) throw new AppError(404, 'FEE_STRUCTURE_NOT_FOUND', 'शुल्क विवरण नहीं मिला।');
+    }
+
+    let payment;
+    try {
+      payment = await repository.createFeePayment({
+        id: crypto.randomUUID(),
+        schoolSubdomain: session.subdomain,
+        studentId,
+        structureId: input.structureId ?? null,
+        amountPaise: input.amountPaise,
+        kind: input.kind,
+        mode: input.mode,
+        paidAt: input.paidAt,
+        notes: input.notes,
+        recordedBy: `admin:${session.subdomain}`,
+        createdAt: new Date().toISOString(),
+      });
+    } catch (error) {
+      if (error instanceof DuplicateReceiptError) {
+        throw new AppError(
+          409,
+          'RECEIPT_CONFLICT',
+          'रसीद नंबर बनाते समय टकराव हुआ। कृपया फिर प्रयास करें।'
+        );
+      }
+      throw error;
+    }
+
+    await audit(session.subdomain, 'fee_payment.created', 'fee_payment', payment.id, {
+      studentId,
+      receiptNo: payment.receiptNo,
+      amountPaise: payment.amountPaise,
+      kind: payment.kind,
+      mode: payment.mode,
+    });
+    return c.json({ payment }, 201);
+  });
+
+  app.get('/api/admin/students/:studentId/fee-payments', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+    const studentId = c.req.param('studentId');
+    if (!studentId) throw new AppError(400, 'INVALID_STUDENT_ID', 'छात्र आईडी आवश्यक है।');
+    const student = await repository.findStudentById(session.subdomain, studentId);
+    if (!student) throw new AppError(404, 'STUDENT_NOT_FOUND', 'छात्र रिकॉर्ड नहीं मिला।');
+
+    const payments = await repository.listFeePaymentsByStudent(session.subdomain, studentId);
+    const totalCollectedPaise = payments.reduce((sum, payment) => sum + payment.amountPaise, 0);
+    return c.json({ payments, totalCollectedPaise });
+  });
+
+  app.get('/api/admin/fees/dues', async (c) => {
+    const session = c.get('session');
+    await requireSessionSchool(repository, session.sub, session.subdomain);
+    const query = parseFeeDuesQuery(c);
+    const academicYear = query.academicYear ?? currentAcademicYear(new Date());
+    const asOf = query.asOf ?? toDateKey(new Date());
+    const rows = await repository.listFeeDues(session.subdomain, {
+      className: query.className,
+      academicYear,
+      asOf,
+    });
+
+    const totals = rows.reduce(
+      (acc, row) => ({
+        expectedPaise: acc.expectedPaise + row.expectedPaise,
+        collectedPaise: acc.collectedPaise + row.collectedPaise,
+        balancePaise: acc.balancePaise + row.balancePaise,
+      }),
+      { expectedPaise: 0, collectedPaise: 0, balancePaise: 0 }
+    );
+    return c.json({
+      academicYear,
+      asOf,
+      rows,
+      totals: { ...totals, studentCount: rows.length },
+    });
+  });
+
   // ─── Timetable (lessons) ───
 
   app.post('/api/admin/lessons', async (c) => {
@@ -2243,6 +2474,28 @@ function parseExamQuery(c: Context<AppEnv>) {
     Object.entries(raw).filter(([, value]) => value !== '')
   );
   return examQuerySchema.parse(cleaned);
+}
+
+function parseFeeStructureQuery(c: Context<AppEnv>) {
+  const raw = Object.fromEntries(new URL(c.req.url).searchParams.entries());
+  const cleaned = Object.fromEntries(
+    Object.entries(raw).filter(([, value]) => value !== '')
+  );
+  return feeStructureQuerySchema.parse(cleaned);
+}
+
+function parseFeeDuesQuery(c: Context<AppEnv>) {
+  const raw = Object.fromEntries(new URL(c.req.url).searchParams.entries());
+  const cleaned = Object.fromEntries(
+    Object.entries(raw).filter(([, value]) => value !== '')
+  );
+  return feeDuesQuerySchema.parse(cleaned);
+}
+
+/** Aaj ke academic year ka naam (April–Mar): April ke baad naya saal. */
+function currentAcademicYear(now: Date): string {
+  const startYear = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
+  return `${startYear}-${String((startYear + 1) % 100).padStart(2, '0')}`;
 }
 
 function parseLessonQuery(c: Context<AppEnv>) {

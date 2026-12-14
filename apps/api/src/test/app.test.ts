@@ -2335,6 +2335,266 @@ describe('admin exams', () => {
   });
 });
 
+describe('admin fees', () => {
+  let repo: FakeRepository;
+  let app: ReturnType<typeof appFor>;
+
+  beforeEach(async () => {
+    repo = await seededRepository();
+    app = appFor(repo);
+  });
+
+  async function alphaCookie() {
+    return (await login(app, 'testalpha', 'AlphaPass123')).cookie;
+  }
+
+  async function createStructure(cookie: string, overrides: Record<string, unknown> = {}) {
+    const response = await request(
+      app,
+      '/api/admin/fee-structures',
+      postJson(
+        {
+          title: 'मासिक शुल्क (Monthly Fee)',
+          className: 'कक्षा 6 (Class 6)',
+          amountPaise: 100000,
+          frequency: 'MONTHLY',
+          academicYear: '2026-27',
+          ...overrides,
+        },
+        { cookie }
+      )
+    );
+    return {
+      response,
+      body: (await response.json()) as {
+        structure?: { id: string; title: string; amountPaise: number; version: number };
+        error?: { code: string };
+      },
+    };
+  }
+
+  async function createStudent(cookie: string) {
+    const created = await request(
+      app,
+      '/api/admin/students',
+      postJson(
+        {
+          studentName: 'Aarav Sharma',
+          parentName: 'Rajesh Sharma',
+          phone: '9876543210',
+          className: 'कक्षा 6 (Class 6)',
+        },
+        { cookie }
+      )
+    );
+    return ((await created.json()) as { student: { id: string } }).student;
+  }
+
+  it('requires auth, creates structures and rejects duplicates and bad classes', async () => {
+    const unauthenticated = await request(app, '/api/admin/fee-structures');
+    expect(unauthenticated.status).toBe(401);
+
+    const cookie = await alphaCookie();
+    const { response, body } = await createStructure(cookie);
+    expect(response.status).toBe(201);
+    expect(body.structure?.amountPaise).toBe(100000);
+
+    const duplicate = await createStructure(cookie);
+    expect(duplicate.response.status).toBe(409);
+    expect(duplicate.body.error?.code).toBe('DUPLICATE_FEE_STRUCTURE');
+
+    const badClass = await createStructure(cookie, {
+      title: 'अलग शुल्क',
+      className: 'कक्षा 99 (Class 99)',
+    });
+    expect(badClass.response.status).toBe(400);
+    expect(badClass.body.error?.code).toBe('INVALID_CLASS');
+
+    const zeroAmount = await createStructure(cookie, { title: 'शून्य शुल्क', amountPaise: 0 });
+    expect(zeroAmount.response.status).toBe(400);
+
+    const listed = await request(app, '/api/admin/fee-structures?academicYear=2026-27', {
+      headers: { cookie },
+    });
+    const listedBody = (await listed.json()) as { totalCount: number };
+    expect(listedBody.totalCount).toBe(1);
+  });
+
+  it('patches with optimistic locking and can deactivate a structure', async () => {
+    const cookie = await alphaCookie();
+    const { body } = await createStructure(cookie);
+    const structureId = body.structure!.id;
+
+    const updated = await request(
+      app,
+      `/api/admin/fee-structures/${structureId}`,
+      patchJson({ amountPaise: 120000, expectedVersion: 0 }, { cookie })
+    );
+    expect(updated.status).toBe(200);
+    const updatedBody = (await updated.json()) as {
+      structure: { version: number; amountPaise: number };
+    };
+    expect(updatedBody.structure.version).toBe(1);
+    expect(updatedBody.structure.amountPaise).toBe(120000);
+
+    const stale = await request(
+      app,
+      `/api/admin/fee-structures/${structureId}`,
+      patchJson({ amountPaise: 1, expectedVersion: 0 }, { cookie })
+    );
+    expect(stale.status).toBe(409);
+    const staleBody = (await stale.json()) as { error: { code: string } };
+    expect(staleBody.error.code).toBe('FEE_STRUCTURE_CONFLICT');
+
+    const deactivated = await request(
+      app,
+      `/api/admin/fee-structures/${structureId}`,
+      patchJson({ active: false, expectedVersion: 1 }, { cookie })
+    );
+    expect(deactivated.status).toBe(200);
+    const deactivatedBody = (await deactivated.json()) as { structure: { active: boolean } };
+    expect(deactivatedBody.structure.active).toBe(false);
+
+    const missing = await request(app, `/api/admin/fee-structures/${crypto.randomUUID()}`, {
+      headers: { cookie },
+    });
+    expect(missing.status).toBe(404);
+  });
+
+  it('records payments in an insert-only ledger with sequential receipts', async () => {
+    const cookie = await alphaCookie();
+    const { body: structureBody } = await createStructure(cookie);
+    const structureId = structureBody.structure!.id;
+    const student = await createStudent(cookie);
+
+    const first = await request(
+      app,
+      `/api/admin/students/${student.id}/fee-payments`,
+      postJson(
+        { structureId, amountPaise: 50000, kind: 'PAYMENT', mode: 'UPI', paidAt: '2026-06-15' },
+        { cookie }
+      )
+    );
+    expect(first.status).toBe(201);
+    const firstBody = (await first.json()) as {
+      payment: { receiptNo: string; amountPaise: number };
+    };
+    expect(firstBody.payment.receiptNo).toBe('RCP-0001');
+
+    const refund = await request(
+      app,
+      `/api/admin/students/${student.id}/fee-payments`,
+      postJson(
+        { structureId, amountPaise: -10000, kind: 'REFUND', mode: 'CASH', paidAt: '2026-06-20' },
+        { cookie }
+      )
+    );
+    expect(refund.status).toBe(201);
+    const refundBody = (await refund.json()) as { payment: { receiptNo: string } };
+    expect(refundBody.payment.receiptNo).toBe('RCP-0002');
+
+    const listed = await request(app, `/api/admin/students/${student.id}/fee-payments`, {
+      headers: { cookie },
+    });
+    const listedBody = (await listed.json()) as {
+      payments: Array<{ receiptNo: string }>;
+      totalCollectedPaise: number;
+    };
+    expect(listedBody.payments).toHaveLength(2);
+    expect(listedBody.totalCollectedPaise).toBe(40000);
+
+    // Signed-amount rules: PAYMENT negative, REFUND positive, zero — teeno 400.
+    for (const bad of [
+      { amountPaise: -100, kind: 'PAYMENT' },
+      { amountPaise: 100, kind: 'REFUND' },
+      { amountPaise: 0, kind: 'PAYMENT' },
+    ]) {
+      const rejected = await request(
+        app,
+        `/api/admin/students/${student.id}/fee-payments`,
+        postJson({ ...bad, mode: 'CASH', paidAt: '2026-06-21' }, { cookie })
+      );
+      expect(rejected.status).toBe(400);
+    }
+
+    const unknownStudent = await request(
+      app,
+      `/api/admin/students/${crypto.randomUUID()}/fee-payments`,
+      postJson({ amountPaise: 100, paidAt: '2026-06-21' }, { cookie })
+    );
+    expect(unknownStudent.status).toBe(404);
+
+    const unknownStructure = await request(
+      app,
+      `/api/admin/students/${student.id}/fee-payments`,
+      postJson(
+        { structureId: crypto.randomUUID(), amountPaise: 100, paidAt: '2026-06-21' },
+        { cookie }
+      )
+    );
+    expect(unknownStructure.status).toBe(404);
+    const unknownBody = (await unknownStructure.json()) as { error: { code: string } };
+    expect(unknownBody.error.code).toBe('FEE_STRUCTURE_NOT_FOUND');
+
+    const auditResponse = await request(app, '/api/admin/audit?limit=50', {
+      headers: { cookie },
+    });
+    const auditBody = (await auditResponse.json()) as { entries: Array<{ action: string }> };
+    const actions = auditBody.entries.map((entry) => entry.action);
+    expect(actions).toContain('fee_structure.created');
+    expect(actions).toContain('fee_payment.created');
+  });
+
+  it('summarizes dues from elapsed periods minus collected payments', async () => {
+    const cookie = await alphaCookie();
+    await createStructure(cookie);
+    const student = await createStudent(cookie);
+    await request(
+      app,
+      `/api/admin/students/${student.id}/fee-payments`,
+      postJson({ amountPaise: 250000, mode: 'ONLINE', paidAt: '2026-06-15' }, { cookie })
+    );
+
+    // April–August 2026 = 5 mahine × ₹1000 = ₹5000 expected; ₹2500 jama.
+    const dues = await request(
+      app,
+      '/api/admin/fees/dues?academicYear=2026-27&asOf=2026-08-31',
+      { headers: { cookie } }
+    );
+    expect(dues.status).toBe(200);
+    const duesBody = (await dues.json()) as {
+      academicYear: string;
+      rows: Array<{
+        studentId: string;
+        expectedPaise: number;
+        collectedPaise: number;
+        balancePaise: number;
+      }>;
+      totals: { expectedPaise: number; collectedPaise: number; balancePaise: number; studentCount: number };
+    };
+    expect(duesBody.academicYear).toBe('2026-27');
+    const row = duesBody.rows.find((entry) => entry.studentId === student.id);
+    expect(row?.expectedPaise).toBe(500000);
+    expect(row?.collectedPaise).toBe(250000);
+    expect(row?.balancePaise).toBe(250000);
+    expect(duesBody.totals.studentCount).toBeGreaterThanOrEqual(1);
+
+    // Academic year shuru hone se pehle expected shunya.
+    const early = await request(
+      app,
+      '/api/admin/fees/dues?academicYear=2026-27&asOf=2026-03-31',
+      { headers: { cookie } }
+    );
+    const earlyBody = (await early.json()) as {
+      rows: Array<{ studentId: string; expectedPaise: number }>;
+    };
+    expect(earlyBody.rows.find((entry) => entry.studentId === student.id)?.expectedPaise).toBe(0);
+
+    const unauthenticated = await request(app, '/api/admin/fees/dues?academicYear=2026-27');
+    expect(unauthenticated.status).toBe(401);
+  });
+});
+
 describe('admin timetable', () => {
   let repo: FakeRepository;
   let app: ReturnType<typeof appFor>;

@@ -6,12 +6,15 @@ import {
   createAnnouncementSchema,
   createAttendanceSchema,
   createExamSchema,
+  createFeePaymentSchema,
+  createFeeStructureSchema,
   createLeadSchema,
   createLessonSchema,
   createParentSchema,
   createResultSchema,
   createStaffSchema,
   createStudentSchema,
+  feePeriodsElapsed,
   isValidPhone,
   isValidSubdomain,
   normalizeSubdomain,
@@ -385,5 +388,86 @@ describe('request schemas', () => {
         email: 'not-an-email',
       })
     ).toThrow();
+  });
+});
+
+describe('fee schemas and dues periods', () => {
+  it('accepts fee structures with paisa amounts and valid academic years', () => {
+    const parsed = createFeeStructureSchema.parse({
+      title: 'मासिक शुल्क',
+      className: 'Class 6',
+      amountPaise: 100000,
+      academicYear: '2026-27',
+    });
+    expect(parsed.frequency).toBe('MONTHLY');
+    expect(parsed.active).toBe(true);
+    // Future due date chalti hai (isoDateSchema ka no-future rule yahan lagu nahi).
+    expect(
+      createFeeStructureSchema.parse({
+        title: 'वार्षिक शुल्क',
+        className: 'Class 6',
+        amountPaise: 1200000,
+        academicYear: '2026-27',
+        dueDate: '2027-03-31',
+      }).dueDate
+    ).toBe('2027-03-31');
+
+    expect(() =>
+      createFeeStructureSchema.parse({
+        title: 'X',
+        className: 'Class 6',
+        amountPaise: 0,
+        academicYear: '2026-27',
+      })
+    ).toThrow();
+    expect(() =>
+      createFeeStructureSchema.parse({
+        title: 'X',
+        className: 'Class 6',
+        amountPaise: 100,
+        academicYear: '2026-28',
+      })
+    ).toThrow();
+    expect(() =>
+      createFeeStructureSchema.parse({
+        title: 'X',
+        className: 'Class 6',
+        amountPaise: 100,
+        academicYear: '2026-27',
+        dueDate: '2026-02-30',
+      })
+    ).toThrow();
+  });
+
+  it('enforces signed payment amounts by kind', () => {
+    const base = { paidAt: '2026-06-15' };
+    expect(createFeePaymentSchema.parse({ ...base, amountPaise: 500000 }).kind).toBe('PAYMENT');
+    expect(
+      createFeePaymentSchema.parse({ ...base, amountPaise: -1000, kind: 'REFUND' }).amountPaise
+    ).toBe(-1000);
+    expect(
+      createFeePaymentSchema.parse({ ...base, amountPaise: -500, kind: 'ADJUSTMENT' }).kind
+    ).toBe('ADJUSTMENT');
+
+    expect(() => createFeePaymentSchema.parse({ ...base, amountPaise: 0 })).toThrow();
+    expect(() => createFeePaymentSchema.parse({ ...base, amountPaise: -1000 })).toThrow();
+    expect(() =>
+      createFeePaymentSchema.parse({ ...base, amountPaise: 1000, kind: 'REFUND' })
+    ).toThrow();
+    // Future paidAt valid nahi (original bhugtan hamesha aaj tak ka hota hai).
+    expect(() => createFeePaymentSchema.parse({ ...base, amountPaise: 100, paidAt: '2999-01-01' })).toThrow();
+  });
+
+  it('computes elapsed fee periods within the April–March academic year', () => {
+    expect(feePeriodsElapsed('MONTHLY', '2026-27', '2026-03-31')).toBe(0);
+    expect(feePeriodsElapsed('MONTHLY', '2026-27', '2026-04-01')).toBe(1);
+    expect(feePeriodsElapsed('MONTHLY', '2026-27', '2026-08-31')).toBe(5);
+    expect(feePeriodsElapsed('MONTHLY', '2026-27', '2027-03-31')).toBe(12);
+    expect(feePeriodsElapsed('MONTHLY', '2026-27', '2027-09-30')).toBe(12);
+    expect(feePeriodsElapsed('QUARTERLY', '2026-27', '2026-04-15')).toBe(1);
+    expect(feePeriodsElapsed('QUARTERLY', '2026-27', '2026-08-15')).toBe(2);
+    expect(feePeriodsElapsed('ANNUAL', '2026-27', '2026-03-31')).toBe(0);
+    expect(feePeriodsElapsed('ANNUAL', '2026-27', '2026-04-01')).toBe(1);
+    expect(feePeriodsElapsed('ONE_TIME', '2026-27', '2027-01-10')).toBe(1);
   });
 });

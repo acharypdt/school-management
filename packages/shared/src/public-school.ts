@@ -1,11 +1,14 @@
 import type { DashboardCounts } from './pragya-engine';
 import type {
   AdmissionLead,
+  FeeDuesRow,
   LeadStatus,
   ResultSummary,
   SchoolAnnouncement,
   SchoolConfig,
   SchoolExam,
+  SchoolFeePayment,
+  SchoolFeeStructure,
   SchoolLesson,
   SchoolParent,
   SchoolStaffMember,
@@ -98,6 +101,33 @@ export interface AdminParentsResponse {
   limit: number;
   offset: number;
   hasMore: boolean;
+}
+
+export interface AdminFeeStructuresResponse {
+  structures: SchoolFeeStructure[];
+  totalCount: number;
+  limit: number;
+  offset: number;
+  hasMore: boolean;
+}
+
+export interface AdminFeePaymentsResponse {
+  payments: SchoolFeePayment[];
+  /** Saari entries ka signed kul (paisa) — PAYMENT − REFUND ka asar. */
+  totalCollectedPaise: number;
+}
+
+export interface FeeDuesResponse {
+  academicYear: string;
+  /** YYYY-MM-DD — is tithi tak ka expected hisab. */
+  asOf: string;
+  rows: FeeDuesRow[];
+  totals: {
+    expectedPaise: number;
+    collectedPaise: number;
+    balancePaise: number;
+    studentCount: number;
+  };
 }
 
 /** Ek audit entry — school-scoped activity log. */

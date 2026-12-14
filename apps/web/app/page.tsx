@@ -45,6 +45,7 @@ import { AttendancePanel } from '../components/attendance-panel';
 import { AnnouncementsPanel } from '../components/announcements-panel';
 import { StaffPanel } from '../components/staff-panel';
 import { ExamsPanel } from '../components/exams-panel';
+import { FeesPanel } from '../components/fees-panel';
 import { TimetablePanel } from '../components/timetable-panel';
 import { ParentsPanel } from '../components/parents-panel';
 import { SchoolSettingsPanel } from '../components/school-settings-panel';
@@ -64,6 +65,7 @@ type ActiveTab =
   | 'announcements'
   | 'staff'
   | 'exams'
+  | 'fees'
   | 'timetable'
   | 'parents'
   | 'school_settings'
@@ -432,6 +434,7 @@ export default function PragyaMitraApp() {
   // Desktop par kinare wale 6 tabs "aur adhik" menu me jaate hain (labels aur
   // behaviours wahi purane NavButton wale; chhoti screen par sab row me hi hain).
   const moreTabs: Array<{ tab: ActiveTab; label: string }> = [
+    { tab: 'fees', label: t.navFees },
     { tab: 'timetable', label: t.navTimetable },
     { tab: 'parents', label: t.navParents },
     { tab: 'school_settings', label: t.navSchoolSettings },
@@ -574,6 +577,12 @@ export default function PragyaMitraApp() {
               onClick={() => setActiveTab('exams')}
               label={t.navExams}
               className="xl:px-2"
+            />
+            <NavButton
+              active={activeTab === 'fees'}
+              onClick={() => setActiveTab('fees')}
+              label={t.navFees}
+              className="xl:hidden"
             />
             <NavButton
               active={activeTab === 'timetable'}
@@ -824,6 +833,16 @@ export default function PragyaMitraApp() {
 
         {activeTab === 'exams' && (
           <ExamsPanel
+            key={activeSchool.subdomain}
+            school={activeSchool}
+            authenticatedSchoolSubdomain={sessionSchool?.subdomain ?? null}
+            lang={lang}
+            onLoginAdmin={handleLoginAdmin}
+          />
+        )}
+
+        {activeTab === 'fees' && (
+          <FeesPanel
             key={activeSchool.subdomain}
             school={activeSchool}
             authenticatedSchoolSubdomain={sessionSchool?.subdomain ?? null}

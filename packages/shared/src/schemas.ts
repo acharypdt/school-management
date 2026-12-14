@@ -3,6 +3,9 @@ import {
   ANNOUNCEMENT_AUDIENCE_ORDER,
   ATTENDANCE_STATUS_ORDER,
   EXAM_TYPE_ORDER,
+  FEE_FREQUENCY_ORDER,
+  FEE_PAYMENT_KIND_ORDER,
+  FEE_PAYMENT_MODE_ORDER,
   LEAD_STATUS_ORDER,
   LESSON_DAY_ORDER,
   STAFF_STATUS_ORDER,
@@ -485,6 +488,117 @@ export const linkParentSchema = z.object({
   parentId: z.string().trim().min(1).max(64),
 });
 
+/**
+ * Sirf format + asli calendar date check (future allowed) — shulk ki
+ * due-date aage ki hoti hai, isliye `isoDateSchema` (no-future) yahan nahi chalega.
+ */
+export const calendarDateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, { message: 'तिथि YYYY-MM-DD प्रारूप में दर्ज करें।' })
+  .refine((value) => {
+    const date = new Date(`${value}T00:00:00.000Z`);
+    return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+  }, { message: 'कृपया मान्य तिथि दर्ज करें।' });
+
+/** "2026-27" — dusra hissa pehle saal + 1 ka 2-ankiya roop hona chahiye. */
+export const academicYearSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-\d{2}$/, { message: 'शैक्षणिक वर्ष YYYY-YY प्रारूप में दर्ज करें (उदा. 2026-27)।' })
+  .refine((value) => Number(value.slice(5, 7)) === (Number(value.slice(0, 4)) + 1) % 100, {
+    message: 'शैक्षणिक वर्ष अमान्य है (उदा. 2026-27)।',
+  });
+
+export const createFeeStructureSchema = z.object({
+  title: z.string().trim().min(1, 'कृपया शुल्क का नाम दर्ज करें।').max(200),
+  className: z.string().trim().min(1, 'कृपया मान्य कक्षा चुनें।').max(120),
+  /** Paisa me, hamesha dhanatmak (₹1 = 100). */
+  amountPaise: z
+    .number()
+    .int('शुल्क की राशि पूर्ण संख्या में दर्ज करें।')
+    .min(1, 'शुल्क की राशि कम से कम 1 पैसा होनी चाहिए।')
+    .max(1_000_000_000, 'शुल्क की राशि बहुत अधिक है।'),
+  frequency: z.enum(FEE_FREQUENCY_ORDER).optional().default('MONTHLY'),
+  academicYear: academicYearSchema,
+  dueDate: calendarDateSchema.optional().nullable(),
+  active: z.boolean().optional().default(true),
+  notes: z.string().max(2000).optional().default(''),
+});
+
+export const updateFeeStructureSchema = z
+  .object({
+    title: z.string().trim().min(1, 'कृपया शुल्क का नाम दर्ज करें।').max(200).optional(),
+    className: z.string().trim().min(1, 'कृपया मान्य कक्षा चुनें।').max(120).optional(),
+    amountPaise: z
+      .number()
+      .int('शुल्क की राशि पूर्ण संख्या में दर्ज करें।')
+      .min(1, 'शुल्क की राशि कम से कम 1 पैसा होनी चाहिए।')
+      .max(1_000_000_000, 'शुल्क की राशि बहुत अधिक है।')
+      .optional(),
+    frequency: z.enum(FEE_FREQUENCY_ORDER).optional(),
+    academicYear: academicYearSchema.optional(),
+    dueDate: calendarDateSchema.optional().nullable(),
+    active: z.boolean().optional(),
+    notes: z.string().max(2000).optional(),
+    expectedVersion: z.number().int().min(0).optional(),
+  })
+  .refine(
+    (value) =>
+      value.title !== undefined ||
+      value.className !== undefined ||
+      value.amountPaise !== undefined ||
+      value.frequency !== undefined ||
+      value.academicYear !== undefined ||
+      value.dueDate !== undefined ||
+      value.active !== undefined ||
+      value.notes !== undefined,
+    { message: 'कम से एक फ़ील्ड बदलना आवश्यक है।' }
+  );
+
+export const feeStructureQuerySchema = z.object({
+  className: z.string().trim().max(120).optional(),
+  academicYear: academicYearSchema.optional(),
+  active: z.union([z.enum(['true', 'false']), z.literal('ALL')]).optional(),
+  searchQuery: z.string().trim().max(200).optional(),
+});
+
+/**
+ * Bhugtan entry. Amount signed hai ledger me: PAYMENT dhanatmak, REFUND
+ * rinaatmak (UI positive daalkar kind se sign tay karti hai), ADJUSTMENT
+ * kisi bhi disha me. Shunya amount kabhi valid nahi.
+ */
+export const createFeePaymentSchema = z
+  .object({
+    structureId: z.string().trim().min(1).max(64).optional().nullable(),
+    amountPaise: z
+      .number()
+      .int('राशि पूर्ण संख्या में दर्ज करें (पैसा)।')
+      .max(1_000_000_000, 'राशि बहुत अधिक है।')
+      .min(-1_000_000_000, 'राशि बहुत अधिक है।'),
+    kind: z.enum(FEE_PAYMENT_KIND_ORDER).optional().default('PAYMENT'),
+    mode: z.enum(FEE_PAYMENT_MODE_ORDER).optional().default('CASH'),
+    paidAt: isoDateSchema,
+    notes: z.string().max(1000).optional().default(''),
+  })
+  .refine((value) => value.amountPaise !== 0, {
+    message: 'राशि शून्य नहीं हो सकती।',
+    path: ['amountPaise'],
+  })
+  .refine((value) => value.kind !== 'PAYMENT' || value.amountPaise > 0, {
+    message: 'भुगतान की राशि धनात्मक होनी चाहिए।',
+    path: ['amountPaise'],
+  })
+  .refine((value) => value.kind !== 'REFUND' || value.amountPaise < 0, {
+    message: 'वापसी की राशि ऋणात्मक होनी चाहिए (वापस दी गई रकम)।',
+    path: ['amountPaise'],
+  });
+
+export const feeDuesQuerySchema = z.object({
+  className: z.string().trim().max(120).optional(),
+  academicYear: academicYearSchema.optional(),
+  asOf: calendarDateSchema.optional(),
+});
+
 export const referenceLookupSchema = z.object({
   schoolSubdomain: subdomainSchema,
   referenceNumber: z.string().trim().min(6).max(40),
@@ -614,3 +728,8 @@ export type CreateParentApiInput = z.infer<typeof createParentSchema>;
 export type UpdateParentApiInput = z.infer<typeof updateParentSchema>;
 export type ParentQueryInput = z.infer<typeof parentQuerySchema>;
 export type LinkParentApiInput = z.infer<typeof linkParentSchema>;
+export type CreateFeeStructureApiInput = z.infer<typeof createFeeStructureSchema>;
+export type UpdateFeeStructureApiInput = z.infer<typeof updateFeeStructureSchema>;
+export type FeeStructureQueryInput = z.infer<typeof feeStructureQuerySchema>;
+export type CreateFeePaymentApiInput = z.infer<typeof createFeePaymentSchema>;
+export type FeeDuesQueryInput = z.infer<typeof feeDuesQuerySchema>;

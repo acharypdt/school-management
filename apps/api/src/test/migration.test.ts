@@ -26,6 +26,8 @@ describe('database migrations', () => {
       'attendance_records',
       'audit_logs',
       'exams',
+      'fee_payments',
+      'fee_structures',
       'leads',
       'lessons',
       'parents',
@@ -216,6 +218,66 @@ describe('database migrations', () => {
       db.exec(`
         INSERT INTO staff_members (school_subdomain, staff_code, full_name, designation, staff_type, phone, subjects_taught, classes_assigned)
         VALUES ('testschool', 'STF-002', 'Bad', 'x', 'PRINCIPAL', '9876543210', '[]'::jsonb, '[]'::jsonb)
+      `)
+    ).rejects.toThrow();
+
+    // Fees: per-school unique (class, title, year), amount/year checks,
+    // per-school unique receipt number, signed amount kabhi shunya nahi.
+    await db.exec(`
+      INSERT INTO fee_structures (school_subdomain, title, class_name, amount_paise, academic_year)
+      VALUES ('testschool', 'Monthly Fee', 'Class 1', 100000, '2026-27')
+    `);
+    await expect(
+      db.exec(`
+        INSERT INTO fee_structures (school_subdomain, title, class_name, amount_paise, academic_year)
+        VALUES ('testschool', 'Monthly Fee', 'Class 1', 100000, '2026-27')
+      `)
+    ).rejects.toThrow();
+    await expect(
+      db.exec(`
+        INSERT INTO fee_structures (school_subdomain, title, class_name, amount_paise, academic_year)
+        VALUES ('testschool', 'Free Fee', 'Class 1', 0, '2026-27')
+      `)
+    ).rejects.toThrow();
+    await expect(
+      db.exec(`
+        INSERT INTO fee_structures (school_subdomain, title, class_name, amount_paise, academic_year)
+        VALUES ('testschool', 'Bad Year Fee', 'Class 1', 100, '2026/27')
+      `)
+    ).rejects.toThrow();
+    await expect(
+      db.exec(`
+        INSERT INTO fee_structures (school_subdomain, title, class_name, amount_paise, academic_year, frequency)
+        VALUES ('testschool', 'Weekly Fee', 'Class 1', 100, '2026-27', 'WEEKLY')
+      `)
+    ).rejects.toThrow();
+
+    const feeStudent = await db.query<{ id: string }>(
+      `SELECT id FROM students WHERE school_subdomain = 'testschool' LIMIT 1`
+    );
+    const feeStructure = await db.query<{ id: string }>(
+      `SELECT id FROM fee_structures WHERE school_subdomain = 'testschool' LIMIT 1`
+    );
+    await db.exec(`
+      INSERT INTO fee_payments (school_subdomain, student_id, structure_id, amount_paise, kind, mode, paid_at, receipt_no, recorded_by)
+      VALUES ('testschool', '${feeStudent.rows[0].id}', '${feeStructure.rows[0].id}', 100000, 'PAYMENT', 'UPI', '2026-06-15', 'RCP-0001', 'admin:testschool')
+    `);
+    await expect(
+      db.exec(`
+        INSERT INTO fee_payments (school_subdomain, student_id, structure_id, amount_paise, kind, mode, paid_at, receipt_no, recorded_by)
+        VALUES ('testschool', '${feeStudent.rows[0].id}', NULL, 500, 'PAYMENT', 'CASH', '2026-06-16', 'RCP-0001', 'admin:testschool')
+      `)
+    ).rejects.toThrow();
+    await expect(
+      db.exec(`
+        INSERT INTO fee_payments (school_subdomain, student_id, structure_id, amount_paise, kind, mode, paid_at, receipt_no, recorded_by)
+        VALUES ('testschool', '${feeStudent.rows[0].id}', NULL, 0, 'PAYMENT', 'CASH', '2026-06-16', 'RCP-0002', 'admin:testschool')
+      `)
+    ).rejects.toThrow();
+    await expect(
+      db.exec(`
+        INSERT INTO fee_payments (school_subdomain, student_id, structure_id, amount_paise, kind, mode, paid_at, receipt_no, recorded_by)
+        VALUES ('testschool', '${feeStudent.rows[0].id}', NULL, 500, 'DONATION', 'CASH', '2026-06-16', 'RCP-0003', 'admin:testschool')
       `)
     ).rejects.toThrow();
 

@@ -17,6 +17,9 @@ import {
   ANNOUNCEMENT_AUDIENCE_ORDER,
   ATTENDANCE_STATUS_ORDER,
   EXAM_TYPE_ORDER,
+  FEE_FREQUENCY_ORDER,
+  FEE_PAYMENT_KIND_ORDER,
+  FEE_PAYMENT_MODE_ORDER,
   LEAD_STATUS_ORDER,
   LESSON_DAY_ORDER,
   STAFF_STATUS_ORDER,
@@ -25,6 +28,9 @@ import {
   type AnnouncementAudience,
   type AttendanceStatus,
   type ExamType,
+  type FeeFrequency,
+  type FeePaymentKind,
+  type FeePaymentMode,
   type FormFieldsConfig,
   type LessonDay,
   type LeadStatus,
@@ -508,6 +514,108 @@ export const studentParents = pgTable(
   ]
 );
 
+/**
+ * Fee structures: ek kaksha ke liye shulk sir (udaa. "मासिक शुल्क 2026-27").
+ * Amount paisa me (integer, > 0). `active=false` matlab sir band (dues me
+ * shamil nahi) — delete isliye nahi ki purane bhugtan usse jude hain.
+ */
+export const feeStructures = pgTable(
+  'fee_structures',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    schoolSubdomain: text('school_subdomain')
+      .notNull()
+      .references(() => schools.subdomain, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    title: text('title').notNull(),
+    className: text('class_name').notNull(),
+    amountPaise: integer('amount_paise').notNull(),
+    frequency: text('frequency').$type<FeeFrequency>().notNull().default('MONTHLY'),
+    academicYear: text('academic_year').notNull(),
+    dueDate: date('due_date', { mode: 'string' }),
+    active: boolean('active').notNull().default(true),
+    notes: text('notes').notNull().default(''),
+    /** Optimistic-locking revision. */
+    version: integer('version').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('fee_structures_school_class_title_year_key').on(
+      table.schoolSubdomain,
+      table.className,
+      table.title,
+      table.academicYear
+    ),
+    index('fee_structures_school_year_class_idx').on(
+      table.schoolSubdomain,
+      table.academicYear,
+      table.className
+    ),
+    check('fee_structures_amount_check', sql`${table.amountPaise} > 0`),
+    check('fee_structures_year_check', sql`${table.academicYear} ~ '^[0-9]{4}-[0-9]{2}$'`),
+    check(
+      'fee_structures_frequency_check',
+      sql`${table.frequency} in (${sql.join(
+        FEE_FREQUENCY_ORDER.map((frequency) => sql.raw(`'${frequency.replace(/'/g, "''")}'`)),
+        sql`, `
+      )})`
+    ),
+  ]
+);
+
+/**
+ * Fee payments: insert-only ledger. Amount signed hai — PAYMENT dhanatmak,
+ * REFUND rinaatmak, ADJUSTMENT dono dishaon me (kabhi shunya nahi). Galat
+ * entry yahan edit/delete nahi hoti; ulta entry (refund/adjustment) banti hai,
+ * taaki paiso ka poora itihaas barkarar rahe. Receipt number school ke andar
+ * unique hai aur INSERT ke waqt server banata hai.
+ */
+export const feePayments = pgTable(
+  'fee_payments',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    schoolSubdomain: text('school_subdomain')
+      .notNull()
+      .references(() => schools.subdomain, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    studentId: uuid('student_id')
+      .notNull()
+      .references(() => students.id, { onDelete: 'cascade' }),
+    structureId: uuid('structure_id').references(() => feeStructures.id, { onDelete: 'set null' }),
+    amountPaise: integer('amount_paise').notNull(),
+    kind: text('kind').$type<FeePaymentKind>().notNull().default('PAYMENT'),
+    mode: text('mode').$type<FeePaymentMode>().notNull().default('CASH'),
+    paidAt: date('paid_at', { mode: 'string' }).notNull(),
+    receiptNo: text('receipt_no').notNull(),
+    recordedBy: text('recorded_by').notNull(),
+    notes: text('notes').notNull().default(''),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('fee_payments_school_receipt_key').on(table.schoolSubdomain, table.receiptNo),
+    index('fee_payments_school_student_idx').on(
+      table.schoolSubdomain,
+      table.studentId,
+      table.paidAt
+    ),
+    index('fee_payments_school_paid_idx').on(table.schoolSubdomain, table.paidAt),
+    check('fee_payments_amount_check', sql`${table.amountPaise} <> 0`),
+    check(
+      'fee_payments_kind_check',
+      sql`${table.kind} in (${sql.join(
+        FEE_PAYMENT_KIND_ORDER.map((kind) => sql.raw(`'${kind.replace(/'/g, "''")}'`)),
+        sql`, `
+      )})`
+    ),
+    check(
+      'fee_payments_mode_check',
+      sql`${table.mode} in (${sql.join(
+        FEE_PAYMENT_MODE_ORDER.map((mode) => sql.raw(`'${mode.replace(/'/g, "''")}'`)),
+        sql`, `
+      )})`
+    ),
+  ]
+);
+
 export type SchoolRow = typeof schools.$inferSelect;
 export type NewSchoolRow = typeof schools.$inferInsert;
 export type LeadRow = typeof leads.$inferSelect;
@@ -529,6 +637,10 @@ export type NewLessonRow = typeof lessons.$inferInsert;
 export type ParentRow = typeof parents.$inferSelect;
 export type NewParentRow = typeof parents.$inferInsert;
 export type StudentParentRow = typeof studentParents.$inferSelect;
+export type FeeStructureRow = typeof feeStructures.$inferSelect;
+export type NewFeeStructureRow = typeof feeStructures.$inferInsert;
+export type FeePaymentRow = typeof feePayments.$inferSelect;
+export type NewFeePaymentRow = typeof feePayments.$inferInsert;
 
 /**
  * Audit trail: kaun sa lead ya setting kab badla. School-scoped, sirf admin
