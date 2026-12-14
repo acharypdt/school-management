@@ -5,12 +5,18 @@ import type {
   AttendanceStatus,
   AuditEntry,
   ExamType,
+  FeeDuesRow,
+  FeeFrequency,
+  FeePaymentKind,
+  FeePaymentMode,
   FormFieldsConfig,
   LeadStatus,
   LessonDay,
   SchoolAnnouncement,
   SchoolConfig,
   SchoolExam,
+  SchoolFeePayment,
+  SchoolFeeStructure,
   SchoolFeatureFlags,
   SchoolLesson,
   SchoolParent,
@@ -24,9 +30,11 @@ import type {
 } from '@pragya/shared';
 import {
   LESSON_DAY_ORDER,
+  academicYearStartYear,
   computeDashboardCounts,
   computeGradeBand,
   computePercentage,
+  feePeriodsElapsed,
   filterSchoolLeads,
   normalizeSubdomain,
 } from '@pragya/shared';
@@ -38,11 +46,15 @@ import type {
   CreateSchoolRecordInput,
   ExamPage,
   ExamPageQuery,
+  FeeDuesRepoQuery,
+  FeeStructurePage,
+  FeeStructurePageQuery,
   LeadPage,
   LeadPageQuery,
   LessonPage,
   LessonPageQuery,
   NewAuditEntry,
+  NewFeePaymentInput,
   ParentPage,
   ParentPageQuery,
   Repository,
@@ -57,13 +69,16 @@ import type {
 import {
   AnnouncementConflictError,
   DuplicateAdmissionError,
+  DuplicateFeeStructureError,
   DuplicateReferenceError,
   DuplicateStaffCodeError,
   DuplicatePhoneError,
   ExamConflictError,
+  FeeStructureConflictError,
   LeadConflictError,
   LessonConflictError,
   ParentConflictError,
+  formatReceiptNo,
   StaffConflictError,
   StudentConflictError,
 } from '../db/repository';
@@ -80,6 +95,8 @@ export class FakeRepository implements Repository {
   lessons: SchoolLesson[] = [];
   parents: SchoolParent[] = [];
   studentParents: Array<{ schoolSubdomain: string; studentId: string; parentId: string }> = [];
+  feeStructures: SchoolFeeStructure[] = [];
+  feePayments: SchoolFeePayment[] = [];
   audit: AuditEntry[] = [];
   passwordResets: Array<{
     subdomain: string;
@@ -917,6 +934,196 @@ export class FakeRepository implements Repository {
       result.examId === examId ? { ...result, examId: null } : result
     );
     return true;
+  }
+
+  async createFeeStructure(structure: SchoolFeeStructure): Promise<SchoolFeeStructure> {
+    const target = normalizeSubdomain(structure.schoolSubdomain);
+    const duplicate = this.feeStructures.some(
+      (existing) =>
+        existing.schoolSubdomain === target &&
+        existing.className === structure.className &&
+        existing.title === structure.title &&
+        existing.academicYear === structure.academicYear
+    );
+    if (duplicate) throw new DuplicateFeeStructureError(structure.title);
+    const saved = { ...structure, schoolSubdomain: target };
+    this.feeStructures.push(saved);
+    return saved;
+  }
+
+  async listFeeStructuresPage(
+    schoolSubdomain: string,
+    query: FeeStructurePageQuery
+  ): Promise<FeeStructurePage> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    let filtered = this.feeStructures
+      .filter((structure) => structure.schoolSubdomain === target)
+      .sort(
+        (a, b) =>
+          b.academicYear.localeCompare(a.academicYear) || b.createdAt.localeCompare(a.createdAt)
+      );
+
+    if (query.className && query.className !== 'ALL') {
+      filtered = filtered.filter((structure) => structure.className === query.className);
+    }
+    if (query.academicYear) {
+      filtered = filtered.filter((structure) => structure.academicYear === query.academicYear);
+    }
+    if (query.active === true || query.active === false) {
+      filtered = filtered.filter((structure) => structure.active === query.active);
+    }
+    const needle = (query.searchQuery ?? '').trim().toLowerCase();
+    if (needle) {
+      filtered = filtered.filter((structure) => structure.title.toLowerCase().includes(needle));
+    }
+
+    const limit = Math.max(1, Math.min(query.limit, 500));
+    const offset = Math.max(0, query.offset);
+    return {
+      structures: filtered.slice(offset, offset + limit),
+      totalCount: filtered.length,
+    };
+  }
+
+  async findFeeStructureById(
+    schoolSubdomain: string,
+    structureId: string
+  ): Promise<SchoolFeeStructure | null> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    return (
+      this.feeStructures.find(
+        (structure) => structure.id === structureId && structure.schoolSubdomain === target
+      ) ?? null
+    );
+  }
+
+  async updateFeeStructure(
+    schoolSubdomain: string,
+    structureId: string,
+    updates: {
+      title?: string;
+      className?: string;
+      amountPaise?: number;
+      frequency?: FeeFrequency;
+      academicYear?: string;
+      dueDate?: string | null;
+      active?: boolean;
+      notes?: string;
+      updatedAt: string;
+      expectedVersion?: number;
+    }
+  ): Promise<SchoolFeeStructure | null> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    const index = this.feeStructures.findIndex(
+      (structure) => structure.id === structureId && structure.schoolSubdomain === target
+    );
+    if (index === -1) return null;
+    const existing = this.feeStructures[index];
+    if (
+      updates.expectedVersion !== undefined &&
+      existing.version !== updates.expectedVersion
+    ) {
+      throw new FeeStructureConflictError(existing);
+    }
+    const updated: SchoolFeeStructure = {
+      ...existing,
+      ...(updates.title !== undefined ? { title: updates.title } : {}),
+      ...(updates.className !== undefined ? { className: updates.className } : {}),
+      ...(updates.amountPaise !== undefined ? { amountPaise: updates.amountPaise } : {}),
+      ...(updates.frequency !== undefined ? { frequency: updates.frequency } : {}),
+      ...(updates.academicYear !== undefined ? { academicYear: updates.academicYear } : {}),
+      ...(updates.dueDate !== undefined ? { dueDate: updates.dueDate } : {}),
+      ...(updates.active !== undefined ? { active: updates.active } : {}),
+      ...(updates.notes !== undefined ? { notes: updates.notes } : {}),
+      version: existing.version + 1,
+      updatedAt: updates.updatedAt,
+    };
+    this.feeStructures[index] = updated;
+    return updated;
+  }
+
+  async createFeePayment(input: NewFeePaymentInput): Promise<SchoolFeePayment> {
+    const target = normalizeSubdomain(input.schoolSubdomain);
+    const count = this.feePayments.filter(
+      (payment) => payment.schoolSubdomain === target
+    ).length;
+    const payment: SchoolFeePayment = {
+      ...input,
+      schoolSubdomain: target,
+      receiptNo: formatReceiptNo(count + 1),
+    };
+    this.feePayments.push(payment);
+    return payment;
+  }
+
+  async listFeePaymentsByStudent(
+    schoolSubdomain: string,
+    studentId: string
+  ): Promise<SchoolFeePayment[]> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    return this.feePayments
+      .filter(
+        (payment) => payment.schoolSubdomain === target && payment.studentId === studentId
+      )
+      .sort(
+        (a, b) => b.paidAt.localeCompare(a.paidAt) || b.createdAt.localeCompare(a.createdAt)
+      );
+  }
+
+  async listFeeDues(
+    schoolSubdomain: string,
+    query: FeeDuesRepoQuery
+  ): Promise<FeeDuesRow[]> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    const yearStart = `${academicYearStartYear(query.academicYear)}-04-01`;
+    const classNames = new Set<string>();
+    const activeStudents = this.students.filter(
+      (student) =>
+        student.schoolSubdomain === target &&
+        student.status === 'ACTIVE' &&
+        (!query.className || query.className === 'ALL' || student.className === query.className)
+    );
+    for (const student of activeStudents) classNames.add(student.className);
+
+    const structures = this.feeStructures.filter(
+      (structure) =>
+        structure.schoolSubdomain === target &&
+        structure.academicYear === query.academicYear &&
+        structure.active &&
+        classNames.has(structure.className)
+    );
+
+    return activeStudents
+      .sort((a, b) => a.className.localeCompare(b.className) || a.studentName.localeCompare(b.studentName))
+      .map((student) => {
+        const expectedPaise = structures
+          .filter((structure) => structure.className === student.className)
+          .reduce(
+            (sum, structure) =>
+              sum +
+              structure.amountPaise *
+                feePeriodsElapsed(structure.frequency, query.academicYear, query.asOf),
+            0
+          );
+        const collectedPaise = this.feePayments
+          .filter(
+            (payment) =>
+              payment.schoolSubdomain === target &&
+              payment.studentId === student.id &&
+              payment.paidAt >= yearStart &&
+              payment.paidAt <= query.asOf
+          )
+          .reduce((sum, payment) => sum + payment.amountPaise, 0);
+        return {
+          studentId: student.id,
+          studentName: student.studentName,
+          admissionNo: student.admissionNo,
+          className: student.className,
+          expectedPaise,
+          collectedPaise,
+          balancePaise: expectedPaise - collectedPaise,
+        };
+      });
   }
 
   async createLesson(lesson: SchoolLesson): Promise<SchoolLesson> {

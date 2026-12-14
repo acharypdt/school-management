@@ -32,6 +32,7 @@ packages/
 - Exams & assignments: exam entities results se link hote hain (exam delete par link null), type/class filters, optimistic-locking edits
 - Timetable: weekly lessons (din × samay × vishay × teacher), teacher link, public class timetable week view
 - Parents directory: guardians with per-school unique phones, many-to-many student links (ek bachcha kai abhibhavak, ek abhibhavak kai bachche)
+- Fees: class-wise fee structures (amount paisa me, monthly/quarterly/annual/one-time), insert-only payment ledger with auto receipts (refund/adjustment signed entries), aur academic-year dues summary
 - Daily attendance: single + bulk class register (upsert/re-mark), date-range history with attendance percentage summary, class day-register view
 - Announcements: admin CRUD with audience targeting (ALL/students/parents/staff), pinning and expiry, public active-announcements listing
 - Staff directory: per-school unique staff codes, teaching/non-teaching types, subjects/classes assignments, optimistic-locking edits
@@ -176,6 +177,13 @@ tenant-scoped lead edits (optimistic-locking version, filters, CSV, load-more) v
 | `GET` | `/api/admin/students/:id/parents` | session | student ke saare abhibhavak |
 | `DELETE` | `/api/admin/students/:id/parents/:parentId` | session | link todo |
 | `GET` | `/api/admin/parents/:id/students` | session | abhibhavak ke saare bachche |
+| `POST` | `/api/admin/fee-structures` | session | class-wise shulk sir banao (amount paisa me; duplicate naam/class/year par 409) |
+| `GET` | `/api/admin/fee-structures` | session | class/year/active/search filters + pagination |
+| `GET` | `/api/admin/fee-structures/:id` | session | ek shulk sir |
+| `PATCH` | `/api/admin/fee-structures/:id` | session | update ya band/chalu (`active`); stale edit 409 |
+| `POST` | `/api/admin/students/:id/fee-payments` | session | bhugtan/refund/samajonan ledger entry (insert-only; receipt `RCP-####` auto) |
+| `GET` | `/api/admin/students/:id/fee-payments` | session | chhatr ki poori ledger + signed kul |
+| `GET` | `/api/admin/fees/dues` | session | dues summary (expected beetey periods se, collected signed kul; `?academicYear=&asOf=&className=`) |
 | `POST` | `/api/admin/students/:id/attendance` | session | ek din ki attendance mark (re-mark = update/upsert) |
 | `POST` | `/api/admin/attendance/bulk` | session | poori class ka register ek saath; created/updated counts |
 | `GET` | `/api/admin/students/:id/attendance` | session | date-range history + summary (percentage sathit) |

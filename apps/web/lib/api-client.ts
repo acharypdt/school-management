@@ -14,12 +14,17 @@ import type {
   BulkAttendanceApiInput,
   CreateAnnouncementApiInput,
   CreateAttendanceApiInput,
+  AdminFeePaymentsResponse,
+  AdminFeeStructuresResponse,
   CreateExamApiInput,
+  CreateFeePaymentApiInput,
+  CreateFeeStructureApiInput,
   CreateLeadInput,
   CreateLessonApiInput,
   CreateParentApiInput,
   CreateResultApiInput,
   CreateStaffApiInput,
+  FeeDuesResponse,
   CreateStudentApiInput,
   LeadQueryInput,
   PublicReferenceStatus,
@@ -28,6 +33,8 @@ import type {
   ResultSummary,
   SchoolAnnouncement,
   SchoolExam,
+  SchoolFeePayment,
+  SchoolFeeStructure,
   SchoolLesson,
   SchoolParent,
   SchoolStaffMember,
@@ -37,6 +44,7 @@ import type {
   UpdateAnnouncementApiInput,
   UpdateAttendanceApiInput,
   UpdateExamApiInput,
+  UpdateFeeStructureApiInput,
   UpdateLeadApiInput,
   UpdateLessonApiInput,
   UpdateParentApiInput,
@@ -609,6 +617,87 @@ export async function updateExam(examId: string, input: UpdateExamApiInput): Pro
 
 export async function deleteExam(examId: string): Promise<void> {
   await request<{ ok: boolean }>(`/admin/exams/${examId}`, { method: 'DELETE' });
+}
+
+// ─── Fees ───
+
+export interface FeeStructureListQuery {
+  className?: string;
+  academicYear?: string;
+  active?: string;
+  searchQuery?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export async function listFeeStructures(
+  query: FeeStructureListQuery = {}
+): Promise<AdminFeeStructuresResponse> {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== '' && value !== 'ALL') params.set(key, String(value));
+  }
+  const suffix = params.toString() ? `?${params.toString()}` : '';
+  return request<AdminFeeStructuresResponse>(`/admin/fee-structures${suffix}`);
+}
+
+export async function createFeeStructure(
+  input: CreateFeeStructureApiInput
+): Promise<SchoolFeeStructure> {
+  const data = await request<{ structure: SchoolFeeStructure }>('/admin/fee-structures', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+  return data.structure;
+}
+
+export async function updateFeeStructure(
+  structureId: string,
+  input: UpdateFeeStructureApiInput
+): Promise<SchoolFeeStructure> {
+  const data = await request<{ structure: SchoolFeeStructure }>(
+    `/admin/fee-structures/${structureId}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    }
+  );
+  return data.structure;
+}
+
+export async function listStudentFeePayments(
+  studentId: string
+): Promise<AdminFeePaymentsResponse> {
+  return request<AdminFeePaymentsResponse>(`/admin/students/${studentId}/fee-payments`);
+}
+
+export async function createFeePayment(
+  studentId: string,
+  input: CreateFeePaymentApiInput
+): Promise<SchoolFeePayment> {
+  const data = await request<{ payment: SchoolFeePayment }>(
+    `/admin/students/${studentId}/fee-payments`,
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }
+  );
+  return data.payment;
+}
+
+export interface FeeDuesApiQuery {
+  className?: string;
+  academicYear?: string;
+  asOf?: string;
+}
+
+export async function getFeeDues(query: FeeDuesApiQuery = {}): Promise<FeeDuesResponse> {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== '') params.set(key, String(value));
+  }
+  const suffix = params.toString() ? `?${params.toString()}` : '';
+  return request<FeeDuesResponse>(`/admin/fees/dues${suffix}`);
 }
 
 // ─── Timetable (lessons) ───

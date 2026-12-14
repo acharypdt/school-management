@@ -470,6 +470,148 @@ export interface SchoolStaffMember {
   updatedAt: string; // ISO timestamp
 }
 
+/** Fees: kaksha-war shulk sir aur chhatr-war bhugtan ledger. */
+export type FeeFrequency = 'MONTHLY' | 'QUARTERLY' | 'ANNUAL' | 'ONE_TIME';
+
+export const FEE_FREQUENCY_ORDER: FeeFrequency[] = [
+  'MONTHLY',
+  'QUARTERLY',
+  'ANNUAL',
+  'ONE_TIME',
+];
+
+export const FEE_FREQUENCY_LABELS: Record<
+  FeeFrequency,
+  { hi: string; en: string; bilingual: string }
+> = {
+  MONTHLY: { hi: 'मासिक (हर महीने)', en: 'Monthly', bilingual: 'मासिक · Monthly' },
+  QUARTERLY: { hi: 'त्रैमासिक', en: 'Quarterly', bilingual: 'त्रैमासिक · Quarterly' },
+  ANNUAL: { hi: 'वार्षिक (साल में एक बार)', en: 'Annual', bilingual: 'वार्षिक · Annual' },
+  ONE_TIME: { hi: 'एकमुश्त (सिर्फ़ एक बार)', en: 'One-time', bilingual: 'एकमुश्त · One-time' },
+};
+
+/**
+ * Bhugtan ka prakar. Ledger insert-only hai: galat entry edit/delete nahi
+ * hoti, uska ulta ADJUSTMENT/REFUND entry banta hai — isliye amountPaise
+ * signed hai (PAYMENT > 0, REFUND < 0, ADJUSTMENT dono dishaon me ho sakta hai).
+ */
+export type FeePaymentKind = 'PAYMENT' | 'REFUND' | 'ADJUSTMENT';
+
+export const FEE_PAYMENT_KIND_ORDER: FeePaymentKind[] = ['PAYMENT', 'REFUND', 'ADJUSTMENT'];
+
+export const FEE_PAYMENT_KIND_LABELS: Record<
+  FeePaymentKind,
+  { hi: string; en: string; bilingual: string }
+> = {
+  PAYMENT: { hi: 'भुगतान', en: 'Payment', bilingual: 'भुगतान · Payment' },
+  REFUND: { hi: 'वापसी', en: 'Refund', bilingual: 'वापसी · Refund' },
+  ADJUSTMENT: { hi: 'समायोजन', en: 'Adjustment', bilingual: 'समायोजन · Adjustment' },
+};
+
+export type FeePaymentMode = 'CASH' | 'UPI' | 'CHEQUE' | 'ONLINE';
+
+export const FEE_PAYMENT_MODE_ORDER: FeePaymentMode[] = ['CASH', 'UPI', 'CHEQUE', 'ONLINE'];
+
+export const FEE_PAYMENT_MODE_LABELS: Record<
+  FeePaymentMode,
+  { hi: string; en: string; bilingual: string }
+> = {
+  CASH: { hi: 'नकद', en: 'Cash', bilingual: 'नकद · Cash' },
+  UPI: { hi: 'UPI', en: 'UPI', bilingual: 'UPI · UPI' },
+  CHEQUE: { hi: 'चेक', en: 'Cheque', bilingual: 'चेक · Cheque' },
+  ONLINE: { hi: 'ऑनलाइन', en: 'Online', bilingual: 'ऑनलाइन · Online' },
+};
+
+/** Ek kaksha ke liye ek shulk sir (udaa. "मासिक शुल्क 2026-27"). Amount hamesha paisa me (integer). */
+export interface SchoolFeeStructure {
+  id: string;
+  schoolSubdomain: string; // Strict tenant isolation key
+  title: string;
+  className: string;
+  /** Paisa me (₹1 = 100). Float kabhi nahi — paisa-rounding bugs se bachne ke liye. */
+  amountPaise: number;
+  frequency: FeeFrequency;
+  /** "2026-27" प्रारूप; academic year April se March tak mana jata hai. */
+  academicYear: string;
+  /** YYYY-MM-DD ya null (koi due date tay nahi). */
+  dueDate: string | null;
+  active: boolean;
+  notes: string;
+  /** Optimistic-locking revision. */
+  version: number;
+  createdAt: string; // ISO timestamp
+  updatedAt: string; // ISO timestamp
+}
+
+/**
+ * Ek bhugtan/refund/samajonan entry — insert-only ledger ka record.
+ * `amountPaise` signed hai: PAYMENT dhanatmak, REFUND rinaatmak, ADJUSTMENT
+ * kisi bhi disha me (lekin kabhi shunya nahi).
+ */
+export interface SchoolFeePayment {
+  id: string;
+  schoolSubdomain: string;
+  studentId: string;
+  /** Kis shulk sir ke viruddh bhugtan hai; ad-hoc bhugtan par null. */
+  structureId: string | null;
+  /** Signed paisa (PAYMENT > 0, REFUND < 0, ADJUSTMENT ≠ 0). */
+  amountPaise: number;
+  kind: FeePaymentKind;
+  mode: FeePaymentMode;
+  /** YYYY-MM-DD (actual bhugtan ki tithi). */
+  paidAt: string;
+  /** School ke andar unique, server-generated (udaa. "RCP-0001"). */
+  receiptNo: string;
+  /** Entry likhne wala admin (session subdomain/email). */
+  recordedBy: string;
+  notes: string;
+  createdAt: string; // ISO timestamp
+}
+
+/** Ek chhatr ki dues sthiti: kitna banna tha, kitna mila, kitna bacha. Sab paisa me. */
+export interface FeeDuesRow {
+  studentId: string;
+  studentName: string;
+  admissionNo: string;
+  className: string;
+  expectedPaise: number;
+  collectedPaise: number;
+  /** expected − collected. Rinaatmak matlab advance/adhik jama. */
+  balancePaise: number;
+}
+
+/** Academic year "2026-27" ka shuruaat saal (2026). */
+export function academicYearStartYear(academicYear: string): number {
+  const year = Number.parseInt(academicYear.slice(0, 4), 10);
+  return Number.isFinite(year) ? year : NaN;
+}
+
+/**
+ * Academic year (April–Mar, 12 mahine) me `asOf` tak kitne shulk periods
+ * beet gaye — dues ke "expected" hisab ka ekmatra strot (dono repos yahi use karte hain).
+ */
+export function feePeriodsElapsed(
+  frequency: FeeFrequency,
+  academicYear: string,
+  asOf: string
+): number {
+  const startYear = academicYearStartYear(academicYear);
+  if (!Number.isFinite(startYear)) return 0;
+  const [year, month] = asOf.split('-').map((part) => Number.parseInt(part, 10));
+  if (!year || !month) return 0;
+  const rawMonths = (year - startYear) * 12 + (month - 4) + 1;
+  const months = Math.max(0, Math.min(12, rawMonths));
+  switch (frequency) {
+    case 'MONTHLY':
+      return months;
+    case 'QUARTERLY':
+      return Math.ceil(months / 3);
+    case 'ANNUAL':
+    case 'ONE_TIME':
+      return months > 0 ? 1 : 0;
+  }
+}
+
 /**
  * नियम 1: सबडोमेन सामान्यीकरण (Subdomain Normalization & Validation)
  */

@@ -1,5 +1,11 @@
-import { and, asc, desc, eq, lt, sql } from 'drizzle-orm';
-import { LEAD_STATUS_ORDER, computeGradeBand, computePercentage } from '@pragya/shared';
+import { and, asc, desc, eq, gte, inArray, lt, lte, sql } from 'drizzle-orm';
+import {
+  LEAD_STATUS_ORDER,
+  academicYearStartYear,
+  computeGradeBand,
+  computePercentage,
+  feePeriodsElapsed,
+} from '@pragya/shared';
 import type {
   AdmissionLead,
   AnnouncementAudience,
@@ -8,12 +14,18 @@ import type {
   AuditEntry,
   DashboardCounts,
   ExamType,
+  FeeDuesRow,
+  FeeFrequency,
+  FeePaymentKind,
+  FeePaymentMode,
   FormFieldsConfig,
   LeadStatus,
   LessonDay,
   SchoolAnnouncement,
   SchoolConfig,
   SchoolExam,
+  SchoolFeePayment,
+  SchoolFeeStructure,
   SchoolFeatureFlags,
   SchoolLesson,
   SchoolParent,
@@ -32,6 +44,8 @@ import {
   attendanceRecords,
   auditLogs,
   exams,
+  feePayments,
+  feeStructures,
   leads,
   lessons,
   parents,
@@ -45,6 +59,8 @@ import {
   type AnnouncementRow,
   type AttendanceRow,
   type ExamRow,
+  type FeePaymentRow,
+  type FeeStructureRow,
   type LeadRow,
   type LessonRow,
   type ParentRow,
@@ -218,6 +234,49 @@ export interface ParentPageQuery {
 export interface ParentPage {
   parents: SchoolParent[];
   totalCount: number;
+}
+
+export interface FeeStructurePageQuery {
+  className?: string;
+  academicYear?: string;
+  /** `true`/`false` sirf wahi waale; `'ALL'` ya undefined = dono. */
+  active?: boolean | 'ALL';
+  searchQuery?: string;
+  limit: number;
+  offset: number;
+}
+
+export interface FeeStructurePage {
+  structures: SchoolFeeStructure[];
+  totalCount: number;
+}
+
+/** Nayi bhugtan entry ka input — receipt number repository banata hai. */
+export interface NewFeePaymentInput {
+  id: string;
+  schoolSubdomain: string;
+  studentId: string;
+  structureId: string | null;
+  /** Signed paisa: PAYMENT > 0, REFUND < 0, ADJUSTMENT ≠ 0. */
+  amountPaise: number;
+  kind: FeePaymentKind;
+  mode: FeePaymentMode;
+  paidAt: string;
+  notes: string;
+  recordedBy: string;
+  createdAt: string;
+}
+
+export interface FeeDuesRepoQuery {
+  className?: string;
+  academicYear: string;
+  /** YYYY-MM-DD — is tithi tak beetey periods ka expected hisab. */
+  asOf: string;
+}
+
+/** Receipt number ka sthayi format: school ke andar sequence (RCP-0001...). */
+export function formatReceiptNo(sequence: number): string {
+  return `RCP-${String(sequence).padStart(4, '0')}`;
 }
 
 export interface SessionRecord {
@@ -467,6 +526,44 @@ export interface Repository {
     schoolSubdomain: string,
     parentId: string
   ): Promise<SchoolStudent[]>;
+  /** Naya shulk sir banao; ek hi kaksha/year me ek hi naam (duplicate par error). */
+  createFeeStructure(structure: SchoolFeeStructure): Promise<SchoolFeeStructure>;
+  listFeeStructuresPage(
+    schoolSubdomain: string,
+    query: FeeStructurePageQuery
+  ): Promise<FeeStructurePage>;
+  findFeeStructureById(
+    schoolSubdomain: string,
+    structureId: string
+  ): Promise<SchoolFeeStructure | null>;
+  updateFeeStructure(
+    schoolSubdomain: string,
+    structureId: string,
+    updates: {
+      title?: string;
+      className?: string;
+      amountPaise?: number;
+      frequency?: FeeFrequency;
+      academicYear?: string;
+      dueDate?: string | null;
+      active?: boolean;
+      notes?: string;
+      updatedAt: string;
+      expectedVersion?: number;
+    }
+  ): Promise<SchoolFeeStructure | null>;
+  /**
+   * Ledger entry likho (insert-only — edit/delete nahi). Receipt number
+   * school ke andar sequence se banta hai; takraav par implementation retry karta hai.
+   */
+  createFeePayment(input: NewFeePaymentInput): Promise<SchoolFeePayment>;
+  /** Ek chhatr ki saari bhugtan entries, sabse nayi pehle. */
+  listFeePaymentsByStudent(
+    schoolSubdomain: string,
+    studentId: string
+  ): Promise<SchoolFeePayment[]>;
+  /** Kaksha-war dues: expected (beetey periods × shulk) vs collected (signed kul). */
+  listFeeDues(schoolSubdomain: string, query: FeeDuesRepoQuery): Promise<FeeDuesRow[]>;
   /** Galat PIN par counter badhao; limit cross hone par account lock karo. */
   recordLoginFailure(
     subdomain: string,
@@ -594,6 +691,30 @@ export class DuplicatePhoneError extends Error {
   constructor(phone: string) {
     super(`Phone number already exists: ${phone}`);
     this.name = 'DuplicatePhoneError';
+  }
+}
+
+/** Fee structure optimistic-locking conflict. */
+export class FeeStructureConflictError extends Error {
+  constructor(public readonly current: SchoolFeeStructure) {
+    super('Fee structure was modified by another session');
+    this.name = 'FeeStructureConflictError';
+  }
+}
+
+/** Usi kaksha/year me is naam ka shulk sir pehle se hai (DB unique constraint). */
+export class DuplicateFeeStructureError extends Error {
+  constructor(title: string) {
+    super(`Fee structure already exists: ${title}`);
+    this.name = 'DuplicateFeeStructureError';
+  }
+}
+
+/** Receipt sequence kai takraavon ke baad bhi nahi ban payi (retry caller kare). */
+export class DuplicateReceiptError extends Error {
+  constructor(receiptNo: string) {
+    super(`Receipt number already exists: ${receiptNo}`);
+    this.name = 'DuplicateReceiptError';
   }
 }
 
@@ -811,6 +932,41 @@ function toLesson(row: LessonRow): SchoolLesson {
     version: row.version,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function toFeeStructure(row: FeeStructureRow): SchoolFeeStructure {
+  return {
+    id: row.id,
+    schoolSubdomain: row.schoolSubdomain,
+    title: row.title,
+    className: row.className,
+    amountPaise: row.amountPaise,
+    frequency: row.frequency,
+    academicYear: row.academicYear,
+    dueDate: row.dueDate,
+    active: row.active,
+    notes: row.notes,
+    version: row.version,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function toFeePayment(row: FeePaymentRow): SchoolFeePayment {
+  return {
+    id: row.id,
+    schoolSubdomain: row.schoolSubdomain,
+    studentId: row.studentId,
+    structureId: row.structureId,
+    amountPaise: row.amountPaise,
+    kind: row.kind,
+    mode: row.mode,
+    paidAt: row.paidAt,
+    receiptNo: row.receiptNo,
+    recordedBy: row.recordedBy,
+    notes: row.notes,
+    createdAt: row.createdAt.toISOString(),
   };
 }
 
@@ -2154,6 +2310,299 @@ export class DrizzleRepository implements Repository {
       if (isInvalidTextRepresentation(error)) return false;
       throw error;
     }
+  }
+
+  async createFeeStructure(structure: SchoolFeeStructure): Promise<SchoolFeeStructure> {
+    try {
+      const rows = await this.db
+        .insert(feeStructures)
+        .values({
+          schoolSubdomain: normalizeSubdomain(structure.schoolSubdomain),
+          title: structure.title,
+          className: structure.className,
+          amountPaise: structure.amountPaise,
+          frequency: structure.frequency,
+          academicYear: structure.academicYear,
+          dueDate: structure.dueDate,
+          active: structure.active,
+          notes: structure.notes,
+          createdAt: new Date(structure.createdAt),
+          updatedAt: new Date(structure.updatedAt),
+        })
+        .returning();
+      return toFeeStructure(rows[0]);
+    } catch (error) {
+      if (isUniqueViolation(error)) throw new DuplicateFeeStructureError(structure.title);
+      throw error;
+    }
+  }
+
+  async listFeeStructuresPage(
+    schoolSubdomain: string,
+    query: FeeStructurePageQuery
+  ): Promise<FeeStructurePage> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    const conditions = [eq(feeStructures.schoolSubdomain, target)];
+
+    if (query.className && query.className !== 'ALL') {
+      conditions.push(eq(feeStructures.className, query.className));
+    }
+    if (query.academicYear) {
+      conditions.push(eq(feeStructures.academicYear, query.academicYear));
+    }
+    if (query.active === true || query.active === false) {
+      conditions.push(eq(feeStructures.active, query.active));
+    }
+    const needle = (query.searchQuery ?? '').trim().toLowerCase();
+    const whereClause = needle
+      ? and(
+          ...conditions,
+          sql`lower(${feeStructures.title}) like ${`%${needle.replace(/[%_\\]/g, '\\$&')}%`} escape '\\'`
+        )
+      : and(...conditions);
+
+    const [countRows, rows] = await Promise.all([
+      this.db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(feeStructures)
+        .where(whereClause),
+      this.db
+        .select()
+        .from(feeStructures)
+        .where(whereClause)
+        .orderBy(desc(feeStructures.academicYear), desc(feeStructures.createdAt))
+        .limit(Math.max(1, Math.min(query.limit, 500)))
+        .offset(Math.max(0, query.offset)),
+    ]);
+
+    return {
+      structures: rows.map(toFeeStructure),
+      totalCount: countRows[0]?.count ?? 0,
+    };
+  }
+
+  async findFeeStructureById(
+    schoolSubdomain: string,
+    structureId: string
+  ): Promise<SchoolFeeStructure | null> {
+    try {
+      const rows = await this.db
+        .select()
+        .from(feeStructures)
+        .where(
+          and(
+            eq(feeStructures.id, structureId),
+            eq(feeStructures.schoolSubdomain, normalizeSubdomain(schoolSubdomain))
+          )
+        )
+        .limit(1);
+      return rows[0] ? toFeeStructure(rows[0]) : null;
+    } catch (error) {
+      if (isInvalidTextRepresentation(error)) return null;
+      throw error;
+    }
+  }
+
+  async updateFeeStructure(
+    schoolSubdomain: string,
+    structureId: string,
+    updates: {
+      title?: string;
+      className?: string;
+      amountPaise?: number;
+      frequency?: FeeFrequency;
+      academicYear?: string;
+      dueDate?: string | null;
+      active?: boolean;
+      notes?: string;
+      updatedAt: string;
+      expectedVersion?: number;
+    }
+  ): Promise<SchoolFeeStructure | null> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    try {
+      const rows = await this.db
+        .update(feeStructures)
+        .set({
+          ...(updates.title !== undefined ? { title: updates.title } : {}),
+          ...(updates.className !== undefined ? { className: updates.className } : {}),
+          ...(updates.amountPaise !== undefined ? { amountPaise: updates.amountPaise } : {}),
+          ...(updates.frequency !== undefined ? { frequency: updates.frequency } : {}),
+          ...(updates.academicYear !== undefined ? { academicYear: updates.academicYear } : {}),
+          ...(updates.dueDate !== undefined ? { dueDate: updates.dueDate } : {}),
+          ...(updates.active !== undefined ? { active: updates.active } : {}),
+          ...(updates.notes !== undefined ? { notes: updates.notes } : {}),
+          updatedAt: new Date(updates.updatedAt),
+          version: sql`${feeStructures.version} + 1`,
+        })
+        .where(
+          and(
+            eq(feeStructures.id, structureId),
+            eq(feeStructures.schoolSubdomain, target),
+            ...(updates.expectedVersion !== undefined
+              ? [eq(feeStructures.version, updates.expectedVersion)]
+              : [])
+          )
+        )
+        .returning();
+      if (rows[0]) return toFeeStructure(rows[0]);
+
+      if (updates.expectedVersion !== undefined) {
+        const current = await this.db
+          .select()
+          .from(feeStructures)
+          .where(
+            and(eq(feeStructures.id, structureId), eq(feeStructures.schoolSubdomain, target))
+          )
+          .limit(1);
+        if (current[0]) throw new FeeStructureConflictError(toFeeStructure(current[0]));
+      }
+      return null;
+    } catch (error) {
+      if (error instanceof FeeStructureConflictError) throw error;
+      if (isInvalidTextRepresentation(error)) return null;
+      if (isUniqueViolation(error)) throw new DuplicateFeeStructureError(updates.title ?? '');
+      throw error;
+    }
+  }
+
+  async createFeePayment(input: NewFeePaymentInput): Promise<SchoolFeePayment> {
+    const target = normalizeSubdomain(input.schoolSubdomain);
+    // Receipt sequence count+1 se banta hai; beech me koi aur entry ban jaye
+    // to unique constraint takraav deta hai — agla number lekar retry karo.
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const countRows = await this.db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(feePayments)
+        .where(eq(feePayments.schoolSubdomain, target));
+      const receiptNo = formatReceiptNo((countRows[0]?.count ?? 0) + attempt + 1);
+      try {
+        const rows = await this.db
+          .insert(feePayments)
+          .values({
+            id: input.id,
+            schoolSubdomain: target,
+            studentId: input.studentId,
+            structureId: input.structureId,
+            amountPaise: input.amountPaise,
+            kind: input.kind,
+            mode: input.mode,
+            paidAt: input.paidAt,
+            receiptNo,
+            recordedBy: input.recordedBy,
+            notes: input.notes,
+            createdAt: new Date(input.createdAt),
+          })
+          .returning();
+        return toFeePayment(rows[0]);
+      } catch (error) {
+        if (isUniqueViolation(error) && attempt < 4) continue;
+        if (isUniqueViolation(error)) throw new DuplicateReceiptError(receiptNo);
+        throw error;
+      }
+    }
+    throw new DuplicateReceiptError(formatReceiptNo(0));
+  }
+
+  async listFeePaymentsByStudent(
+    schoolSubdomain: string,
+    studentId: string
+  ): Promise<SchoolFeePayment[]> {
+    try {
+      const rows = await this.db
+        .select()
+        .from(feePayments)
+        .where(
+          and(
+            eq(feePayments.schoolSubdomain, normalizeSubdomain(schoolSubdomain)),
+            eq(feePayments.studentId, studentId)
+          )
+        )
+        .orderBy(desc(feePayments.paidAt), desc(feePayments.createdAt));
+      return rows.map(toFeePayment);
+    } catch (error) {
+      if (isInvalidTextRepresentation(error)) return [];
+      throw error;
+    }
+  }
+
+  async listFeeDues(
+    schoolSubdomain: string,
+    query: FeeDuesRepoQuery
+  ): Promise<FeeDuesRow[]> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    const startYear = academicYearStartYear(query.academicYear);
+    const yearStart = `${startYear}-04-01`;
+
+    const studentConditions = [
+      eq(students.schoolSubdomain, target),
+      eq(students.status, 'ACTIVE'),
+    ];
+    if (query.className && query.className !== 'ALL') {
+      studentConditions.push(eq(students.className, query.className));
+    }
+    const studentRows = await this.db
+      .select()
+      .from(students)
+      .where(and(...studentConditions))
+      .orderBy(asc(students.className), asc(students.studentName));
+    if (studentRows.length === 0) return [];
+
+    const structureRows = await this.db
+      .select()
+      .from(feeStructures)
+      .where(
+        and(
+          eq(feeStructures.schoolSubdomain, target),
+          eq(feeStructures.academicYear, query.academicYear),
+          eq(feeStructures.active, true)
+        )
+      );
+    const paymentRows = await this.db
+      .select()
+      .from(feePayments)
+      .where(
+        and(
+          eq(feePayments.schoolSubdomain, target),
+          inArray(
+            feePayments.studentId,
+            studentRows.map((student) => student.id)
+          ),
+          gte(feePayments.paidAt, yearStart),
+          lte(feePayments.paidAt, query.asOf)
+        )
+      );
+
+    const structures = structureRows.map(toFeeStructure);
+    const collectedByStudent = new Map<string, number>();
+    for (const payment of paymentRows) {
+      collectedByStudent.set(
+        payment.studentId,
+        (collectedByStudent.get(payment.studentId) ?? 0) + payment.amountPaise
+      );
+    }
+
+    return studentRows.map((student) => {
+      const expectedPaise = structures
+        .filter((structure) => structure.className === student.className)
+        .reduce(
+          (sum, structure) =>
+            sum +
+            structure.amountPaise *
+              feePeriodsElapsed(structure.frequency, query.academicYear, query.asOf),
+          0
+        );
+      const collectedPaise = collectedByStudent.get(student.id) ?? 0;
+      return {
+        studentId: student.id,
+        studentName: student.studentName,
+        admissionNo: student.admissionNo,
+        className: student.className,
+        expectedPaise,
+        collectedPaise,
+        balancePaise: expectedPaise - collectedPaise,
+      };
+    });
   }
 
   async createLesson(lesson: SchoolLesson): Promise<SchoolLesson> {
