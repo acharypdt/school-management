@@ -222,6 +222,11 @@ export default function PragyaMitraApp() {
     [schools, activeSubdomain]
   );
 
+  // Sirf active school ke authenticated admin ko hi admin tabs dikhao — public
+  // visitor ko inhe dekhne ki zaroorat nahi (login gate alag se khulta hai).
+  const isAdminForActiveSchool =
+    !!activeSchool && sessionSchool?.subdomain === activeSchool.subdomain;
+
   const [publicAnnouncements, setPublicAnnouncements] = useState<SchoolAnnouncement[]>([]);
 
   useEffect(() => {
@@ -548,83 +553,92 @@ export default function PragyaMitraApp() {
               label={t.navAdminLeads}
               className="xl:px-2"
             />
-            <NavButton
-              active={activeTab === 'students'}
-              onClick={() => setActiveTab('students')}
-              label={t.navStudents}
-              className="xl:px-2"
-            />
-            <NavButton
-              active={activeTab === 'attendance'}
-              onClick={() => setActiveTab('attendance')}
-              label={t.navAttendance}
-              className="xl:px-2"
-            />
-            <NavButton
-              active={activeTab === 'announcements'}
-              onClick={() => setActiveTab('announcements')}
-              label={t.navAnnouncements}
-              className="xl:px-2"
-            />
-            <NavButton
-              active={activeTab === 'staff'}
-              onClick={() => setActiveTab('staff')}
-              label={t.navStaff}
-              className="xl:px-2"
-            />
-            <NavButton
-              active={activeTab === 'exams'}
-              onClick={() => setActiveTab('exams')}
-              label={t.navExams}
-              className="xl:px-2"
-            />
-            <NavButton
-              active={activeTab === 'fees'}
-              onClick={() => setActiveTab('fees')}
-              label={t.navFees}
-              className="xl:hidden"
-            />
-            <NavButton
-              active={activeTab === 'timetable'}
-              onClick={() => setActiveTab('timetable')}
-              label={t.navTimetable}
-              className="xl:hidden"
-            />
-            <NavButton
-              active={activeTab === 'parents'}
-              onClick={() => setActiveTab('parents')}
-              label={t.navParents}
-              className="xl:hidden"
-            />
-            <NavButton
-              active={activeTab === 'school_settings'}
-              onClick={() => setActiveTab('school_settings')}
-              label={t.navSchoolSettings}
-              className="xl:hidden"
-            />
-            <NavButton
-              active={activeTab === 'activity'}
-              onClick={() => setActiveTab('activity')}
-              label={t.navActivity}
-              className="xl:hidden"
-            />
-            <NavButton
-              active={activeTab === 'new_school'}
-              onClick={() => setActiveTab('new_school')}
-              label={t.navNewSchoolConfig}
-              className="xl:hidden"
-            />
-            <NavButton
-              active={activeTab === 'signup'}
-              onClick={() => setActiveTab('signup')}
-              label={t.navSignup}
-              className="xl:hidden"
-            />
-            <div
-              ref={moreWrapRef}
-              onKeyDown={handleMoreKeyDown}
-              className="relative hidden shrink-0 xl:block"
-            >
+            {isAdminForActiveSchool && (
+              <>
+                <NavButton
+                  active={activeTab === 'students'}
+                  onClick={() => setActiveTab('students')}
+                  label={t.navStudents}
+                  className="xl:px-2"
+                />
+                <NavButton
+                  active={activeTab === 'attendance'}
+                  onClick={() => setActiveTab('attendance')}
+                  label={t.navAttendance}
+                  className="xl:px-2"
+                />
+                <NavButton
+                  active={activeTab === 'announcements'}
+                  onClick={() => setActiveTab('announcements')}
+                  label={t.navAnnouncements}
+                  className="xl:px-2"
+                />
+                <NavButton
+                  active={activeTab === 'staff'}
+                  onClick={() => setActiveTab('staff')}
+                  label={t.navStaff}
+                  className="xl:px-2"
+                />
+                <NavButton
+                  active={activeTab === 'exams'}
+                  onClick={() => setActiveTab('exams')}
+                  label={t.navExams}
+                  className="xl:px-2"
+                />
+              </>
+            )}
+            {isAdminForActiveSchool && (
+              <>
+                <NavButton
+                  active={activeTab === 'fees'}
+                  onClick={() => setActiveTab('fees')}
+                  label={t.navFees}
+                  className="xl:hidden"
+                />
+                <NavButton
+                  active={activeTab === 'timetable'}
+                  onClick={() => setActiveTab('timetable')}
+                  label={t.navTimetable}
+                  className="xl:hidden"
+                />
+                <NavButton
+                  active={activeTab === 'parents'}
+                  onClick={() => setActiveTab('parents')}
+                  label={t.navParents}
+                  className="xl:hidden"
+                />
+                <NavButton
+                  active={activeTab === 'school_settings'}
+                  onClick={() => setActiveTab('school_settings')}
+                  label={t.navSchoolSettings}
+                  className="xl:hidden"
+                />
+                <NavButton
+                  active={activeTab === 'activity'}
+                  onClick={() => setActiveTab('activity')}
+                  label={t.navActivity}
+                  className="xl:hidden"
+                />
+                <NavButton
+                  active={activeTab === 'new_school'}
+                  onClick={() => setActiveTab('new_school')}
+                  label={t.navNewSchoolConfig}
+                  className="xl:hidden"
+                />
+                <NavButton
+                  active={activeTab === 'signup'}
+                  onClick={() => setActiveTab('signup')}
+                  label={t.navSignup}
+                  className="xl:hidden"
+                />
+              </>
+            )}
+            {isAdminForActiveSchool && (
+              <div
+                ref={moreWrapRef}
+                onKeyDown={handleMoreKeyDown}
+                className="relative hidden shrink-0 xl:block"
+              >
               <button
                 ref={moreBtnRef}
                 type="button"
@@ -662,6 +676,7 @@ export default function PragyaMitraApp() {
                 </div>
               )}
             </div>
+            )}
           </nav>
 
         </div>
