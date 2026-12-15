@@ -24,8 +24,8 @@ compatibility_flags = ["nodejs_compat"]
 # Super Admin console domain — the platform worker no longer holds a wildcard, so
 # this host is claimed outright.
 [[routes]]
-pattern = "admin.pragnya.nasven.com/*"
-zone_name = "nasven.com"
+pattern = "admin.pragnya.nasven.com"
+custom_domain = true
 
 # Super Admin Flutter web frontend — auto-served like the shared worker.
 # Build: cd flutter_apps/super_admin_app && flutter build web --release
