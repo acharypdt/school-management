@@ -306,6 +306,9 @@ importers:
       tailwindcss:
         specifier: 4.1.11
         version: 4.1.11
+      tsx:
+        specifier: ^4.20.5
+        version: 4.23.15
       tw-animate-css:
         specifier: ^1.4.0
         version: 1.4.0

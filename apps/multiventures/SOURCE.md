@@ -11,36 +11,39 @@
 | हिस्सा | क्या है |
 | --- | --- |
 | `app/`, `components/`, `public/` | Next.js 15 static public website (landing, register, reset) |
-| `api/` | Hono API (Cloudflare Workers + D1): auth, students, exams, fees, billing, LMS, plugins, admin |
+| `api/` | Hono API (Cloudflare Worker): auth, students, exams, fees, billing, LMS, plugins, admin — data layer अब **Postgres (Neon, database `pragnya`)** है, D1 नहीं (`api/lib/pg-d1.ts` adapter) |
 | `plugins/` | Pluggable feature modules (AI Assistant, LMS, AI Report Analyzer) |
 | `flutter_apps/school_management_app` | Flutter app: Director, Principal, Teacher, Parent |
 | `flutter_apps/super_admin_app` | Flutter app: platform Super Admin |
 | `flutter_apps/shared` | Dono Flutter apps ka shared package |
-| `db_migrations/` | D1 migrations (idempotent, school_id-scoped) |
+| `db_migrations_postgres/` | Postgres DDL (generated from D1 migrations' final schema) |
+| `db_migrations/` | Original D1 migrations — historical reference |
 | `scripts/`, `wrangler*.toml`, `schools.json` | Provisioning, deploy helpers, tenant registry |
 
 ## चलाना
 
 ```bash
-cd apps/multiventures
-
-# Next.js website
-npm install
-npm run dev        # next dev
-npm run build      # static export -> out/
+# Repo root se (workspace member hai, ek hi lockfile):
+pnpm --filter @pragya/multiventures dev
+pnpm --filter @pragya/multiventures build    # Next static export -> out/
+pnpm --filter @pragya/multiventures test     # adapter tests (PGlite)
 
 # Flutter apps (Flutter SDK चाहिए)
-cd flutter_apps/school_management_app && flutter pub get && flutter run -d chrome
-cd flutter_apps/super_admin_app && flutter pub get && flutter run -d chrome
+cd apps/multiventures/flutter_apps/school_management_app && flutter pub get && flutter run -d chrome
+cd apps/multiventures/flutter_apps/super_admin_app && flutter pub get && flutter run -d chrome
 ```
 
 ## ज़रूरी बातें
 
-- यह folder **root pnpm workspace से excluded** है (`pnpm-workspace.yaml`): इसका अपना
-  `package.json`/`package-lock.json` और `wrangler` setup है, और dependencies
-  (Next 15, Hono) root app se अलग versions पर चलती हैं। इसे root scripts नहीं छूते।
-- इसका deployment अपने `wrangler.toml` workflows से होता है, root
-  `.github/workflows/deploy.yml` (Cloudflare Pages) से नहीं।
-- Nested `.github/` workflows GitHub पर नहीं चलते (GitHub सिर्फ repo root के
-  `.github/workflows` पढ़ता है)।
+- यह folder **root pnpm workspace का हिस्सा** है (एक lockfile, PR #44 से);
+  अपना `package-lock.json` अब नहीं है। Dependencies (Next 15, Hono) root app se
+  alag versions par chalti hain, lekin install root se hota hai।
+- Data layer **Cloudflare D1 नहीं, Neon Postgres** है: `DATABASE_URL` secret
+  is product ke apne `pragnya` database ki taraf ishara karta hai। Root app ka
+  database bilkul alag hai aur untouched rehta hai।
+- Deployment **repo-root** `.github/workflows/multiventures-deploy.yml`
+  (manual dispatch) se hota hai — nested `.github/workflows/` GitHub par nahi
+  chalte, woh sirf reference hain।
 - `.env.example` एक contract है; असली secrets कभी commit न करें।
+- Consolidation plan aur remaining milestones:
+  `docs/MULTIVENTURES-CONSOLIDATION-PLAN.md` (repo root)।
