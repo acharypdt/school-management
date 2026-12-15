@@ -1,6 +1,7 @@
 # Multiventures को इस repo में merge करने की योजना (Postgres पर)
 
-Status: **in progress** · शुरू: 2026-12-15
+Status: **production live (2026-12-15)** · शुरू: 2026-12-15 ·
+Deploy run: `49569761975` (platform + admin + 7 dedicated schools, सभी success)
 
 ## लक्ष्य
 `NavaSanganakah-Multiventures/school-management` का पूरा code इस repo में एक जगह रहे
@@ -23,7 +24,7 @@ Status: **in progress** · शुरू: 2026-12-15
 | MV API (Hono) | MV का अपना Cloudflare Worker (जैसा पहले था) |
 | MV public website (Next.js static export) | Cloudflare Pages, उसी Worker के assets |
 | MV Flutter apps | Source इस repo में; build अपने CI से |
-| Database | Neon Postgres (हमारा), schema `pragnya` |
+| Database | Neon Postgres (हमारा), database `pragnya` |
 | Root app | पहले जैसा: Next.js Pages + Hono/Neon API Worker |
 
 ## Status
@@ -35,19 +36,25 @@ Status: **in progress** · शुरू: 2026-12-15
 - [x] **Milestone 3 — SQL cleanup**: `INSERT OR ...`/`datetime()` sites बदले गए
       (PR #44 में); adapter का पूरा surface `MiniD1` है, कोई `.raw()`/`.values()`
       D1-call नहीं बचा।
-- [ ] **Milestone 4 — Wiring**: `wrangler.toml`/`wrangler.admin.toml` से `[[d1_databases]]`
-      हटाना, `DATABASE_URL` secret, D1 migration steps की जगह
-      `scripts/migrate-postgres.ts`; provisioning scripts और verify harnesses को
-      Postgres पर shift करना। *(wrangler + deploy workflows हो गए;
-      provisioning scripts और D1 harnesses जानबूझकर legacy रखे हैं —
-      dedicated-Worker provisioning को shared-Postgres tenancy में बदलना
-      अलग redesign है।)*
-- [ ] **Milestone 5 — Verification + Deploy**: CI में Postgres service के साथ
-      typecheck, Next build और adapter/API tests; फिर MV Worker + Pages deploy।
-- [ ] **Milestone 6 — Flutter**: source रखें; Flutter SDK वाली machine/CI पर tests और web build।
+- [x] **Milestone 4 — Wiring**: `wrangler.toml`/`wrangler.admin.toml` से `[[d1_databases]]`
+      हटे, `DATABASE_URL` secret wiring हुआ, D1 migration steps की जगह
+      `scripts/migrate-postgres.ts` (PR #45)। Dedicated schools भी shared-Postgres
+      model पर आए (PR #51): generator से D1/KV हटे, `deploy-dedicated.mjs` अब
+      `DATABASE_URL` secrets-file में डालता है। *(Legacy `provision-school.mjs`
+      और D1 verify harnesses (`test:d1`) जानबूझकर reference के रूप में रखे हैं —
+      production path में इस्तेमाल नहीं होते।)*
+- [x] **Milestone 5 — Verification + Deploy**: root CI में MV typecheck/test/lint/build;
+      repo-root manual workflow `multiventures-deploy.yml` से platform
+      (pragnya.nasven.com), admin (admin.pragnya.nasven.com) और 7 dedicated school
+      Workers production में deploy हुए — सभी `/api/health` smoke पास (2026-12-15)।
+- [x] **Milestone 6 — Flutter**: दोनों apps का source इस repo में है; CI/deploy
+      workflow Flutter web builds करता है (super_admin + school_management)।
 
 ## दिशा
-Data layer पहले से `pg-d1` पर है; अब wiring को D1 से हटाकर Postgres पर लाना बाकी है।
+पूरा consolidation production में live है। बचा हुआ (optional hardening):
+legacy D1 scripts/harnesses की सफ़ाई, और MV के अपने secrets
+(`RAZORPAY_*`, `FCM_*`, `GEMINI_API_KEY`, `PLATFORM_ADMIN_*`) set करना —
+इनके बिना payments/push/AI features degraded रहेंगे, बाकी सब चलता है।
 
 ## जो चीज़ें user से चाहिए होंगी (जब वहाँ पहुँचें)
 - MV production Worker के secrets (`AUTH_SECRET`, `RAZORPAY_*`, `FCM_*`, `GEMINI_API_KEY`,
