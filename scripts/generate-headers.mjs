@@ -24,6 +24,9 @@ const content = `/*
 
 /_next/static/*
   Cache-Control: public, max-age=31536000, immutable
+
+/images/*
+  Cache-Control: public, max-age=604800
 `;
 
 mkdirSync(dirname(target), { recursive: true });

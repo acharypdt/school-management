@@ -91,8 +91,12 @@ export function SchoolAboutPage({
       <section className="pm-card overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch">
         <div className="lg:col-span-4 bg-surface-subtle">
           <img
-            src="/images/school_principal_portrait.jpg"
+            src="/images/school_principal_portrait.webp"
             alt={lang === 'hi' ? 'प्रधानाचार्य का संदेश' : "Principal's Portrait"}
+            width={1024}
+            height={1024}
+            loading="lazy"
+            decoding="async"
             referrerPolicy="no-referrer"
             className="h-72 lg:h-full w-full object-cover object-top"
           />
@@ -311,8 +315,12 @@ export function SchoolContactPage({
           <div className="pm-card overflow-hidden">
             <div className="aspect-[16/9] bg-navy-900 overflow-hidden">
               <img
-                src="/images/hero_school_campus.jpg"
+                src="/images/hero_school_campus.webp"
                 alt={`${schoolName} main gate`}
+                width={1376}
+                height={768}
+                loading="lazy"
+                decoding="async"
                 referrerPolicy="no-referrer"
                 className="h-full w-full object-cover"
               />
