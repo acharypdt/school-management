@@ -232,7 +232,7 @@ feesApp.post('/create-invoice', async (c) => {
   const id = 'fee-' + Date.now();
 
   await db.prepare('INSERT INTO fee_invoices (id, invoice_number, student_id, student_name, class_name, title, total_amount, paid_amount, due_date, status, school_id, scholar_number, section) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
-    .bind(id, invoiceNumber, body.studentId || ('std-' + Date.now()), body.studentName, className, body.title, Number(body.totalAmount), 0, body.dueDate || new Date().toISOString().split('T')[0], 'Unpaid', schoolId, scholarNumber, section).run();
+    .bind(id, invoiceNumber, body.studentId || crypto.randomUUID(), body.studentName, className, body.title, Number(body.totalAmount), 0, body.dueDate || new Date().toISOString().split('T')[0], 'Unpaid', schoolId, scholarNumber, section).run();
 
   const row = await db.prepare('SELECT * FROM fee_invoices WHERE id = ? AND school_id = ?').bind(id, schoolId).first();
   const invoice = mapFee(row);
@@ -268,7 +268,7 @@ feesApp.post('/create-bulk', async (c) => {
   // therefore threw on every call and the route never worked. Concat the real
   // columns instead.
   const studentsResult = await db.prepare(
-    'SELECT id, first_name, last_name, scholar_number, class_name, section FROM students WHERE school_id = ? AND class_name = ? AND status = "Active"'
+    'SELECT id, first_name, last_name, scholar_number, class_name, section FROM students WHERE school_id = ? AND class_name = ? AND status = \'Active\''
   ).bind(schoolId, className).all();
 
   const students = studentsResult.results || [];

@@ -30,13 +30,29 @@ examsApp.get('/', async (c) => {
   const { db, schoolId } = guard;
   if (!db) return c.json({ success: false, message: 'डेटाबेस उपलब्ध नहीं है।' }, 500);
 
+  const deterministicUuid = (seed: string): string => {
+    let h1 = 0xdeadbeef;
+    let h2 = 0x41c6ce57;
+    for (let i = 0; i < seed.length; i += 1) {
+      const ch = seed.charCodeAt(i);
+      h1 = Math.imul(h1 ^ ch, 2654435761);
+      h2 = Math.imul(h2 ^ ch, 1597334677);
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    const hex = (n: number) => (n >>> 0).toString(16).padStart(8, '0');
+    const a = hex(h1);
+    const b = hex(h2);
+    return `${a}-${b.slice(0, 4)}-4${b.slice(4, 7)}-${'89ab'[h1 & 3]}${b.slice(7, 10)}-${(a + b).slice(0, 12)}`;
+  };
+
   let rows = await db.prepare('SELECT * FROM exams WHERE school_id = ? ORDER BY start_date ASC').bind(schoolId).all();
 
   // If no exams exist yet for this school, seed standard default exams
   if (!rows.results || rows.results.length === 0) {
     const defaultExams = [
-      { id: `ex-${schoolId}-mid`, name: 'अर्धवार्षिक परीक्षा 2026 (Mid-Term Exam)', year: '2026-27', term: 'कक्षा 1 से 12', start: '2026-09-25', end: '2026-10-05' },
-      { id: `ex-${schoolId}-ann`, name: 'वार्षिक बोर्ड / सत्र परीक्षा 2027 (Annual Exam)', year: '2026-27', term: 'कक्षा 1 से 12', start: '2027-02-15', end: '2027-03-05' },
+      { id: deterministicUuid(schoolId + ':mid-term'), name: 'अर्धवार्षिक परीक्षा 2026 (Mid-Term Exam)', year: '2026-27', term: 'कक्षा 1 से 12', start: '2026-09-25', end: '2026-10-05' },
+      { id: deterministicUuid(schoolId + ':annual'), name: 'वार्षिक बोर्ड / सत्र परीक्षा 2027 (Annual Exam)', year: '2026-27', term: 'कक्षा 1 से 12', start: '2027-02-15', end: '2027-03-05' },
     ];
     for (const ex of defaultExams) {
       await db.prepare('INSERT INTO exams (id, exam_name, academic_year, term, start_date, end_date, is_active, school_id) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING')
@@ -72,7 +88,7 @@ examsApp.post('/', async (c) => {
     return c.json({ success: false, message: 'परीक्षा का नाम आवश्यक है।' }, 400);
   }
 
-  const examId = 'ex-' + Date.now();
+  const examId = crypto.randomUUID();
   await db.prepare(
     'INSERT INTO exams (id, exam_name, academic_year, term, start_date, end_date, is_active, school_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
   ).bind(

@@ -1,13 +1,14 @@
 name: Deploy Multiventures (Postgres)
 
-# Manual dispatch only: is workflow ko tabhi chalayein jab neeche wale secrets
-# set hon aur `pragnya` database ready ho. Root app (school.nasven.com) isse
-# bilkul alag deploy hota hai (.github/workflows/deploy.yml) — yeh usko chhuta nahi.
+# Manual dispatch only. Ek hi database hai: root app wala Neon Postgres
+# (DATABASE_URL) — MV usi DB me apne tables rakhta hai (students/exams merged
+# superset tables). Root app (school.nasven.com) isse alag deploy hota hai
+# (.github/workflows/deploy.yml); yeh workflow root ke tables/data ko nahi chhuta.
 #
 # ज़रूरी secrets (Settings -> Secrets and variables -> Actions):
-#   अनिवार्य (koi ek): MULTIVENTURES_DATABASE_URL
-#                       ya DATABASE_URL (root Neon server; script `pragnya` DB
-#                       bana/derive kar dega — URL kabhi log nahi hota)
+#   अनिवार्य: DATABASE_URL (root Neon database — MV ka bhi yahi database hai;
+#             URL kabhi log nahi hota)
+#   वैकल्पिक override: MULTIVENTURES_DATABASE_URL (na ho to DATABASE_URL hi use hota hai)
 #   Cloudflare:        CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID (root se shared)
 #   पहली बार के लिए:    AUTH_SECRET, INTERNAL_SYNC_SECRET
 #                       (na hon to SESSION_SECRET / PLATFORM_SETUP_TOKEN se
@@ -62,14 +63,18 @@ jobs:
           MV_DB_SECRET: ${{ secrets.MULTIVENTURES_DATABASE_URL }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
-          if [ -n "${MV_DB_SECRET:-}" ]; then
+          # Ek hi database: root app wala Neon Postgres (DATABASE_URL) hi MV ka
+          # bhi database hai. MULTIVENTURES_DATABASE_URL sirf override fallback.
+          if [ -n "${DATABASE_URL:-}" ]; then
+            echo "::add-mask::$DATABASE_URL"
+            echo "MULTIVENTURES_DATABASE_URL=$DATABASE_URL" >> "$GITHUB_ENV"
+            echo "using root DATABASE_URL (single database)"
+          elif [ -n "${MV_DB_SECRET:-}" ]; then
             echo "::add-mask::$MV_DB_SECRET"
             echo "MULTIVENTURES_DATABASE_URL=$MV_DB_SECRET" >> "$GITHUB_ENV"
-            echo "using MULTIVENTURES_DATABASE_URL secret"
-          elif [ -n "${DATABASE_URL:-}" ]; then
-            (cd apps/multiventures && node scripts/ensure-database.mjs)
+            echo "using MULTIVENTURES_DATABASE_URL secret (fallback)"
           else
-            echo "::error::MULTIVENTURES_DATABASE_URL aur DATABASE_URL dono missing hain"
+            echo "::error::DATABASE_URL missing hai (root Neon database hi MV ka bhi database hai)"
             exit 1
           fi
 
@@ -187,13 +192,14 @@ jobs:
           MV_DB_SECRET: ${{ secrets.MULTIVENTURES_DATABASE_URL }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
-          if [ -n "${MV_DB_SECRET:-}" ]; then
+          if [ -n "${DATABASE_URL:-}" ]; then
+            echo "::add-mask::$DATABASE_URL"
+            echo "MULTIVENTURES_DATABASE_URL=$DATABASE_URL" >> "$GITHUB_ENV"
+          elif [ -n "${MV_DB_SECRET:-}" ]; then
             echo "::add-mask::$MV_DB_SECRET"
             echo "MULTIVENTURES_DATABASE_URL=$MV_DB_SECRET" >> "$GITHUB_ENV"
-          elif [ -n "${DATABASE_URL:-}" ]; then
-            (cd apps/multiventures && node scripts/ensure-database.mjs)
           else
-            echo "::error::database URL missing"
+            echo "::error::DATABASE_URL missing hai (root Neon database hi MV ka bhi database hai)"
             exit 1
           fi
 
@@ -302,13 +308,14 @@ jobs:
           MV_DB_SECRET: ${{ secrets.MULTIVENTURES_DATABASE_URL }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
-          if [ -n "${MV_DB_SECRET:-}" ]; then
+          if [ -n "${DATABASE_URL:-}" ]; then
+            echo "::add-mask::$DATABASE_URL"
+            echo "MULTIVENTURES_DATABASE_URL=$DATABASE_URL" >> "$GITHUB_ENV"
+          elif [ -n "${MV_DB_SECRET:-}" ]; then
             echo "::add-mask::$MV_DB_SECRET"
             echo "MULTIVENTURES_DATABASE_URL=$MV_DB_SECRET" >> "$GITHUB_ENV"
-          elif [ -n "${DATABASE_URL:-}" ]; then
-            (cd apps/multiventures && node scripts/ensure-database.mjs)
           else
-            echo "::error::database URL missing"
+            echo "::error::DATABASE_URL missing hai (root Neon database hi MV ka bhi database hai)"
             exit 1
           fi
 

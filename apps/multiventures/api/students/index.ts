@@ -433,7 +433,7 @@ studentsApp.post('/', async (c) => {
   if (!values.scholarNumber) {
     values.scholarNumber = 'SR-' + new Date().getFullYear() + '/' + String(nextNum).padStart(3, '0');
   }
-  const id = 'std-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
+  const id = crypto.randomUUID();
   await writeStudent(db, schoolId, id, values);
 
   // Per-school extra fields (Student Extra Fields)

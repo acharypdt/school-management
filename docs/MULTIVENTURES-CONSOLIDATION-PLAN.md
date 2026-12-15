@@ -16,7 +16,8 @@ Deploy run: `49569761975` (platform + admin + 7 dedicated schools, सभी suc
   कोई view/trigger/composite PK/composite FK नहीं। सिर्फ 3 tables में seed data है।
 - D1/SQLite-specific SQL code में कम है: `INSERT OR IGNORE/REPLACE` (14), `datetime('now')` (3)।
 - हमारे Postgres DB में root app के 16 tables हैं; `students` और `exams` नाम टकराते हैं,
-  इसलिए MV tables को उसी Postgres server पर अलग database **`pragnya`** में रखा जाएगा (root DB untouched)।
+  इसलिए दोनों को **एक ही database (root Neon) में merged superset tables** के रूप
+  में रखा गया है — data preserved, कोई table drop नहीं (2026-12-15 decision)।
 
 ## Architecture (target)
 | हिस्सा | कहाँ चलेगा |
@@ -24,7 +25,7 @@ Deploy run: `49569761975` (platform + admin + 7 dedicated schools, सभी suc
 | MV API (Hono) | MV का अपना Cloudflare Worker (जैसा पहले था) |
 | MV public website (Next.js static export) | Cloudflare Pages, उसी Worker के assets |
 | MV Flutter apps | Source इस repo में; build अपने CI से |
-| Database | Neon Postgres (हमारा), database `pragnya` |
+| Database | Neon Postgres (root app वाली **एक ही database**) — MV tables उसी में; `students`/`exams` merged superset |
 | Root app | पहले जैसा: Next.js Pages + Hono/Neon API Worker |
 
 ## Status
