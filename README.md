@@ -14,6 +14,9 @@ apps/
   web/        Next.js dashboard + public admission form (static export)
   api/        Hono Worker, Drizzle schema/repository, migrations, seed
   web-proxy/  Tenant subdomain proxy Worker (*.school.nasven.com → Pages)
+  multiventures/  Pragnya Mitra multi-tenant management product: Next.js public
+                  website + Hono/D1 API + Flutter apps (apna npm/wrangler setup;
+                  root pnpm workspace se excluded — देखें apps/multiventures/SOURCE.md)
 packages/
   shared/     Domain types, business engine, Zod schemas, auth helpers
 ```
