@@ -110,7 +110,8 @@ pnpm dev:api   # Hono Worker → http://localhost:8787
 pnpm test          # shared + API + web component tests
 pnpm typecheck     # सभी packages
 pnpm lint          # web ESLint
-pnpm build         # API bundle + static web export
+pnpm build         # static web export
+pnpm --filter @pragya/api build  # API Worker bundle (wrangler dry run)
 pnpm smoke         # deployed API par read-only smoke tests
 ```
 
