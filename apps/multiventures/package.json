@@ -21,6 +21,7 @@
     "autoprefixer": "^10.4.21",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "drizzle-orm": "^0.44.5",
     "firebase": "^12.19.0",
     "hono": "^4.13.7",
     "html2pdf.js": "^0.14.0",

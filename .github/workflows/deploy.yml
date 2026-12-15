@@ -140,13 +140,13 @@ jobs:
             fi
           done
           [ "$missing" -eq 0 ] || exit 1
-          printf '%s' "$DATABASE_URL" | pnpm exec wrangler secret put DATABASE_URL
-          printf '%s' "$SESSION_SECRET" | pnpm exec wrangler secret put SESSION_SECRET
-          printf '%s' "$PLATFORM_SETUP_TOKEN" | pnpm exec wrangler secret put PLATFORM_SETUP_TOKEN
+          printf '%s' "$DATABASE_URL" | pnpm exec wrangler secret put DATABASE_URL -c ../multiventures/wrangler.api-school.toml
+          printf '%s' "$SESSION_SECRET" | pnpm exec wrangler secret put SESSION_SECRET -c ../multiventures/wrangler.api-school.toml
+          printf '%s' "$PLATFORM_SETUP_TOKEN" | pnpm exec wrangler secret put PLATFORM_SETUP_TOKEN -c ../multiventures/wrangler.api-school.toml
           # WhatsApp optional hai: secrets set hain tab hi worker par bhejte hain.
           if [ -n "${WHATSAPP_TOKEN:-}" ] && [ -n "${WHATSAPP_PHONE_NUMBER_ID:-}" ]; then
-            printf '%s' "$WHATSAPP_TOKEN" | pnpm exec wrangler secret put WHATSAPP_TOKEN
-            printf '%s' "$WHATSAPP_PHONE_NUMBER_ID" | pnpm exec wrangler secret put WHATSAPP_PHONE_NUMBER_ID
+            printf '%s' "$WHATSAPP_TOKEN" | pnpm exec wrangler secret put WHATSAPP_TOKEN -c ../multiventures/wrangler.api-school.toml
+            printf '%s' "$WHATSAPP_PHONE_NUMBER_ID" | pnpm exec wrangler secret put WHATSAPP_PHONE_NUMBER_ID -c ../multiventures/wrangler.api-school.toml
             echo "WhatsApp Cloud API secrets set"
           else
             echo "WhatsApp secrets missing; auto-send band rahega (wa.me link phir bhi milta hai)"
@@ -155,8 +155,8 @@ jobs:
           # dono secrets set hon. Bina inke console stub chalega (dev paryapt nahi,
           # production me link users ko nahi milega — isliye secrets zaroor set karein).
           if [ -n "${ZOHO_CPAAS_API_KEY:-}" ] && [ -n "${ZOHO_FROM:-}" ]; then
-            printf '%s' "$ZOHO_CPAAS_API_KEY" | pnpm exec wrangler secret put ZOHO_CPAAS_API_KEY
-            printf '%s' "$ZOHO_FROM" | pnpm exec wrangler secret put ZOHO_FROM
+            printf '%s' "$ZOHO_CPAAS_API_KEY" | pnpm exec wrangler secret put ZOHO_CPAAS_API_KEY -c ../multiventures/wrangler.api-school.toml
+            printf '%s' "$ZOHO_FROM" | pnpm exec wrangler secret put ZOHO_FROM -c ../multiventures/wrangler.api-school.toml
             echo "Zoho CPaaS email secrets set"
           else
             echo "::warning::Zoho CPaaS secrets missing; forgot-password mail users ko NAHI milega (stub mode)"
@@ -164,11 +164,13 @@ jobs:
           # Optional config vars: set hain tab hi Worker par bhejte hain (unset = code defaults).
           for name in WHATSAPP_GRAPH_VERSION WHATSAPP_TEMPLATE_NAME WHATSAPP_TEMPLATE_LANG ZOHO_CPAAS_BASE ALLOW_PUBLIC_SIGNUP SIGNUP_INVITE_CODE MAX_LOGIN_ATTEMPTS LOGIN_LOCK_MINUTES APP_ORIGIN; do
             if [ -n "${!name:-}" ]; then
-              printf '%s' "${!name}" | pnpm exec wrangler secret put "$name"
+              printf '%s' "${!name}" | pnpm exec wrangler secret put "$name" -c ../multiventures/wrangler.api-school.toml
               echo "$name secret set"
             fi
           done
-          pnpm exec wrangler deploy
+          # Unified API: api.school.nasven.com bhi ab usi entry (apps/multiventures/api/unified-index.ts)
+          # se deploy hota hai jo MV hosts ko serve karta hai — host dispatch root app tak bhejta hai.
+          pnpm exec wrangler deploy -c ../multiventures/wrangler.api-school.toml
 
   deploy-web:
     needs: [preflight, deploy-api]

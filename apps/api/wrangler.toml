@@ -1,3 +1,7 @@
+# NOTE (unified API): production deploy ab apps/multiventures/wrangler.api-school.toml
+# (entry: apps/multiventures/api/unified-index.ts, host-dispatch) se hota hai —
+# root deploy workflow (.github/workflows/deploy.yml) wahi config use karta hai.
+# Yeh file sirf CI bundle dry-run / local purana entry ke liye rakhi hai.
 name = "pragya-mitra-api"
 main = "src/index.ts"
 compatibility_date = "2026-01-01"

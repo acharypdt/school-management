@@ -1,0 +1,27 @@
+# Unified API Worker — root app API host (api.school.nasven.com) ke liye.
+# Entry वही है जो MV workers ka hai (api/unified-index.ts): host dekhkar
+# request root app (apps/api) ko jaati hai. Worker naam purana hi rakha hai
+# (pragya-mitra-api) taaki yeh usi worker ka naya version bane, naya nahi.
+name = "pragya-mitra-api"
+main = "./api/unified-index.ts"
+compatibility_date = "2026-01-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+SESSION_COOKIE_DOMAIN = ".school.nasven.com"
+RATE_LIMIT_WINDOW_MS = "60000"
+RATE_LIMIT_MAX = "30"
+ALLOWED_ORIGINS = "https://school.nasven.com,https://*.school.nasven.com,http://localhost:3000"
+
+[[routes]]
+pattern = "api.school.nasven.com"
+custom_domain = true
+
+# Edge rate limiting binding (root app ke liye; MV routes is host par nahi aate).
+[[ratelimits]]
+name = "RATE_LIMITER"
+namespace_id = "1001"
+simple = { limit = 30, period = 60 }
+
+[observability]
+enabled = true
