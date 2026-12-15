@@ -58,9 +58,11 @@ not_found_handling = "single-page-application"
 binding = "MEDIA_BUCKET"
 bucket_name = "school-management-production"
 
-[[kv_namespaces]]
-binding = "CONFIG_KV"
-id = "393901911be84d558822c78070a82e94"
+# NOTE: no CONFIG_KV binding. The old namespace id belonged to the previous
+# Cloudflare account and does not exist here (deploy failed code 10041).
+# Every CONFIG_KV read is guarded (`if (env.CONFIG_KV)`) and is only a fallback
+# when the matching Worker secret is absent; deploy puts real secrets instead.
+# (Same reasoning already documented for Previews below.)
 
 # Cloudflare Email Service binding — sends password reset / invite emails.
 [[send_email]]
