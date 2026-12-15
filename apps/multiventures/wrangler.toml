@@ -31,8 +31,8 @@ compatibility_flags = ["nodejs_compat"]
 # wrangler.admin.toml.
 
 [[routes]]
-pattern = "pragnya.nasven.com/*"
-zone_name = "nasven.com"
+pattern = "pragnya.nasven.com"
+custom_domain = true
 
 # Cloudflare Workers + Assets: public Website (Next.js static export) + Worker API.
 # pragnya.nasven.com is the PUBLIC WEBSITE — landing page + school registration
