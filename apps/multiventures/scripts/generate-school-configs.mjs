@@ -110,18 +110,15 @@ async function main() {
     }
 
     const dbRec = mainDbRegistry ? mainDbRegistry.get(school.schoolId) : null;
-    const d1DatabaseId = (dbRec && dbRec.d1DatabaseId) || school.d1DatabaseId;
-    const r2BucketName = (dbRec && dbRec.r2BucketName) || school.r2BucketName;
-    const kvNamespaceId = (dbRec && dbRec.kvNamespaceId) || school.kvNamespaceId;
+    const r2BucketName = (dbRec && dbRec.r2BucketName) || school.r2BucketName || ('school-management-' + school.slug + '-media');
     const domain = (dbRec && dbRec.domain) || school.domain || (school.slug + '.' + sharedDomain);
-    if (dbRec && dbRec.d1DatabaseId) dbSourced++;
+    if (dbRec) dbSourced++;
 
-    if (!d1DatabaseId) {
-      console.warn(
-        '⚠️ School ' + school.slug + ' is dedicated but D1 is not provisioned yet. Run "node scripts/provision-school.mjs" first.',
-      );
-      continue;
-    }
+    // Data plane is now shared Neon Postgres (database `pragnya`): no per-school
+    // D1 to provision. Tenancy is pinned by SCHOOL_ID in [vars] below and every
+    // query is school-scoped, so a dedicated worker needs no DB binding at all —
+    // DATABASE_URL arrives as a Worker secret at deploy time. R2 bucket above is
+    // auto-provisioned by wrangler when missing.
 
     // Refuse anything that is not a strict DNS label before it becomes a Worker
     // name, a route pattern and a filename. A hostile or malformed schools.json
@@ -141,16 +138,16 @@ async function main() {
       '',
       '# Route this school\'s subdomain directly to this dedicated worker.',
       '[[routes]]',
-      'pattern = ' + JSON.stringify(routeDomain + '/*'),
-      'zone_name = ' + JSON.stringify(zoneName),
+      'pattern = ' + JSON.stringify(routeDomain),
+      'custom_domain = true',
     ];
 
     if (domain !== routeDomain && domain.endsWith('.' + zoneName)) {
       lines.push(
         '',
         '[[routes]]',
-        'pattern = ' + JSON.stringify(domain + '/*'),
-        'zone_name = ' + JSON.stringify(zoneName),
+        'pattern = ' + JSON.stringify(domain),
+        'custom_domain = true',
       );
     }
 
@@ -173,19 +170,12 @@ async function main() {
       'WEB_PUSH_VAPID_PUBLIC_KEY = ' + JSON.stringify(PLATFORM_VARS.WEB_PUSH_VAPID_PUBLIC_KEY),
       'WEB_PUSH_VAPID_SUBJECT = ' + JSON.stringify(PLATFORM_VARS.WEB_PUSH_VAPID_SUBJECT),
       '',
-      '[[d1_databases]]',
-      'binding = "DB"',
-      'database_name = ' + JSON.stringify('school-management-' + school.slug + '-db'),
-      'database_id = ' + JSON.stringify(d1DatabaseId),
-      'migrations_dir = "./db_migrations"',
-      '',
+      '# No D1/KV bindings: data plane is shared Postgres (DATABASE_URL secret,
+      # put at deploy time by scripts/deploy-dedicated.mjs) and every CONFIG_KV
+      # read in code is a guarded fallback. R2 bucket auto-provisions on deploy.',
       '[[r2_buckets]]',
       'binding = "MEDIA_BUCKET"',
       'bucket_name = ' + JSON.stringify(r2BucketName),
-      '',
-      '[[kv_namespaces]]',
-      'binding = "CONFIG_KV"',
-      'id = ' + JSON.stringify(kvNamespaceId),
       '',
       // Cloudflare Email binding. Without this on a dedicated worker,
       // api/lib/email.ts short-circuits every send and the school's password

@@ -258,3 +258,98 @@ jobs:
             sleep 10
           done
           if [ "$ok" -ne 1 ]; then echo "::error::admin.pragnya.nasven.com/api/health healthy nahi hua"; exit 1; fi
+
+  deploy-schools:
+    needs: deploy-platform
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.22.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Enable workerd build script
+        run: |
+          sed -i 's/workerd: false/workerd: true/' pnpm-workspace.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Build school Flutter web
+        run: |
+          cd apps/multiventures/flutter_apps/school_management_app
+          flutter pub get
+          flutter build web --release
+          test -f build/web/index.html
+
+      - name: Resolve pragnya database URL
+        env:
+          MV_DB_SECRET: ${{ secrets.MULTIVENTURES_DATABASE_URL }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -n "${MV_DB_SECRET:-}" ]; then
+            echo "::add-mask::$MV_DB_SECRET"
+            echo "MULTIVENTURES_DATABASE_URL=$MV_DB_SECRET" >> "$GITHUB_ENV"
+          elif [ -n "${DATABASE_URL:-}" ]; then
+            (cd apps/multiventures && node scripts/ensure-database.mjs)
+          else
+            echo "::error::database URL missing"
+            exit 1
+          fi
+
+      - name: Generate configs and deploy dedicated school Workers
+        working-directory: apps/multiventures
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          MULTIVENTURES_DATABASE_URL: ${{ env.MULTIVENTURES_DATABASE_URL }}
+          SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+          PLATFORM_SETUP_TOKEN: ${{ secrets.PLATFORM_SETUP_TOKEN }}
+          INTERNAL_SYNC_SECRET: ${{ secrets.INTERNAL_SYNC_SECRET }}
+          PLATFORM_BASE_URL: ${{ vars.PLATFORM_BASE_URL || 'https://pragnya.nasven.com' }}
+          RAZORPAY_KEY_ID: ${{ secrets.RAZORPAY_KEY_ID }}
+          RAZORPAY_KEY_SECRET: ${{ secrets.RAZORPAY_KEY_SECRET }}
+          FCM_SERVICE_ACCOUNT_JSON: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON }}
+          WEB_PUSH_VAPID_PRIVATE_KEY: ${{ secrets.WEB_PUSH_VAPID_PRIVATE_KEY }}
+          FIREBASE_WEB_CONFIG_JSON: ${{ secrets.FIREBASE_WEB_CONFIG_JSON }}
+        run: |
+          set -euo pipefail
+          if [ -z "${INTERNAL_SYNC_SECRET:-}" ] && [ -n "${PLATFORM_SETUP_TOKEN:-}" ]; then
+            INTERNAL_SYNC_SECRET="mv-internal-$(printf '%s' "$PLATFORM_SETUP_TOKEN" | sha256sum | cut -d' ' -f1)"
+            export INTERNAL_SYNC_SECRET
+          fi
+          if [ -n "${SESSION_SECRET:-}" ]; then
+            export DEDICATED_AUTH_SEED="$SESSION_SECRET"
+          fi
+          node scripts/generate-school-configs.mjs
+          node scripts/deploy-dedicated.mjs
+
+      - name: Smoke test dedicated schools
+        working-directory: apps/multiventures
+        run: |
+          set -u
+          failed=""
+          for slug in $(node -e "JSON.parse(require('fs').readFileSync('schools.json','utf8')).schools.filter(s=>s.mode==='dedicated').forEach(s=>console.log(s.slug))"); do
+            ok=0
+            for i in $(seq 1 12); do
+              if curl -sS --fail --connect-timeout 10 --max-time 20 "https://$slug.pragnya.nasven.com/api/health" > /dev/null 2>&1; then ok=1; break; fi
+              sleep 10
+            done
+            if [ "$ok" -eq 1 ]; then echo "$slug: healthy"; else echo "::error::$slug healthy nahi hua"; failed="$failed $slug"; fi
+          done
+          [ -z "$failed" ] || exit 1
