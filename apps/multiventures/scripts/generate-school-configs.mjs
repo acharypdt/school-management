@@ -170,9 +170,9 @@ async function main() {
       'WEB_PUSH_VAPID_PUBLIC_KEY = ' + JSON.stringify(PLATFORM_VARS.WEB_PUSH_VAPID_PUBLIC_KEY),
       'WEB_PUSH_VAPID_SUBJECT = ' + JSON.stringify(PLATFORM_VARS.WEB_PUSH_VAPID_SUBJECT),
       '',
-      '# No D1/KV bindings: data plane is shared Postgres (DATABASE_URL secret,
-      # put at deploy time by scripts/deploy-dedicated.mjs) and every CONFIG_KV
-      # read in code is a guarded fallback. R2 bucket auto-provisions on deploy.',
+      '# No D1/KV bindings: data plane is shared Postgres (DATABASE_URL secret,',
+      '# put at deploy time by scripts/deploy-dedicated.mjs) and every CONFIG_KV',
+      '# read in code is a guarded fallback. R2 bucket auto-provisions on deploy.',
       '[[r2_buckets]]',
       'binding = "MEDIA_BUCKET"',
       'bucket_name = ' + JSON.stringify(r2BucketName),
