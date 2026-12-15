@@ -160,7 +160,7 @@ app.get('/health', (c) => {
     engine: 'Hono.js Engine',
     rolesSupported: ['SuperAdmin', 'Director', 'Principal', 'Staff'],
     paymentGateway: 'Razorpay',
-    database: 'Cloudflare D1 (real data)',
+    database: 'Postgres (Neon)',
   });
 });
 
