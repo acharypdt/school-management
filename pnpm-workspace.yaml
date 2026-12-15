@@ -1,6 +1,9 @@
 packages:
   - 'apps/*'
   - 'packages/*'
+  # Multiventures product ka apna npm/wrangler setup aur Flutter apps hain,
+  # isliye root pnpm workspace se exclude hai (apps/multiventures/SOURCE.md).
+  - '!apps/multiventures'
 
 # pnpm 12 build-script approvals. workerd has no Android prebuilt binary, so
 # it is skipped locally; CI/Linux installs it normally when needed.

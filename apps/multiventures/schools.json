@@ -1,0 +1,57 @@
+{
+  "sharedWorker": {
+    "name": "school-management",
+    "domain": "pragnya.nasven.com"
+  },
+  "schools": [
+    {
+      "slug": "vidyasetu",
+      "schoolId": "school-tenant-id-1",
+      "mode": "dedicated",
+      "name": "Vidyasetu",
+      "domain": "vidyasetu.pragnya.nasven.com"
+    },
+    {
+      "slug": "a",
+      "schoolId": "school-1789230166572",
+      "mode": "dedicated",
+      "name": "Maa karma",
+      "domain": "a.pragnya.nasven.com"
+    },
+    {
+      "slug": "yagya-pragnya",
+      "schoolId": "school-1789785224252",
+      "mode": "dedicated",
+      "name": "yagya ashram",
+      "domain": "yagya-pragnya.pragnya.nasven.com"
+    },
+    {
+      "slug": "school795082",
+      "schoolId": "school-1790130795082",
+      "mode": "dedicated",
+      "name": "Maa Sharda",
+      "domain": "school795082.pragnya.nasven.com"
+    },
+    {
+      "slug": "school188328",
+      "schoolId": "school-1789878188328",
+      "mode": "dedicated",
+      "name": "Yagya Ashram",
+      "domain": "school188328.pragnya.nasven.com"
+    },
+    {
+      "slug": "qa-school-266668",
+      "schoolId": "school-1790269266424",
+      "mode": "dedicated",
+      "name": "QA Test School 266668",
+      "domain": "qa-school-266668.pragnya.nasven.com"
+    },
+    {
+      "slug": "yagyaashram",
+      "schoolId": "school-1790431111612",
+      "mode": "dedicated",
+      "name": "yagya",
+      "domain": "yagyaashram.pragnya.nasven.com"
+    }
+  ]
+}

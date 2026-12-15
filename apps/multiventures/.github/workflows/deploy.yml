@@ -1,0 +1,502 @@
+name: Deploy Pragnya Mitra (Flutter Web + Cloudflare Worker)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      force_school_data_copy:
+        description: "Re-copy ALL shared-D1 operational data into every dedicated D1 (idempotent repair — use after rescuing data stuck in the main DB)"
+        required: false
+        default: false
+        type: boolean
+
+# Serialize deploy runs per branch so concurrent runs (e.g. a platform-API
+# schools.json push racing a manual workflow_dispatch) never apply D1
+# migrations on the same fresh database at the same time. The queue guarantees a
+# clean single migration pass per deploy cycle.
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24"
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: test -f api/index.ts
+
+      # ------------------------------------------------------------------
+      # Verification harnesses.
+      #
+      # WHY THESE ARE HERE AND NOT ONLY IN deploy-preview.yml
+      #
+      # They used to run on branch previews and nowhere else, which meant a merge
+      # to main went straight to provisioning and deployment with none of them
+      # executed. Worse, two of the highest-value ones were not referenced by ANY
+      # workflow: verify-phase1-rbac (RBAC, family scoping, tier exclusivity) and
+      # verify-phase2-money (payment idempotency, ledger, subscription state).
+      # Both had been written, both were advertised in the README, and neither had
+      # ever run. A merge could invert the tier check, or break payment
+      # idempotency, and the deploy would have been green.
+      #
+      # They live in the `build` job rather than the `deploy` job because `build`
+      # is the only job that runs on pull_request as well as on main. Putting them
+      # in `deploy` would guard production while letting every PR through untested,
+      # and a broken authorization change is cheapest to catch at the PR.
+      #
+      # Ordering: the cheap static checks first so an obvious break fails in
+      # seconds, then the transpiling harnesses, then the mutation check last
+      # because it re-runs the billing harness several times and is the slowest.
+      # ------------------------------------------------------------------
+
+      # Sign-in and routing are static properties of the source and the wrangler
+      # configs, so these need no database, no Worker and no network.
+      - name: Verify Phase 0 (internal M2M signing)
+        run: node scripts/verify-phase0-signing.mjs
+
+      # Deny-by-default RBAC, family scoping, and the two tiers being mutually
+      # exclusive. This is the PII-breach and financial-fraud boundary.
+      - name: Verify Phase 1 (RBAC, family scoping, tier exclusivity)
+        run: node scripts/verify-phase1-rbac.mjs
+
+      # Money correctness: payment idempotency, the payment ledger, subscription
+      # state. This is the money-integrity boundary.
+      #
+      # It runs against a REAL local D1, so the schema has to exist first. The
+      # harness now applies its own migrations, but the step is kept explicit
+      # because it costs nothing when the schema is already there, and because a
+      # dependency you can see in the workflow is a dependency nobody has to
+      # reverse-engineer from a failure message. This is not theoretical: the
+      # first time this harness ran on a fresh runner it died on "no such table:
+      # teachers" from its own fixture, which reads like a broken fixture rather
+      # than a missing prerequisite.
+      - name: Prepare local D1 for the database-backed harnesses
+        run: npx wrangler d1 migrations apply DB --local
+
+      - name: Verify Phase 2 (money integrity)
+        run: node scripts/verify-phase2-money.mjs
+
+      # The routing contract: apex-only routes, preview bindings, the wrangler
+      # version pin. A wildcard route looks like a harmless safety net and only
+      # breaks schools mid-provisioning in production.
+      - name: Verify routing contract
+        run: node scripts/verify-routing.mjs
+
+      # A school-scoped table that no migration copies into a dedicated D1 is
+      # invisible from the deploy, because copyTable is only called for names
+      # already in the list. Phase 1 and Phase 2 each added tables without
+      # updating the list, which is how parent_student_links, fee_payment_idempotency
+      # and payment_ledger were being dropped on migration.
+      - name: Verify dedicated-D1 table coverage
+        run: node scripts/audit-dedicated-tables.mjs
+
+      # The billing authorisation boundary, exercised against the real api/
+      # modules: a dedicated worker forwards to the platform signed as itself, and
+      # the platform refuses any scope that is not signed. Transpiles the real tree
+      # in process, so it needs no database, no Worker and no network.
+      #
+      # A source-scan cannot answer the only question that matters here -- does a
+      # forged request actually get refused -- and two cheaper harnesses in this
+      # repo passed while the code was wrong.
+      - name: Verify billing M2M authorisation
+        run: node scripts/verify-billing-m2m.mjs
+
+      # The /api/plugins and /api/features authorisation boundary, same shape:
+      # real modules, real session tokens, real M2M signatures, no network. This
+      # is the harness that proved a school Director's token naming ANOTHER school
+      # returned 200 from /subscribe and wrote to that school's rows.
+      - name: Verify plugin/feature proxied authorisation
+        run: node scripts/verify-plugins-authz.mjs
+
+      # Login hardening: the rate limiter, the single generic refusal, and the
+      # timing equalisation. Real routes, real PBKDF2, real D1.
+      #
+      # The timing part is the reason this is an integration harness rather than a
+      # source-scan: an unknown account used to reply ~25x faster than a known one,
+      # which enumerates users even when the message is identical. Measured, not
+      # assumed.
+      - name: Verify login hardening (rate limit, generic refusal, timing)
+        run: node scripts/verify-login-hardening.mjs
+
+      # Role gates on four routes that had none, or had the wrong one:
+      # dashboard-stats (school-wide fees), principal (a Principal's salary),
+      # exam analytics (topper and class pass rates), and the staff directory.
+      #
+      # Reachable, not theoretical: /analytics, /classes and /students are
+      # userRoute entries in the Flutter app that any logged-in role can navigate
+      # to, so a Parent could open the analytics screen and be served the whole
+      # school's results.
+      #
+      # verify-phase1-rbac.mjs scans these files and reported them as guarded,
+      # because each had a getAuthUser() call. It could not see that no role check
+      # followed. This one sends real requests as every role.
+      - name: Verify role gates (family roles refused, teaching redacted)
+        run: node scripts/verify-role-gates.mjs
+
+      # A deactivated account stops working -- both from logging in again and from
+      # continuing with a token it already holds. SESSION_EXPIRY_SECONDS is 7 days,
+      # so before this control a teacher removed from a school kept full access for
+      # up to a week and could not be logged out from the server at all.
+      #
+      # It also covers the post-sync re-query in the login route, which is the one
+      # that decides the answer on a dedicated worker and which had lost its status
+      # predicate. Both mutations were confirmed to turn this red.
+      - name: Verify session status (deactivated accounts lose access immediately)
+        run: node scripts/verify-session-status.mjs
+
+      # Flutter dialog guard. Seven Super Admin dialogs discarded their result, so
+      # "Cancel" still ran the action: approve a school, overwrite the record,
+      # change the plan, replace the sender config, send a payment link, notify a
+      # whole school, or trigger a CI deploy.
+      #
+      # This is a source-shape check on purpose: it needs no Flutter SDK, so it
+      # runs on every pull request. The widget test that actually taps Cancel lives
+      # in flutter_apps/super_admin_app/test/school_action_dialogs_test.dart and
+      # runs in deploy-admin.yml, which is the only place with a Flutter toolchain.
+      - name: Verify Flutter dialog guard (Cancel must not run the action)
+        run: node scripts/verify-flutter-dialogs.mjs
+
+      # Guards the Flutter steps below. A test file that no workflow runs is
+      # invisible to every other check in this file: it cannot fail, so it never
+      # reports anything, and nothing distinguishes "42 tests passed" from "42
+      # tests were never executed". This is the same defect as the two orphaned
+      # harnesses this job already runs -- written, advertised, never run -- which
+      # is why it is a separate step rather than something folded into the
+      # dialog check.
+      #
+      # It is also the forward-looking one: a new Flutter package with tests and
+      # no CI step is caught here on the pull request that adds it, not years
+      # later.
+      - name: Verify Flutter tests and packages are actually run by CI
+        run: node scripts/verify-flutter-ci.mjs
+
+      # Data migrations, asserted against fixtures that include a phone shared
+      # across two schools so the cross-tenant refusal is proved rather than
+      # assumed.
+      - name: Verify migration 0041 (parent_student_links backfill)
+        run: node scripts/verify-migration-0041.mjs
+
+      # The ledger that decides whether a school still needs its shared-D1 rows
+      # copied. Columns are asserted individually because the deploy writes to
+      # them at run time and a renamed column would surface as a failed production
+      # deploy.
+      - name: Verify migration 0042 (dedicated migration ledger)
+        run: node scripts/verify-migration-0042.mjs
+
+      # Applies every db_migrations/*.sql to a real SQLite database -- the engine
+      # D1 runs on -- and then applies them all a second time.
+      #
+      # This exists because migration 0043 was written without being executed, and
+      # nothing else would have caught it: audit-dedicated-tables.mjs only greps
+      # files for CREATE TABLE, and the login harness supplies its own fake D1 that
+      # never parses a migration. A syntactically broken migration would have been
+      # found by a failed production deploy instead.
+      - name: Verify every migration actually applies
+        run: node scripts/verify-migrations-apply.mjs
+
+      # Breaks the billing authorisation code on purpose and fails unless the
+      # harness above notices each break. Last, because it re-runs the billing
+      # harness once per mutation and is the slowest check here.
+      #
+      # A green harness is only worth having if it can be shown to go red. Writing
+      # this file found three bugs in the harness itself, all the same kind: a
+      # check that passed for the wrong reason, and two checks that had silently
+      # stopped matching the code after it moved.
+      - name: Mutation-check the billing harness
+        run: node scripts/mutation-check-billing-m2m.mjs
+
+      # ------------------------------------------------------------------
+      # Flutter analyze + test.
+      #
+      # WHY THIS IS HERE AND NOT ONLY IN release-android.yml
+      #
+      # flutter_apps/school_management_app has carried test/pdf_service_test.dart
+      # (8 PDF tests: fee receipt, report card, bonafide, notice, leave letter,
+      # attendance single-page AND multi-page pagination, fee bill) and
+      # test/widget_test.dart (3 login-screen tests) with NO workflow running
+      # them. `flutter analyze` on that package ran only in release-android.yml,
+      # which fires on a version tag.
+      #
+      # So a pull request could break a test, or introduce a warning, or break
+      # PDF pagination, and nothing would notice until an Android release. The
+      # tests had never executed even once -- the same failure mode as the two
+      # orphaned harnesses this job already runs: written, advertised, never run.
+      #
+      # It lives in `build`, which runs on pull_request as well as main, for the
+      # same reason the harnesses do.
+      #
+      # The 8-test PDF suite is the one worth having. Pagination is the kind of
+      # thing that breaks silently: a threshold edit makes a 60-student sheet
+      # render as one unreadable page, no exception is thrown, and the PDF still
+      # opens fine in a viewer.
+      # ------------------------------------------------------------------
+      - name: Setup Flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          cache: true
+
+      # flutter_apps/shared is imported by BOTH apps and was analyzed by neither.
+      # It holds ApiClient (the global 401 auto-logout and the X-School-Domain
+      # header), AppConfig (the base-URL resolution), UserModel and the shared
+      # widgets -- so a regression here reaches two apps at once and is checked
+      # by neither app's CI.
+      #
+      # Strict: no --no-fatal-infos, unlike the school app below. The package is
+      # six files and analyzes clean, and the reason it analyzed clean before was
+      # that flutter_lints was declared as a dev_dependency and never actually
+      # included -- there was no analysis_options.yaml, so it ran on Dart's
+      # defaults and reported "No issues found!" for two widget files. That file
+      # is added in the same commit; see flutter_apps/shared/analysis_options.yaml.
+      - name: Analyze the shared package
+        run: |
+          cd flutter_apps/shared
+          flutter pub get
+          flutter analyze --fatal-infos
+
+      # The school app has 131 pre-existing info-level lints and no errors or
+      # warnings: deprecated_member_use (51), use_build_context_synchronously
+      # (45), curly_braces_in_flow_control_structures (27),
+      # prefer_const_constructors (7), prefer_const_literals_to_create_immutables
+      # (1). That is why --no-fatal-infos, matching what release-android.yml
+      # already did. The count is toolchain-dependent -- it is 113 on the older
+      # Flutter that comment was written against -- so the specific numbers are
+      # documentation, not an assertion. What this step asserts is the part that
+      # must not drift: 0 errors, 0 warnings.
+      #
+      # Warnings and errors stay fatal, so a new one on a pull request fails
+      # before merge instead of at the next Android tag.
+      - name: Analyze the school management app
+        run: |
+          cd flutter_apps/school_management_app
+          flutter pub get
+          flutter analyze --no-fatal-infos
+
+      - name: Test the school management app
+        run: |
+          cd flutter_apps/school_management_app
+          flutter test
+
+      - name: Test the shared package
+        run: |
+          cd flutter_apps/shared
+          flutter test
+
+      # pragnya.nasven.com serves the Next.js public website (static export).
+      - name: Build Website (Next.js static export)
+        run: npm run build
+      - name: Verify website build output
+        run: test -f out/index.html
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24"
+      - run: npm ci
+
+      - name: Provision Dedicated Schools
+        run: node scripts/provision-school.mjs
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PLATFORM_BASE_URL: ${{ vars.PLATFORM_BASE_URL }}
+          INTERNAL_SYNC_SECRET: ${{ secrets.INTERNAL_SYNC_SECRET }}
+          AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
+
+      - name: Ensure Wildcard DNS
+        run: node scripts/ensure-wildcard-dns.mjs
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+      - name: Generate Wrangler Configs
+        run: node scripts/generate-school-configs.mjs
+        env:
+          PLATFORM_BASE_URL: ${{ vars.PLATFORM_BASE_URL }}
+          INTERNAL_SYNC_SECRET: ${{ secrets.INTERNAL_SYNC_SECRET }}
+          AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          cache: true
+
+      - name: Build Flutter web (release)
+        run: |
+          cd flutter_apps/school_management_app
+          flutter pub get
+          flutter build web --release --base-href /
+
+      - name: Verify Flutter web build output
+        run: test -f flutter_apps/school_management_app/build/web/index.html
+
+      # pragnya.nasven.com serves the Next.js public website (wrangler.toml [assets]).
+      - name: Build Website (Next.js static export)
+        run: npm run build
+
+      - name: Verify website build output
+        run: test -f out/index.html
+
+      # `npx wrangler` with no version: the pin lives in package.json
+      # devDependencies and package-lock.json, installed by the `npm ci` above.
+      #
+      # This step used to pin wrangler@3.90.0 while the preview workflow pinned
+      # 4.47.0 and three scripts pulled a floating `wrangler@4`. So production
+      # migrations, preview migrations and the local harnesses were all running
+      # different wrangler builds, and a future wrangler release could change
+      # production behaviour with no commit to show for it.
+      #
+      # Worker Previews require wrangler >= 4.135.0, so the project pin has to be
+      # at least that anyway; keeping one version for everything means the thing
+      # the harnesses verify is the thing that deploys.
+      - name: Apply D1 database migrations (Platform/Shared)
+        run: npx wrangler d1 migrations apply DB --remote
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Cleanup Legacy Dispatcher Routes
+        run: node scripts/cleanup-legacy-dispatcher.mjs
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Deploy Platform/Shared Worker
+        uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy
+          packageManager: npm
+          postCommands: |
+            if [ -n "$RAZORPAY_KEY_ID" ]; then printf '%s' "$RAZORPAY_KEY_ID" | npx wrangler secret put RAZORPAY_KEY_ID; fi
+            if [ -n "$RAZORPAY_KEY_SECRET" ]; then printf '%s' "$RAZORPAY_KEY_SECRET" | npx wrangler secret put RAZORPAY_KEY_SECRET; fi
+            if [ -n "$AUTH_SECRET" ]; then printf '%s' "$AUTH_SECRET" | npx wrangler secret put AUTH_SECRET; fi
+            if [ -n "$PLATFORM_ADMIN_EMAIL" ]; then printf '%s' "$PLATFORM_ADMIN_EMAIL" | npx wrangler secret put PLATFORM_ADMIN_EMAIL; fi
+            if [ -n "$PLATFORM_ADMIN_PASSWORD" ]; then printf '%s' "$PLATFORM_ADMIN_PASSWORD" | npx wrangler secret put PLATFORM_ADMIN_PASSWORD; fi
+            if [ -n "$PLATFORM_BOOTSTRAP_TOKEN" ]; then printf '%s' "$PLATFORM_BOOTSTRAP_TOKEN" | npx wrangler secret put PLATFORM_BOOTSTRAP_TOKEN; fi
+            if [ -n "$INTERNAL_SYNC_SECRET" ]; then printf '%s' "$INTERNAL_SYNC_SECRET" | npx wrangler secret put INTERNAL_SYNC_SECRET; fi
+            if [ -n "$INTERNAL_SYNC_REQUIRE_SIGNATURE" ]; then printf '%s' "$INTERNAL_SYNC_REQUIRE_SIGNATURE" | npx wrangler secret put INTERNAL_SYNC_REQUIRE_SIGNATURE; fi
+            if [ -n "$RAZORPAY_WEBHOOK_SECRET" ]; then printf '%s' "$RAZORPAY_WEBHOOK_SECRET" | npx wrangler secret put RAZORPAY_WEBHOOK_SECRET; fi
+            if [ -n "$GEMINI_API_KEY" ]; then printf '%s' "$GEMINI_API_KEY" | npx wrangler secret put GEMINI_API_KEY; fi
+            if [ -n "$FCM_SERVICE_ACCOUNT_JSON" ]; then printf '%s' "$FCM_SERVICE_ACCOUNT_JSON" | npx wrangler secret put FCM_SERVICE_ACCOUNT_JSON; fi
+            if [ -n "$WEB_PUSH_VAPID_PRIVATE_KEY" ]; then printf '%s' "$WEB_PUSH_VAPID_PRIVATE_KEY" | npx wrangler secret put WEB_PUSH_VAPID_PRIVATE_KEY; fi
+            if [ -n "$FIREBASE_WEB_CONFIG_JSON" ]; then printf '%s' "$FIREBASE_WEB_CONFIG_JSON" | npx wrangler secret put FIREBASE_WEB_CONFIG_JSON; fi
+            if [ -n "$PROVISIONING_GITHUB_TOKEN" ]; then printf '%s' "$PROVISIONING_GITHUB_TOKEN" | npx wrangler secret put GITHUB_TOKEN; fi
+        env:
+          RAZORPAY_KEY_ID: ${{ secrets.RAZORPAY_KEY_ID }}
+          RAZORPAY_KEY_SECRET: ${{ secrets.RAZORPAY_KEY_SECRET }}
+          RAZORPAY_WEBHOOK_SECRET: ${{ secrets.RAZORPAY_WEBHOOK_SECRET }}
+          AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
+          PLATFORM_ADMIN_EMAIL: ${{ secrets.PLATFORM_ADMIN_EMAIL }}
+          PLATFORM_ADMIN_PASSWORD: ${{ secrets.PLATFORM_ADMIN_PASSWORD }}
+          PLATFORM_BOOTSTRAP_TOKEN: ${{ secrets.PLATFORM_BOOTSTRAP_TOKEN }}
+          INTERNAL_SYNC_SECRET: ${{ secrets.INTERNAL_SYNC_SECRET }}
+          INTERNAL_SYNC_REQUIRE_SIGNATURE: ${{ vars.INTERNAL_SYNC_REQUIRE_SIGNATURE }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          FCM_SERVICE_ACCOUNT_JSON: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON }}
+          WEB_PUSH_VAPID_PRIVATE_KEY: ${{ secrets.WEB_PUSH_VAPID_PRIVATE_KEY }}
+          FIREBASE_WEB_CONFIG_JSON: ${{ secrets.FIREBASE_WEB_CONFIG_JSON }}
+          PROVISIONING_GITHUB_TOKEN: ${{ secrets.PROVISIONING_GITHUB_TOKEN }}
+
+      - name: Deploy Dedicated Workers
+        run: node scripts/deploy-dedicated.mjs
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          RAZORPAY_KEY_ID: ${{ secrets.RAZORPAY_KEY_ID }}
+          RAZORPAY_KEY_SECRET: ${{ secrets.RAZORPAY_KEY_SECRET }}
+          AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
+          FCM_SERVICE_ACCOUNT_JSON: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON }}
+          WEB_PUSH_VAPID_PRIVATE_KEY: ${{ secrets.WEB_PUSH_VAPID_PRIVATE_KEY }}
+          FIREBASE_WEB_CONFIG_JSON: ${{ secrets.FIREBASE_WEB_CONFIG_JSON }}
+          DEDICATED_SECRETS_JSON: ${{ secrets.DEDICATED_SECRETS_JSON }}
+          # Fleet-wide, and deliberately NOT per school. getInternalSyncSecret falls back
+          # to deriving m2m_<hmac(AUTH_SECRET)> when this is absent, and since each
+          # school now has its own AUTH_SECRET, an unset value here would give every
+          # school a different M2M secret that the platform cannot verify -- the
+          # billing proxy would fail fleet-wide. Setting it explicitly is what decouples
+          # machine-to-machine auth from user-token signing.
+          INTERNAL_SYNC_SECRET: ${{ secrets.INTERNAL_SYNC_SECRET }}
+          FORCE_SCHOOL_DATA_COPY: ${{ github.event.inputs.force_school_data_copy == 'true' }}
+
+      # Requires the PLATFORM_BOOTSTRAP_TOKEN secret (the endpoint fails closed
+      # without it). Fails the job loudly instead of reporting success.
+      - name: Bootstrap platform Super Admin (idempotent)
+        env:
+          PLATFORM_BASE_URL: ${{ vars.PLATFORM_BASE_URL }}
+          PLATFORM_BOOTSTRAP_TOKEN: ${{ secrets.PLATFORM_BOOTSTRAP_TOKEN }}
+        run: |
+          set -euo pipefail
+          BASE="${PLATFORM_BASE_URL:-https://pragnya.nasven.com}"
+          if [ -z "${PLATFORM_BOOTSTRAP_TOKEN:-}" ]; then
+            echo "::error::PLATFORM_BOOTSTRAP_TOKEN secret is not set — /api/admin/bootstrap is disabled and Super Admin credentials will NOT be synced."
+            exit 1
+          fi
+          ok=0
+          for i in 1 2 3 4 5; do
+            echo "--- bootstrap attempt $i ---"
+            RESP=$(curl -sS --fail-with-body --connect-timeout 10 --max-time 30 \
+              -X POST "$BASE/api/admin/bootstrap" \
+              -H "Content-Type: application/json" \
+              -H "X-Bootstrap-Token: $PLATFORM_BOOTSTRAP_TOKEN" \
+              -d '{}' || true)
+            echo "$RESP"
+            if echo "$RESP" | grep -q '"success":true'; then
+              ok=1
+              break
+            fi
+            sleep 4
+          done
+          if [ "$ok" -ne 1 ]; then
+            echo "::error::Platform Super Admin bootstrap failed after 5 attempts."
+            exit 1
+          fi
+        shell: bash
+
+      # Readiness gate: fail the deploy if the API is not actually serving.
+      - name: Verify API health
+        env:
+          PLATFORM_BASE_URL: ${{ vars.PLATFORM_BASE_URL }}
+        run: |
+          set -euo pipefail
+          BASE="${PLATFORM_BASE_URL:-https://pragnya.nasven.com}"
+          ok=0
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            if curl -sS --fail --connect-timeout 10 --max-time 20 "$BASE/api/health" > /dev/null; then
+              ok=1
+              break
+            fi
+            sleep 3
+          done
+          if [ "$ok" -ne 1 ]; then
+            echo "::error::$BASE/api/health did not become healthy after 10 attempts."
+            exit 1
+          fi
+        shell: bash
+
+      # NOTE: the previous step dumped every wrangler log file into the Actions
+      # log. Those logs contain FCM device tokens, user/school ids and raw DB
+      # errors, so anyone with workflow-log access could read them. Re-enable
+      # only with a redacting logger; see docs/audit-phase0-safety-rails.md.
