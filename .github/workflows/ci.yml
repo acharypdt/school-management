@@ -63,3 +63,18 @@ jobs:
           echo "::error::web build 3 attempts ke baad bhi fail hua"
           exit 1
 
+      - name: Lint Multiventures
+        run: pnpm --filter @pragya/multiventures lint
+
+      - name: Build Multiventures website (Next.js static export)
+        run: |
+          for attempt in 1 2 3; do
+            if pnpm --filter @pragya/multiventures build; then
+              exit 0
+            fi
+            echo "::warning::multiventures build failed (attempt ${attempt}/3), 20s baad retry"
+            sleep 20
+          done
+          echo "::error::multiventures build 3 attempts ke baad bhi fail hua"
+          exit 1
+

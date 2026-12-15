@@ -1,0 +1,260 @@
+name: Deploy Multiventures (Postgres)
+
+# Manual dispatch only: is workflow ko tabhi chalayein jab neeche wale secrets
+# set hon aur `pragnya` database ready ho. Root app (school.nasven.com) isse
+# bilkul alag deploy hota hai (.github/workflows/deploy.yml) — yeh usko chhuta nahi.
+#
+# ज़रूरी secrets (Settings -> Secrets and variables -> Actions):
+#   अनिवार्य (koi ek): MULTIVENTURES_DATABASE_URL
+#                       ya DATABASE_URL (root Neon server; script `pragnya` DB
+#                       bana/derive kar dega — URL kabhi log nahi hota)
+#   Cloudflare:        CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID (root se shared)
+#   पहली बार के लिए:    AUTH_SECRET, INTERNAL_SYNC_SECRET
+#                       (na hon to SESSION_SECRET / PLATFORM_SETUP_TOKEN se
+#                       deterministic derive hote hain — values log nahi hoti)
+#   वैकल्पिक:          PLATFORM_ADMIN_EMAIL, PLATFORM_ADMIN_PASSWORD,
+#                       PLATFORM_BOOTSTRAP_TOKEN, RAZORPAY_KEY_ID,
+#                       RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET, GEMINI_API_KEY,
+#                       FCM_SERVICE_ACCOUNT_JSON, WEB_PUSH_VAPID_PRIVATE_KEY,
+#                       FIREBASE_WEB_CONFIG_JSON, PROVISIONING_GITHUB_TOKEN
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: multiventures-production
+  cancel-in-progress: false
+
+jobs:
+  deploy-platform:
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.22.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Enable workerd build script
+        run: |
+          sed -i 's/workerd: false/workerd: true/' pnpm-workspace.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck, test and build Multiventures
+        run: |
+          pnpm --filter @pragya/multiventures typecheck
+          pnpm --filter @pragya/multiventures test
+          pnpm --filter @pragya/multiventures build
+          test -f apps/multiventures/out/index.html
+
+      - name: Resolve pragnya database URL
+        env:
+          MV_DB_SECRET: ${{ secrets.MULTIVENTURES_DATABASE_URL }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -n "${MV_DB_SECRET:-}" ]; then
+            echo "::add-mask::$MV_DB_SECRET"
+            echo "MULTIVENTURES_DATABASE_URL=$MV_DB_SECRET" >> "$GITHUB_ENV"
+            echo "using MULTIVENTURES_DATABASE_URL secret"
+          elif [ -n "${DATABASE_URL:-}" ]; then
+            (cd apps/multiventures && node scripts/ensure-database.mjs)
+          else
+            echo "::error::MULTIVENTURES_DATABASE_URL aur DATABASE_URL dono missing hain"
+            exit 1
+          fi
+
+      - name: Apply Postgres migrations
+        working-directory: apps/multiventures
+        env:
+          DATABASE_URL: ${{ env.MULTIVENTURES_DATABASE_URL }}
+        run: npx tsx scripts/migrate-postgres.ts
+
+      - name: Deploy platform Worker (pragnya.nasven.com)
+        working-directory: apps/multiventures
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          MULTIVENTURES_DATABASE_URL: ${{ env.MULTIVENTURES_DATABASE_URL }}
+          AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
+          INTERNAL_SYNC_SECRET: ${{ secrets.INTERNAL_SYNC_SECRET }}
+          SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+          PLATFORM_SETUP_TOKEN: ${{ secrets.PLATFORM_SETUP_TOKEN }}
+          PLATFORM_ADMIN_EMAIL: ${{ secrets.PLATFORM_ADMIN_EMAIL }}
+          PLATFORM_ADMIN_PASSWORD: ${{ secrets.PLATFORM_ADMIN_PASSWORD }}
+          PLATFORM_BOOTSTRAP_TOKEN: ${{ secrets.PLATFORM_BOOTSTRAP_TOKEN }}
+          RAZORPAY_KEY_ID: ${{ secrets.RAZORPAY_KEY_ID }}
+          RAZORPAY_KEY_SECRET: ${{ secrets.RAZORPAY_KEY_SECRET }}
+          RAZORPAY_WEBHOOK_SECRET: ${{ secrets.RAZORPAY_WEBHOOK_SECRET }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          FCM_SERVICE_ACCOUNT_JSON: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON }}
+          WEB_PUSH_VAPID_PRIVATE_KEY: ${{ secrets.WEB_PUSH_VAPID_PRIVATE_KEY }}
+          FIREBASE_WEB_CONFIG_JSON: ${{ secrets.FIREBASE_WEB_CONFIG_JSON }}
+          PROVISIONING_GITHUB_TOKEN: ${{ secrets.PROVISIONING_GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # Fallback derivations (values kabhi print nahi hoti).
+          if [ -z "${AUTH_SECRET:-}" ] && [ -n "${SESSION_SECRET:-}" ]; then
+            AUTH_SECRET="mv-auth-$(printf '%s' "$SESSION_SECRET" | sha256sum | cut -d' ' -f1)"
+          fi
+          if [ -z "${INTERNAL_SYNC_SECRET:-}" ] && [ -n "${PLATFORM_SETUP_TOKEN:-}" ]; then
+            INTERNAL_SYNC_SECRET="mv-internal-$(printf '%s' "$PLATFORM_SETUP_TOKEN" | sha256sum | cut -d' ' -f1)"
+          fi
+          npx wrangler deploy
+          put_secret() {
+            # $1 = env var name, $2 = worker secret name (optional $3 = wrangler config)
+            if [ -n "${!1:-}" ]; then
+              printf '%s' "${!1}" | npx wrangler secret put "$2" ${3:+-c "$3"}
+              echo "$2 secret set"
+            fi
+          }
+          printf '%s' "$MULTIVENTURES_DATABASE_URL" | npx wrangler secret put DATABASE_URL
+          [ -n "${AUTH_SECRET:-}" ] && printf '%s' "$AUTH_SECRET" | npx wrangler secret put AUTH_SECRET
+          [ -n "${INTERNAL_SYNC_SECRET:-}" ] && printf '%s' "$INTERNAL_SYNC_SECRET" | npx wrangler secret put INTERNAL_SYNC_SECRET
+          put_secret PLATFORM_ADMIN_EMAIL PLATFORM_ADMIN_EMAIL
+          put_secret PLATFORM_ADMIN_PASSWORD PLATFORM_ADMIN_PASSWORD
+          put_secret PLATFORM_BOOTSTRAP_TOKEN PLATFORM_BOOTSTRAP_TOKEN
+          put_secret RAZORPAY_KEY_ID RAZORPAY_KEY_ID
+          put_secret RAZORPAY_KEY_SECRET RAZORPAY_KEY_SECRET
+          put_secret RAZORPAY_WEBHOOK_SECRET RAZORPAY_WEBHOOK_SECRET
+          put_secret GEMINI_API_KEY GEMINI_API_KEY
+          put_secret FCM_SERVICE_ACCOUNT_JSON FCM_SERVICE_ACCOUNT_JSON
+          put_secret WEB_PUSH_VAPID_PRIVATE_KEY WEB_PUSH_VAPID_PRIVATE_KEY
+          put_secret FIREBASE_WEB_CONFIG_JSON FIREBASE_WEB_CONFIG_JSON
+          put_secret PROVISIONING_GITHUB_TOKEN GITHUB_TOKEN
+
+      - name: Smoke test platform
+        run: |
+          set -u
+          ok=0
+          for i in $(seq 1 15); do
+            if curl -sS --fail --connect-timeout 10 --max-time 20 https://pragnya.nasven.com/api/health > /dev/null 2>&1; then ok=1; break; fi
+            echo "attempt $i: health not ready, retrying..."
+            sleep 10
+          done
+          if [ "$ok" -ne 1 ]; then echo "::error::pragnya.nasven.com/api/health healthy nahi hua (DNS/route check karein)"; exit 1; fi
+          curl -sS -o /dev/null -w 'web: %{http_code}\n' https://pragnya.nasven.com/
+
+  deploy-admin:
+    needs: deploy-platform
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.22.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Enable workerd build script
+        run: |
+          sed -i 's/workerd: false/workerd: true/' pnpm-workspace.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Build Super Admin Flutter web
+        run: |
+          cd apps/multiventures/flutter_apps/super_admin_app
+          flutter pub get
+          flutter build web --release
+          test -f build/web/index.html
+
+      - name: Resolve pragnya database URL
+        env:
+          MV_DB_SECRET: ${{ secrets.MULTIVENTURES_DATABASE_URL }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -n "${MV_DB_SECRET:-}" ]; then
+            echo "::add-mask::$MV_DB_SECRET"
+            echo "MULTIVENTURES_DATABASE_URL=$MV_DB_SECRET" >> "$GITHUB_ENV"
+          elif [ -n "${DATABASE_URL:-}" ]; then
+            (cd apps/multiventures && node scripts/ensure-database.mjs)
+          else
+            echo "::error::database URL missing"
+            exit 1
+          fi
+
+      - name: Deploy admin Worker (admin.pragnya.nasven.com)
+        working-directory: apps/multiventures
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          MULTIVENTURES_DATABASE_URL: ${{ env.MULTIVENTURES_DATABASE_URL }}
+          AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
+          INTERNAL_SYNC_SECRET: ${{ secrets.INTERNAL_SYNC_SECRET }}
+          SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+          PLATFORM_SETUP_TOKEN: ${{ secrets.PLATFORM_SETUP_TOKEN }}
+          PLATFORM_ADMIN_EMAIL: ${{ secrets.PLATFORM_ADMIN_EMAIL }}
+          PLATFORM_ADMIN_PASSWORD: ${{ secrets.PLATFORM_ADMIN_PASSWORD }}
+          PLATFORM_BOOTSTRAP_TOKEN: ${{ secrets.PLATFORM_BOOTSTRAP_TOKEN }}
+          RAZORPAY_KEY_ID: ${{ secrets.RAZORPAY_KEY_ID }}
+          RAZORPAY_KEY_SECRET: ${{ secrets.RAZORPAY_KEY_SECRET }}
+          RAZORPAY_WEBHOOK_SECRET: ${{ secrets.RAZORPAY_WEBHOOK_SECRET }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          FCM_SERVICE_ACCOUNT_JSON: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON }}
+          WEB_PUSH_VAPID_PRIVATE_KEY: ${{ secrets.WEB_PUSH_VAPID_PRIVATE_KEY }}
+          FIREBASE_WEB_CONFIG_JSON: ${{ secrets.FIREBASE_WEB_CONFIG_JSON }}
+          PROVISIONING_GITHUB_TOKEN: ${{ secrets.PROVISIONING_GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${AUTH_SECRET:-}" ] && [ -n "${SESSION_SECRET:-}" ]; then
+            AUTH_SECRET="mv-auth-$(printf '%s' "$SESSION_SECRET" | sha256sum | cut -d' ' -f1)"
+          fi
+          if [ -z "${INTERNAL_SYNC_SECRET:-}" ] && [ -n "${PLATFORM_SETUP_TOKEN:-}" ]; then
+            INTERNAL_SYNC_SECRET="mv-internal-$(printf '%s' "$PLATFORM_SETUP_TOKEN" | sha256sum | cut -d' ' -f1)"
+          fi
+          npx wrangler deploy -c wrangler.admin.toml
+          put_secret() {
+            if [ -n "${!1:-}" ]; then
+              printf '%s' "${!1}" | npx wrangler secret put "$2" -c wrangler.admin.toml
+              echo "$2 secret set"
+            fi
+          }
+          printf '%s' "$MULTIVENTURES_DATABASE_URL" | npx wrangler secret put DATABASE_URL -c wrangler.admin.toml
+          [ -n "${AUTH_SECRET:-}" ] && printf '%s' "$AUTH_SECRET" | npx wrangler secret put AUTH_SECRET -c wrangler.admin.toml
+          [ -n "${INTERNAL_SYNC_SECRET:-}" ] && printf '%s' "$INTERNAL_SYNC_SECRET" | npx wrangler secret put INTERNAL_SYNC_SECRET -c wrangler.admin.toml
+          put_secret PLATFORM_ADMIN_EMAIL PLATFORM_ADMIN_EMAIL
+          put_secret PLATFORM_ADMIN_PASSWORD PLATFORM_ADMIN_PASSWORD
+          put_secret PLATFORM_BOOTSTRAP_TOKEN PLATFORM_BOOTSTRAP_TOKEN
+          put_secret RAZORPAY_KEY_ID RAZORPAY_KEY_ID
+          put_secret RAZORPAY_KEY_SECRET RAZORPAY_KEY_SECRET
+          put_secret RAZORPAY_WEBHOOK_SECRET RAZORPAY_WEBHOOK_SECRET
+          put_secret GEMINI_API_KEY GEMINI_API_KEY
+          put_secret FCM_SERVICE_ACCOUNT_JSON FCM_SERVICE_ACCOUNT_JSON
+          put_secret WEB_PUSH_VAPID_PRIVATE_KEY WEB_PUSH_VAPID_PRIVATE_KEY
+          put_secret FIREBASE_WEB_CONFIG_JSON FIREBASE_WEB_CONFIG_JSON
+          put_secret PROVISIONING_GITHUB_TOKEN GITHUB_TOKEN
+
+      - name: Smoke test admin
+        run: |
+          set -u
+          ok=0
+          for i in $(seq 1 15); do
+            if curl -sS --fail --connect-timeout 10 --max-time 20 https://admin.pragnya.nasven.com/api/health > /dev/null 2>&1; then ok=1; break; fi
+            echo "attempt $i: health not ready, retrying..."
+            sleep 10
+          done
+          if [ "$ok" -ne 1 ]; then echo "::error::admin.pragnya.nasven.com/api/health healthy nahi hua"; exit 1; fi

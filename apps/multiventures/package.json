@@ -1,5 +1,5 @@
 {
-  "name": "ai-studio-applet",
+  "name": "@pragya/multiventures",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -46,6 +46,7 @@
     "typescript": "5.9.3",
     "wrangler": "4.145.0",
     "vitest": "^3.2.4",
-    "@electric-sql/pglite": "0.6.1"
+    "@electric-sql/pglite": "0.6.1",
+    "tsx": "^4.20.5"
   }
 }
