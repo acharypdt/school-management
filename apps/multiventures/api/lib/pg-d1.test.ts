@@ -48,15 +48,15 @@ describe('Postgres D1 adapter', () => {
 
   it('bind + first/all se rows milti hain', async () => {
     await db
-      .prepare('INSERT INTO classes (id, school_id, class_name, section) VALUES (?, ?, ?, ?)')
+      .prepare('INSERT INTO classes (id, school_id, name, section) VALUES (?, ?, ?, ?)')
       .bind('cls-1', 'school-qa', 'कक्षा 1', 'A')
       .run();
 
     const first = await db
-      .prepare('SELECT class_name FROM classes WHERE id = ?')
+      .prepare('SELECT name FROM classes WHERE id = ?')
       .bind('cls-1')
-      .first<{ class_name: string }>();
-    expect(first?.class_name).toBe('कक्षा 1');
+      .first<{ name: string }>();
+    expect(first?.name).toBe('कक्षा 1');
 
     const all = await db.prepare('SELECT id FROM classes WHERE school_id = ?').bind('school-qa').all();
     expect(all.results).toEqual([{ id: 'cls-1' }]);

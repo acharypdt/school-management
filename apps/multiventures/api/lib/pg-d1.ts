@@ -154,7 +154,13 @@ export class PgStatement {
   /** D1: saari rows `{ results }` में। */
   async all(): Promise<D1Result> {
     try {
-      const rows = await this.sql.query(this.toSql(), this.params);
+      const result: any = await this.sql.query(this.toSql(), this.params);
+      // Driver fullResults deta hai ({ rows, rowCount }); legacy shape (array) bhi chalta rahe.
+      const rows = Array.isArray(result?.rows)
+        ? result.rows
+        : Array.isArray(result)
+          ? result
+          : [];
       return { results: rows, success: true, meta: { changes: 0, last_row_id: 0 } };
     } catch (error) {
       throw describePgError(error, this.text);
