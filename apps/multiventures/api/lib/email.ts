@@ -109,6 +109,16 @@ export interface WelcomeEmailInput {
   trialDays?: number;
 }
 
+/** HTML text/attribute contexts ke liye escaping (user-supplied naam/email copy). */
+export function escapeHtml(value: unknown): string {
+  return String(value ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
 // Registration welcome email — sent as soon as a school self-registers with the
 // instant free trial (no admin approval). Tells the director their account is
 // active and where their dedicated portal will appear.
@@ -128,6 +138,10 @@ export async function sendWelcomeEmail(env: any, input: WelcomeEmailInput): Prom
   const days = input.trialDays || 7;
   const pending = input.portalPending !== false;
   const platformUrl = input.platformUrl || 'https://pragnya.nasven.com';
+  const htmlName = escapeHtml(name);
+  const htmlSchoolName = escapeHtml(schoolName);
+  const htmlPortalUrl = escapeHtml(input.portalUrl || '');
+  const htmlPlatformUrl = escapeHtml(platformUrl);
 
   // While the portal is pending the only link we can honestly offer is the
   // platform website. `portalUrl` is printed as plain text, never as an
@@ -135,26 +149,26 @@ export async function sendWelcomeEmail(env: any, input: WelcomeEmailInput): Prom
   // the director on the marketing landing page.
   const portalLine = pending
     ? [
-      '<p style="font-size:14px;margin:0 0 24px;">आपके स्कूल का निजी पोर्टल <strong>' + input.portalUrl + '</strong> पर तैयार हो रहा है। पोर्टल तैयार होने पर हम आपको ईमेल करेंगे। तब तक नीचे दिए गए लिंक से प्लेटफ़ॉर्म देख सकते हैं:</p>',
+      '<p style="font-size:14px;margin:0 0 24px;">आपके स्कूल का निजी पोर्टल <strong>' + htmlPortalUrl + '</strong> पर तैयार हो रहा है। पोर्टल तैयार होने पर हम आपको ईमेल करेंगे। तब तक नीचे दिए गए लिंक से प्लेटफ़ॉर्म देख सकते हैं:</p>',
       '<p style="text-align:center;margin:0 0 24px;">',
-      '<a href="' + platformUrl + '" style="background:#4f46e5;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:bold;font-size:14px;display:inline-block;">प्लेटफ़ॉर्म देखें</a>',
+      '<a href="' + htmlPlatformUrl + '" style="background:#4f46e5;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:bold;font-size:14px;display:inline-block;">प्लेटफ़ॉर्म देखें</a>',
       '</p>',
-      '<p style="font-size:12px;color:#64748b;margin:0 0 4px;">आपका पोर्टल (तैयार होने पर): ' + input.portalUrl + '</p>',
+      '<p style="font-size:12px;color:#64748b;margin:0 0 4px;">आपका पोर्टल (तैयार होने पर): ' + htmlPortalUrl + '</p>',
       '<p style="font-size:12px;color:#64748b;margin:0 0 4px;">यदि पोर्टल अभी तैयार नहीं हुआ है तो कृपया 10–20 मिनट बाद पुनः प्रयास करें।</p>',
     ]
     : [
       '<p style="font-size:14px;margin:0 0 24px;">आपके स्कूल का निजी पोर्टल तैयार है। लॉगिन करने के लिए नीचे दिए गए लिंक का उपयोग करें:</p>',
       '<p style="text-align:center;margin:0 0 24px;">',
-      '<a href="' + input.portalUrl + '" style="background:#4f46e5;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:bold;font-size:14px;display:inline-block;">अपने स्कूल पोर्टल पर जाएं</a>',
+      '<a href="' + htmlPortalUrl + '" style="background:#4f46e5;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:bold;font-size:14px;display:inline-block;">अपने स्कूल पोर्टल पर जाएं</a>',
       '</p>',
-      '<p style="font-size:12px;color:#64748b;margin:0 0 4px;">आपका पोर्टल: <a href="' + input.portalUrl + '" style="color:#4f46e5;">' + input.portalUrl + '</a></p>',
+      '<p style="font-size:12px;color:#64748b;margin:0 0 4px;">आपका पोर्टल: <a href="' + htmlPortalUrl + '" style="color:#4f46e5;">' + htmlPortalUrl + '</a></p>',
     ];
 
   const html = [
     '<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#1e293b;line-height:1.6">',
     '<h1 style="font-size:20px;color:#4f46e5;margin:0 0 16px;">Pragnya Mitra — स्कूल प्रबंधन प्लेटफ़ॉर्म</h1>',
-    '<p style="font-size:14px;margin:0 0 12px;">नमस्ते ' + name + ',</p>',
-    '<p style="font-size:14px;margin:0 0 12px;">आपका स्कूल <strong>' + schoolName + '</strong> सफलतापूर्वक पंजीकृत हो चुका है और <strong>' + days + '-दिन का FREE TRIAL तुरंत सक्रिय</strong> हो गया है। किसी approval की आवश्यकता नहीं है।</p>',
+    '<p style="font-size:14px;margin:0 0 12px;">नमस्ते ' + htmlName + ',</p>',
+    '<p style="font-size:14px;margin:0 0 12px;">आपका स्कूल <strong>' + htmlSchoolName + '</strong> सफलतापूर्वक पंजीकृत हो चुका है और <strong>' + days + '-दिन का FREE TRIAL तुरंत सक्रिय</strong> हो गया है। किसी approval की आवश्यकता नहीं है।</p>',
   ].join('') + portalLine.join('') + [
     '<p style="font-size:12px;color:#94a3b8;margin:0;border-top:1px solid #e2e8f0;padding-top:12px;">किसी भी सहायता के लिए संपर्क करें: pragnya@navasanganakah.com</p>',
     '</div>'
@@ -186,7 +200,7 @@ export async function sendWelcomeEmail(env: any, input: WelcomeEmailInput): Prom
     await binding.send({
       to: input.to,
       from: { email: 'pragnya@navasanganakah.com', name: 'Pragnya Mitra' },
-      subject: 'Pragnya Mitra — ' + schoolName + ' सक्रिय: FREE TRIAL शुरू हो गया',
+      subject: 'Pragnya Mitra — ' + schoolName.replace(/[\r\n]+/g, ' ').trim() + ' सक्रिय: FREE TRIAL शुरू हो गया',
       html: html,
       text: text
     });
@@ -219,11 +233,11 @@ export async function sendNotificationEmail(env: any, input: NotificationEmailIn
 
   const title = input.title || 'महत्वपूर्ण सूचना';
   const badgeHtml = input.badge
-    ? '<span style="display:inline-block;padding:4px 10px;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;border-radius:9999px;font-size:11px;font-weight:bold;margin-bottom:12px;">' + input.badge + '</span>'
+    ? '<span style="display:inline-block;padding:4px 10px;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;border-radius:9999px;font-size:11px;font-weight:bold;margin-bottom:12px;">' + escapeHtml(input.badge) + '</span>'
     : '';
 
   const buttonHtml = input.buttonText && input.buttonUrl
-    ? '<p style="text-align:center;margin:28px 0;"><a href="' + input.buttonUrl + '" style="background:#4f46e5;color:#ffffff;text-decoration:none;padding:12px 26px;border-radius:10px;font-weight:bold;font-size:14px;display:inline-block;box-shadow:0 2px 4px rgba(79,70,229,0.25);">' + input.buttonText + '</a></p>'
+    ? '<p style="text-align:center;margin:28px 0;"><a href="' + escapeHtml(input.buttonUrl) + '" style="background:#4f46e5;color:#ffffff;text-decoration:none;padding:12px 26px;border-radius:10px;font-weight:bold;font-size:14px;display:inline-block;box-shadow:0 2px 4px rgba(79,70,229,0.25);">' + escapeHtml(input.buttonText) + '</a></p>'
     : '';
 
   const html = [
@@ -231,9 +245,9 @@ export async function sendNotificationEmail(env: any, input: NotificationEmailIn
     '<div style="margin-bottom:16px;border-bottom:1px solid #f1f5f9;padding-bottom:12px;">',
     badgeHtml,
     '<h1 style="font-size:20px;color:#4f46e5;margin:0 0 6px;">Pragnya Mitra — स्कूल प्रबंधन</h1>',
-    '<h2 style="font-size:16px;margin:0;color:#0f172a;">' + title + '</h2>',
+    '<h2 style="font-size:16px;margin:0;color:#0f172a;">' + escapeHtml(title) + '</h2>',
     '</div>',
-    '<div style="font-size:14px;margin:0 0 20px;white-space:pre-wrap;color:#334155;">' + input.message + '</div>',
+    '<div style="font-size:14px;margin:0 0 20px;white-space:pre-wrap;color:#334155;">' + escapeHtml(input.message) + '</div>',
     buttonHtml,
     '<p style="font-size:12px;color:#94a3b8;margin:24px 0 0;border-top:1px solid #f1f5f9;padding-top:12px;">यह एक स्वचालित संदेश है। किसी भी सहायता के लिए संपर्क करें: pragnya@navasanganakah.com</p>',
     '</div>'
@@ -256,7 +270,7 @@ export async function sendNotificationEmail(env: any, input: NotificationEmailIn
     await binding.send({
       to: input.to,
       from: { email: 'pragnya@navasanganakah.com', name: 'Pragnya Mitra Alerts' },
-      subject: input.subject,
+      subject: String(input.subject || '').replace(/[\r\n]+/g, ' ').trim(),
       html: html,
       text: textLines.join('\n')
     });

@@ -487,10 +487,17 @@ authApp.post('/register', async (c) => {
     return c.json({ success: false, message: 'इस ईमेल से पहले से खाता मौजूद है।' }, 409);
   }
 
-  const schoolId = 'school-' + Date.now();
-  const userId = 'usr-' + Date.now();
+  const schoolId = 'school-' + crypto.randomUUID();
+  const userId = 'usr-' + crypto.randomUUID();
   const rawSubdomain = String(body.subdomain || ('school' + Date.now().toString().slice(-6))).toLowerCase().trim();
   const subdomain = rawSubdomain.replace(/[^a-z0-9-]/g, '').replace(/--+/g, '-').replace(/^-+|-+$/g, '') || ('school' + Date.now().toString().slice(-6));
+
+  // Subdomain uniqueness: friendly pre-check plus the DB unique constraint as
+  // the race backstop (concurrent registrations of the same slug).
+  const existingSubdomain = await db.prepare('SELECT id FROM school_tenants WHERE subdomain = ?').bind(subdomain).first();
+  if (existingSubdomain) {
+    return c.json({ success: false, message: 'यह subdomain पहले से लिया जा चुका है। कृपया दूसरा नाम चुनें।' }, 409);
+  }
   const passwordHash = await hashPassword(password);
   const now = new Date().toISOString();
   const username = await makeUniqueUsername(db, email);
@@ -507,8 +514,15 @@ authApp.post('/register', async (c) => {
   const trialEndDate = new Date(Date.now() + TRIAL_DAYS * 24 * 60 * 60 * 1000).toISOString().split('T')[0]; // YYYY-MM-DD
   const today = now.split('T')[0];
 
-  await db.prepare('INSERT INTO school_tenants (id, school_name, subdomain, custom_domain, contact_email, contact_phone, status, registration_status, plan_id, estimated_students, estimated_staff, preferred_plan_id, custom_requirements, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-    .bind(schoolId, schoolName, subdomain, body.customDomain || '', email, phone, 'Active', 'Approved', preferredPlanId === 'trial' ? 'trial' : preferredPlanId, estimatedStudents, estimatedStaff, preferredPlanId, customRequirements, now).run();
+  try {
+    await db.prepare('INSERT INTO school_tenants (id, school_name, subdomain, custom_domain, contact_email, contact_phone, status, registration_status, plan_id, estimated_students, estimated_staff, preferred_plan_id, custom_requirements, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .bind(schoolId, schoolName, subdomain, body.customDomain || '', email, phone, 'Active', 'Approved', preferredPlanId === 'trial' ? 'trial' : preferredPlanId, estimatedStudents, estimatedStaff, preferredPlanId, customRequirements, now).run();
+  } catch (e: any) {
+    if (/unique|duplicate/i.test(String((e && e.message) || e))) {
+      return c.json({ success: false, message: 'यह subdomain पहले से लिया जा चुका है। कृपया दूसरा नाम चुनें।' }, 409);
+    }
+    throw e;
+  }
 
   await db.prepare('UPDATE school_tenants SET trial_ends_at=?, approved_at=?, approved_by=? WHERE id=?')
     .bind(trialEndDate, now, 'system-auto-register', schoolId).run();
@@ -520,14 +534,14 @@ authApp.post('/register', async (c) => {
     .bind(userId, username, directorName, email, phone, 'Director', body.designation || 'स्कूल निदेशक (Director)', 'प्रबंधन एवं प्रशासन', body.qualification || '', 0, 'Active', schoolId, passwordHash, now).run();
 
   await db.prepare('INSERT INTO school_subscriptions (id, school_id, plan_id, plan_name, billing_cycle, price_per_cycle, discount_percent, status, auto_pay_enabled, payment_method, mandate_id, next_billing_date, period_start, period_end, trial_ends_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-    .bind('sub-' + Date.now(), schoolId, 'trial', '7-दिन फ्री ट्रायल', 'monthly', 0, 0, 'Trial', 0, '', '', trialEndDate, today, trialEndDate, trialEndDate, now).run();
+    .bind('sub-' + crypto.randomUUID(), schoolId, 'trial', '7-दिन फ्री ट्रायल', 'monthly', 0, 0, 'Trial', 0, '', '', trialEndDate, today, trialEndDate, trialEndDate, now).run();
 
   if (customRequirements) {
     try {
       await db.prepare(
         'INSERT INTO school_feature_requests (id, school_id, requested_by_user_id, title, description, category, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
       ).bind(
-        'freq-' + Date.now(),
+        'freq-' + crypto.randomUUID(),
         schoolId,
         userId,
         'पंजीकरण के समय विशेष आवश्यकताएं',

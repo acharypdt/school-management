@@ -188,7 +188,7 @@ export async function provisionDedicatedWorker(
     return { ok: false, status: 'error', error: 'GITHUB_TOKEN worker secret सेट नहीं है।' };
   }
 
-  const repo = String((env && env.GITHUB_REPO) || 'NavaSanganakah-Multiventures/school-management').trim();
+  const repo = String((env && env.GITHUB_REPO) || 'acharypdt/school-management').trim();
   const branch = String((env && env.GITHUB_BRANCH) || 'main').trim();
 
   let lastError = '';
@@ -246,7 +246,7 @@ export async function deprovisionDedicatedWorker(
     return { ok: false, status: 'error', error: 'GITHUB_TOKEN worker secret सेट नहीं है।' };
   }
 
-  const repo = String((env && env.GITHUB_REPO) || 'NavaSanganakah-Multiventures/school-management').trim();
+  const repo = String((env && env.GITHUB_REPO) || 'acharypdt/school-management').trim();
   const branch = String((env && env.GITHUB_BRANCH) || 'main').trim();
 
   let lastError = '';
