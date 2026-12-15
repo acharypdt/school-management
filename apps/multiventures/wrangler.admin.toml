@@ -38,12 +38,9 @@ not_found_handling = "single-page-application"
 ENVIRONMENT = "production"
 APP_BASE_URL = "https://admin.pragnya.nasven.com"
 
-# Shared production data plane — SAME D1/R2/KV as the platform worker, so the
-# Super Admin console manages the real production tenants.
-[[d1_databases]]
-binding = "DB"
-database_id = "16648fed-788d-4780-a877-fac56d9b5d27"
-migrations_dir = "./db_migrations"
+# Postgres data plane — same Neon database (`pragnya`) and DATABASE_URL secret
+# as the platform worker, so the Super Admin console manages the real tenants.
+# (D1 binding removed; see wrangler.toml.)
 
 [[r2_buckets]]
 binding = "MEDIA_BUCKET"

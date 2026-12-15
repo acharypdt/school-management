@@ -370,11 +370,15 @@ jobs:
       # Worker Previews require wrangler >= 4.135.0, so the project pin has to be
       # at least that anyway; keeping one version for everything means the thing
       # the harnesses verify is the thing that deploys.
-      - name: Apply D1 database migrations (Platform/Shared)
-        run: npx wrangler d1 migrations apply DB --remote
+      - name: Apply Postgres migrations (Platform/Shared)
+        run: |
+          if [ -z "${MULTIVENTURES_DATABASE_URL:-}" ]; then
+            echo "::warning::MULTIVENTURES_DATABASE_URL secret not set; skipping DB migrations (deploy will fail at runtime until set)"
+            exit 0
+          fi
+          DATABASE_URL="$MULTIVENTURES_DATABASE_URL" npx tsx scripts/migrate-postgres.ts
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          MULTIVENTURES_DATABASE_URL: ${{ secrets.MULTIVENTURES_DATABASE_URL }}
 
       - name: Cleanup Legacy Dispatcher Routes
         run: node scripts/cleanup-legacy-dispatcher.mjs
@@ -390,6 +394,7 @@ jobs:
           command: deploy
           packageManager: npm
           postCommands: |
+            if [ -n "$MULTIVENTURES_DATABASE_URL" ]; then printf '%s' "$MULTIVENTURES_DATABASE_URL" | npx wrangler secret put DATABASE_URL; fi
             if [ -n "$RAZORPAY_KEY_ID" ]; then printf '%s' "$RAZORPAY_KEY_ID" | npx wrangler secret put RAZORPAY_KEY_ID; fi
             if [ -n "$RAZORPAY_KEY_SECRET" ]; then printf '%s' "$RAZORPAY_KEY_SECRET" | npx wrangler secret put RAZORPAY_KEY_SECRET; fi
             if [ -n "$AUTH_SECRET" ]; then printf '%s' "$AUTH_SECRET" | npx wrangler secret put AUTH_SECRET; fi
@@ -405,6 +410,7 @@ jobs:
             if [ -n "$FIREBASE_WEB_CONFIG_JSON" ]; then printf '%s' "$FIREBASE_WEB_CONFIG_JSON" | npx wrangler secret put FIREBASE_WEB_CONFIG_JSON; fi
             if [ -n "$PROVISIONING_GITHUB_TOKEN" ]; then printf '%s' "$PROVISIONING_GITHUB_TOKEN" | npx wrangler secret put GITHUB_TOKEN; fi
         env:
+          MULTIVENTURES_DATABASE_URL: ${{ secrets.MULTIVENTURES_DATABASE_URL }}
           RAZORPAY_KEY_ID: ${{ secrets.RAZORPAY_KEY_ID }}
           RAZORPAY_KEY_SECRET: ${{ secrets.RAZORPAY_KEY_SECRET }}
           RAZORPAY_WEBHOOK_SECRET: ${{ secrets.RAZORPAY_WEBHOOK_SECRET }}
