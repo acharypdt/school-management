@@ -237,9 +237,9 @@ attendanceApp.get('/summary', async (c) => {
     const counts = await db.prepare(
       'SELECT ' +
       'COUNT(*) AS total, ' +
-      'SUM(CASE WHEN status = "Present" THEN 1 ELSE 0 END) AS present, ' +
-      'SUM(CASE WHEN status = "Absent" THEN 1 ELSE 0 END) AS absent, ' +
-      'SUM(CASE WHEN status = "Leave" THEN 1 ELSE 0 END) AS leave ' +
+      'SUM(CASE WHEN status = \'Present\' THEN 1 ELSE 0 END) AS present, ' +
+      'SUM(CASE WHEN status = \'Absent\' THEN 1 ELSE 0 END) AS absent, ' +
+      'SUM(CASE WHEN status = \'Leave\' THEN 1 ELSE 0 END) AS leave ' +
       'FROM attendance WHERE student_id = ? AND school_id = ?'
     ).bind(studentId, schoolId).first();
 
@@ -262,11 +262,11 @@ attendanceApp.get('/summary', async (c) => {
   let sql =
     'SELECT ' +
     'COUNT(*) AS total, ' +
-    'SUM(CASE WHEN a.status = "Present" THEN 1 ELSE 0 END) AS present, ' +
-    'SUM(CASE WHEN a.status = "Absent" THEN 1 ELSE 0 END) AS absent, ' +
-    'SUM(CASE WHEN a.status = "Leave" THEN 1 ELSE 0 END) AS leave ' +
+    'SUM(CASE WHEN a.status = \'Present\' THEN 1 ELSE 0 END) AS present, ' +
+    'SUM(CASE WHEN a.status = \'Absent\' THEN 1 ELSE 0 END) AS absent, ' +
+    'SUM(CASE WHEN a.status = \'Leave\' THEN 1 ELSE 0 END) AS leave ' +
     'FROM students s LEFT JOIN attendance a ON a.student_id = s.id AND a.date = ? ' +
-    'WHERE s.school_id = ? AND s.status = "Active"';
+    'WHERE s.school_id = ? AND s.status = \'Active\'';
   const params: any[] = [today, schoolId];
 
   if (className && className !== 'All') {

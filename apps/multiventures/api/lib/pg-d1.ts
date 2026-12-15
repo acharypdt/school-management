@@ -7,8 +7,10 @@
  * `.meta.changes` field callers check after UPDATE/DELETE.
  *
  * SQL stays text with `?` placeholders (D1 style); they are converted to
- * Postgres `$1, $2, ...` here. The product runs against its own database
- * (`pragnya`), so tables resolve without a search_path override.
+ * Postgres `$1, $2, ...` here. Both products now share ONE database (the
+ * root app's Neon Postgres): MV tables live in `public` alongside root
+ * tables, with `students`/`exams` merged into superset tables (see
+ * db_migrations_postgres/0001_schema.sql) so there are no name collisions.
  */
 import { neon } from '@neondatabase/serverless';
 

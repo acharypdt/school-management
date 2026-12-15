@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS "public"."_migrations" (
   applied_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE TABLE "public"."activity_logs" (
+CREATE TABLE IF NOT EXISTS "public"."activity_logs" (
   "id" TEXT NOT NULL,
   "school_id" TEXT NOT NULL,
   "user_id" TEXT NOT NULL,
@@ -25,7 +25,7 @@ CREATE TABLE "public"."activity_logs" (
   PRIMARY KEY ("id"),
   CHECK(user_role IN ('Director', 'Principal', 'Staff', 'SuperAdmin'))
 );
-CREATE TABLE "public"."attendance" (
+CREATE TABLE IF NOT EXISTS "public"."attendance" (
   "id" TEXT NOT NULL,
   "student_id" TEXT NOT NULL,
   "date" TEXT NOT NULL,
@@ -37,7 +37,7 @@ CREATE TABLE "public"."attendance" (
   PRIMARY KEY ("id"),
   CHECK(status IN ('Present', 'Absent', 'Late', 'Leave'))
 );
-CREATE TABLE "public"."billing_invoices" (
+CREATE TABLE IF NOT EXISTS "public"."billing_invoices" (
   "id" TEXT NOT NULL,
   "school_id" TEXT NOT NULL,
   "invoice_number" TEXT NOT NULL,
@@ -63,7 +63,7 @@ CREATE TABLE "public"."billing_invoices" (
   CONSTRAINT "uq_billing_invoices_invoice_number" UNIQUE ("invoice_number"),
   CHECK(payment_status IN ('Paid', 'Pending', 'Failed', 'Processing'))
 );
-CREATE TABLE "public"."class_fee_structure" (
+CREATE TABLE IF NOT EXISTS "public"."class_fee_structure" (
   "id" TEXT NOT NULL,
   "school_id" TEXT NOT NULL,
   "class_name" TEXT NOT NULL,
@@ -74,7 +74,7 @@ CREATE TABLE "public"."class_fee_structure" (
   PRIMARY KEY ("id"),
   CHECK(billing_cycle IN ('Monthly', 'Quarterly', 'Annual', 'One-Time'))
 );
-CREATE TABLE "public"."class_subjects" (
+CREATE TABLE IF NOT EXISTS "public"."class_subjects" (
   "id" TEXT NOT NULL,
   "school_id" TEXT NOT NULL,
   "class_name" TEXT NOT NULL,
@@ -86,7 +86,7 @@ CREATE TABLE "public"."class_subjects" (
   PRIMARY KEY ("id"),
   CHECK(subject_type IN ('Theory', 'Practical', 'Co-Scholastic'))
 );
-CREATE TABLE "public"."class_teachers" (
+CREATE TABLE IF NOT EXISTS "public"."class_teachers" (
   "id" TEXT NOT NULL,
   "school_id" TEXT NOT NULL,
   "class_name" TEXT NOT NULL,
@@ -96,7 +96,7 @@ CREATE TABLE "public"."class_teachers" (
   PRIMARY KEY ("id"),
   CONSTRAINT "uq_class_teachers_school_id_class_name" UNIQUE ("school_id", "class_name")
 );
-CREATE TABLE "public"."classes" (
+CREATE TABLE IF NOT EXISTS "public"."classes" (
   "id" TEXT NOT NULL,
   "name" TEXT NOT NULL,
   "section" TEXT NOT NULL,
@@ -108,7 +108,7 @@ CREATE TABLE "public"."classes" (
   "max_students" BIGINT DEFAULT 45,
   PRIMARY KEY ("id")
 );
-CREATE TABLE "public"."dedicated_migration_ledger" (
+CREATE TABLE IF NOT EXISTS "public"."dedicated_migration_ledger" (
   "id" TEXT NOT NULL,
   "school_id" TEXT NOT NULL,
   "table_name" TEXT NOT NULL,
@@ -117,7 +117,7 @@ CREATE TABLE "public"."dedicated_migration_ledger" (
   "completed_at" TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY ("id")
 );
-CREATE TABLE "public"."email_quota" (
+CREATE TABLE IF NOT EXISTS "public"."email_quota" (
   "id" TEXT NOT NULL,
   "day" TEXT NOT NULL,
   "recipient" TEXT NOT NULL,
@@ -126,7 +126,7 @@ CREATE TABLE "public"."email_quota" (
   PRIMARY KEY ("id"),
   CONSTRAINT "uq_email_quota_day_recipient" UNIQUE ("day", "recipient")
 );
-CREATE TABLE "public"."exam_marks" (
+CREATE TABLE IF NOT EXISTS "public"."exam_marks" (
   "id" TEXT NOT NULL,
   "exam_id" TEXT NOT NULL,
   "student_id" TEXT NOT NULL,
@@ -141,10 +141,10 @@ CREATE TABLE "public"."exam_marks" (
   "entered_by_user_id" TEXT,
   PRIMARY KEY ("id")
 );
-CREATE TABLE "public"."exam_subjects" (
+CREATE TABLE IF NOT EXISTS "public"."exam_subjects" (
   "id" TEXT NOT NULL,
   "school_id" TEXT NOT NULL,
-  "exam_id" TEXT NOT NULL,
+  "exam_id" UUID NOT NULL,
   "subject_id" TEXT NOT NULL,
   "subject_name" TEXT NOT NULL,
   "max_marks" DOUBLE PRECISION DEFAULT 100,
@@ -156,7 +156,7 @@ CREATE TABLE "public"."exam_subjects" (
   PRIMARY KEY ("id"),
   CHECK(subject_type IN ('Theory', 'Practical', 'Co-Scholastic'))
 );
-CREATE TABLE "public"."exam_terms" (
+CREATE TABLE IF NOT EXISTS "public"."exam_terms" (
   "id" TEXT NOT NULL,
   "school_id" TEXT NOT NULL,
   "term_name" TEXT NOT NULL,
@@ -164,24 +164,7 @@ CREATE TABLE "public"."exam_terms" (
   "created_at" TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY ("id")
 );
-CREATE TABLE "public"."exams" (
-  "id" TEXT NOT NULL,
-  "exam_name" TEXT NOT NULL,
-  "academic_year" TEXT NOT NULL,
-  "term" TEXT NOT NULL,
-  "start_date" TEXT,
-  "end_date" TEXT,
-  "is_active" BIGINT DEFAULT 1,
-  "school_id" TEXT DEFAULT 'school-01',
-  "template_id" TEXT DEFAULT 'template_cbse',
-  "class_name" TEXT,
-  "section" TEXT,
-  "created_by_user_id" TEXT,
-  "created_at" TIMESTAMPTZ,
-  "updated_at" TIMESTAMPTZ,
-  PRIMARY KEY ("id")
-);
-CREATE TABLE "public"."fcm_device_tokens" (
+CREATE TABLE IF NOT EXISTS "public"."fcm_device_tokens" (
   "id" TEXT NOT NULL,
   "school_id" TEXT NOT NULL,
   "user_id" TEXT,
@@ -196,7 +179,7 @@ CREATE TABLE "public"."fcm_device_tokens" (
   PRIMARY KEY ("id"),
   CONSTRAINT "uq_fcm_device_tokens_device_token" UNIQUE ("device_token")
 );
-CREATE TABLE "public"."fee_heads" (
+CREATE TABLE IF NOT EXISTS "public"."fee_heads" (
   "id" TEXT NOT NULL,
   "school_id" TEXT NOT NULL,
   "head_name" TEXT NOT NULL,
@@ -204,7 +187,7 @@ CREATE TABLE "public"."fee_heads" (
   "created_at" TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY ("id")
 );
-CREATE TABLE "public"."fee_invoices" (
+CREATE TABLE IF NOT EXISTS "public"."fee_invoices" (
   "id" TEXT NOT NULL,
   "invoice_number" TEXT NOT NULL,
   "student_id" TEXT,
@@ -223,7 +206,7 @@ CREATE TABLE "public"."fee_invoices" (
   "scholar_number" TEXT,
   PRIMARY KEY ("id")
 );
-CREATE TABLE "public"."fee_payment_idempotency" (
+CREATE TABLE IF NOT EXISTS "public"."fee_payment_idempotency" (
   "id" TEXT NOT NULL,
   "school_id" TEXT NOT NULL,
   "idempotency_key" TEXT NOT NULL,
@@ -232,7 +215,7 @@ CREATE TABLE "public"."fee_payment_idempotency" (
   "created_at" TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY ("id")
 );
-CREATE TABLE "public"."fee_reminders_log" (
+CREATE TABLE IF NOT EXISTS "public"."fee_reminders_log" (
   "id" TEXT NOT NULL,
   "school_id" TEXT,
   "invoice_id" TEXT,
@@ -240,10 +223,10 @@ CREATE TABLE "public"."fee_reminders_log" (
   "sent_at" TEXT,
   PRIMARY KEY ("id")
 );
-CREATE TABLE "public"."leave_applications" (
+CREATE TABLE IF NOT EXISTS "public"."leave_applications" (
   "id" TEXT NOT NULL,
   "school_id" TEXT NOT NULL,
-  "student_id" TEXT NOT NULL,
+  "student_id" UUID NOT NULL,
   "start_date" TEXT NOT NULL,
   "end_date" TEXT NOT NULL,
   "reason" TEXT NOT NULL,
@@ -254,7 +237,7 @@ CREATE TABLE "public"."leave_applications" (
   PRIMARY KEY ("id"),
   CHECK(status IN ('Pending', 'Approved', 'Rejected'))
 );
-CREATE TABLE "public"."lms_assignments" (
+CREATE TABLE IF NOT EXISTS "public"."lms_assignments" (
   "id" TEXT NOT NULL,
   "school_id" TEXT NOT NULL,
   "course_id" TEXT NOT NULL,
@@ -270,7 +253,7 @@ CREATE TABLE "public"."lms_assignments" (
   "assigned_student_names" TEXT,
   PRIMARY KEY ("id")
 );
-CREATE TABLE "public"."lms_courses" (
+CREATE TABLE IF NOT EXISTS "public"."lms_courses" (
   "id" TEXT NOT NULL,
   "school_id" TEXT NOT NULL,
   "class_name" TEXT NOT NULL,
@@ -286,7 +269,7 @@ CREATE TABLE "public"."lms_courses" (
   "board" TEXT DEFAULT 'CBSE',
   PRIMARY KEY ("id")
 );
-CREATE TABLE "public"."lms_lessons" (
+CREATE TABLE IF NOT EXISTS "public"."lms_lessons" (
   "id" TEXT NOT NULL,
   "school_id" TEXT NOT NULL,
   "course_id" TEXT NOT NULL,
@@ -301,7 +284,7 @@ CREATE TABLE "public"."lms_lessons" (
   PRIMARY KEY ("id"),
   CHECK(content_type IN ('video', 'document', 'quiz', 'link'))
 );
-CREATE TABLE "public"."lms_submissions" (
+CREATE TABLE IF NOT EXISTS "public"."lms_submissions" (
   "id" TEXT NOT NULL,
   "school_id" TEXT NOT NULL,
   "assignment_id" TEXT NOT NULL,
@@ -317,13 +300,13 @@ CREATE TABLE "public"."lms_submissions" (
   PRIMARY KEY ("id"),
   CHECK(status IN ('submitted', 'graded', 'resubmit_requested'))
 );
-CREATE TABLE "public"."login_rate_limits" (
+CREATE TABLE IF NOT EXISTS "public"."login_rate_limits" (
   "rate_key" TEXT NOT NULL,
   "window_start" BIGINT NOT NULL,
   "attempts" BIGINT NOT NULL DEFAULT 0,
   PRIMARY KEY ("rate_key")
 );
-CREATE TABLE "public"."notices" (
+CREATE TABLE IF NOT EXISTS "public"."notices" (
   "id" TEXT NOT NULL,
   "title" TEXT NOT NULL,
   "content" TEXT NOT NULL,
@@ -337,7 +320,7 @@ CREATE TABLE "public"."notices" (
   "school_id" TEXT DEFAULT 'school-01',
   PRIMARY KEY ("id")
 );
-CREATE TABLE "public"."notifications_log" (
+CREATE TABLE IF NOT EXISTS "public"."notifications_log" (
   "id" TEXT NOT NULL,
   "fcm_message_id" TEXT,
   "title" TEXT NOT NULL,
@@ -350,7 +333,7 @@ CREATE TABLE "public"."notifications_log" (
   "school_id" TEXT DEFAULT 'school-01',
   PRIMARY KEY ("id")
 );
-CREATE TABLE "public"."parent_student_links" (
+CREATE TABLE IF NOT EXISTS "public"."parent_student_links" (
   "id" TEXT NOT NULL,
   "school_id" TEXT NOT NULL,
   "parent_user_id" TEXT NOT NULL,
@@ -361,7 +344,7 @@ CREATE TABLE "public"."parent_student_links" (
   "updated_at" TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY ("id")
 );
-CREATE TABLE "public"."password_reset_tokens" (
+CREATE TABLE IF NOT EXISTS "public"."password_reset_tokens" (
   "id" TEXT NOT NULL,
   "user_id" TEXT NOT NULL,
   "user_type" TEXT NOT NULL,
@@ -374,7 +357,7 @@ CREATE TABLE "public"."password_reset_tokens" (
   CHECK(user_type IN ('system', 'admin')),
   CHECK(type IN ('invite', 'reset'))
 );
-CREATE TABLE "public"."payment_ledger" (
+CREATE TABLE IF NOT EXISTS "public"."payment_ledger" (
   "payment_id" TEXT NOT NULL,
   "school_id" TEXT,
   "kind" TEXT,
@@ -383,7 +366,7 @@ CREATE TABLE "public"."payment_ledger" (
   "applied_at" TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY ("payment_id")
 );
-CREATE TABLE "public"."platform_admins" (
+CREATE TABLE IF NOT EXISTS "public"."platform_admins" (
   "id" TEXT NOT NULL,
   "email" TEXT NOT NULL,
   "password_hash" TEXT NOT NULL,
@@ -395,7 +378,7 @@ CREATE TABLE "public"."platform_admins" (
   PRIMARY KEY ("id"),
   CONSTRAINT "uq_platform_admins_email" UNIQUE ("email")
 );
-CREATE TABLE "public"."plugins" (
+CREATE TABLE IF NOT EXISTS "public"."plugins" (
   "id" TEXT NOT NULL,
   "name" TEXT NOT NULL,
   "description" TEXT,
@@ -408,7 +391,7 @@ CREATE TABLE "public"."plugins" (
   PRIMARY KEY ("id"),
   CHECK(type IN ('global', 'private'))
 );
-CREATE TABLE "public"."principal_history" (
+CREATE TABLE IF NOT EXISTS "public"."principal_history" (
   "id" TEXT NOT NULL,
   "principal_user_id" TEXT NOT NULL,
   "full_name" TEXT NOT NULL,
@@ -425,7 +408,7 @@ CREATE TABLE "public"."principal_history" (
   PRIMARY KEY ("id"),
   CHECK(status IN ('Active', 'Past'))
 );
-CREATE TABLE "public"."razorpay_plans_cache" (
+CREATE TABLE IF NOT EXISTS "public"."razorpay_plans_cache" (
   "id" TEXT NOT NULL,
   "platform_plan_id" TEXT,
   "razorpay_plan_id" TEXT,
@@ -436,7 +419,7 @@ CREATE TABLE "public"."razorpay_plans_cache" (
   PRIMARY KEY ("id"),
   CONSTRAINT "uq_razorpay_plans_cache_razorpay_plan_id" UNIQUE ("razorpay_plan_id")
 );
-CREATE TABLE "public"."razorpay_webhook_events" (
+CREATE TABLE IF NOT EXISTS "public"."razorpay_webhook_events" (
   "id" TEXT NOT NULL,
   "event_id" TEXT,
   "event_type" TEXT NOT NULL,
@@ -449,7 +432,7 @@ CREATE TABLE "public"."razorpay_webhook_events" (
   PRIMARY KEY ("id"),
   CONSTRAINT "uq_razorpay_webhook_events_event_id" UNIQUE ("event_id")
 );
-CREATE TABLE "public"."report_card_templates" (
+CREATE TABLE IF NOT EXISTS "public"."report_card_templates" (
   "id" TEXT NOT NULL,
   "template_name" TEXT NOT NULL,
   "template_type" TEXT NOT NULL,
@@ -463,10 +446,10 @@ CREATE TABLE "public"."report_card_templates" (
   PRIMARY KEY ("id"),
   CHECK(template_type IN ('CBSE', 'STATE_BOARD', 'MODERN', 'CUSTOM'))
 );
-CREATE TABLE "public"."result_analytics" (
+CREATE TABLE IF NOT EXISTS "public"."result_analytics" (
   "id" TEXT NOT NULL,
   "school_id" TEXT NOT NULL,
-  "exam_id" TEXT NOT NULL,
+  "exam_id" UUID NOT NULL,
   "class_name" TEXT NOT NULL,
   "section" TEXT,
   "total_students" BIGINT DEFAULT 0,
@@ -481,7 +464,7 @@ CREATE TABLE "public"."result_analytics" (
   "generated_at" TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY ("id")
 );
-CREATE TABLE "public"."school_custom_domains" (
+CREATE TABLE IF NOT EXISTS "public"."school_custom_domains" (
   "id" TEXT NOT NULL,
   "school_id" TEXT NOT NULL,
   "domain_name" TEXT NOT NULL,
@@ -500,7 +483,7 @@ CREATE TABLE "public"."school_custom_domains" (
   CHECK(mx_record_status IN ('Verified', 'Pending', 'Failed')),
   CHECK(dmarc_record_status IN ('Verified', 'Pending', 'Failed'))
 );
-CREATE TABLE "public"."school_email_config" (
+CREATE TABLE IF NOT EXISTS "public"."school_email_config" (
   "id" TEXT NOT NULL,
   "school_id" TEXT NOT NULL,
   "from_name" TEXT DEFAULT '',
@@ -512,7 +495,7 @@ CREATE TABLE "public"."school_email_config" (
   PRIMARY KEY ("id"),
   CONSTRAINT "uq_school_email_config_school_id" UNIQUE ("school_id")
 );
-CREATE TABLE "public"."school_fcm_topics" (
+CREATE TABLE IF NOT EXISTS "public"."school_fcm_topics" (
   "id" TEXT NOT NULL,
   "school_id" TEXT NOT NULL,
   "topic_key" TEXT NOT NULL,
@@ -524,7 +507,7 @@ CREATE TABLE "public"."school_fcm_topics" (
   PRIMARY KEY ("id"),
   CONSTRAINT "uq_school_fcm_topics_topic_key" UNIQUE ("topic_key")
 );
-CREATE TABLE "public"."school_feature_requests" (
+CREATE TABLE IF NOT EXISTS "public"."school_feature_requests" (
   "id" TEXT NOT NULL,
   "school_id" TEXT NOT NULL,
   "requested_by_user_id" TEXT,
@@ -538,7 +521,7 @@ CREATE TABLE "public"."school_feature_requests" (
   PRIMARY KEY ("id"),
   CHECK(status IN ('Pending', 'In_Review', 'Approved', 'Delivered', 'Rejected'))
 );
-CREATE TABLE "public"."school_plugins" (
+CREATE TABLE IF NOT EXISTS "public"."school_plugins" (
   "id" TEXT NOT NULL,
   "school_id" TEXT NOT NULL,
   "plugin_id" TEXT NOT NULL,
@@ -562,7 +545,7 @@ CREATE TABLE "public"."school_plugins" (
   CONSTRAINT "uq_school_plugins_school_id_plugin_id" UNIQUE ("school_id", "plugin_id"),
   CHECK(status IN ('active', 'inactive', 'expired'))
 );
-CREATE TABLE "public"."school_preferences" (
+CREATE TABLE IF NOT EXISTS "public"."school_preferences" (
   "id" TEXT NOT NULL,
   "school_id" TEXT NOT NULL,
   "default_report_template_id" TEXT DEFAULT 'template_cbse',
@@ -578,7 +561,7 @@ CREATE TABLE "public"."school_preferences" (
   PRIMARY KEY ("id"),
   CONSTRAINT "uq_school_preferences_school_id" UNIQUE ("school_id")
 );
-CREATE TABLE "public"."school_profile" (
+CREATE TABLE IF NOT EXISTS "public"."school_profile" (
   "id" TEXT NOT NULL,
   "school_name" TEXT NOT NULL,
   "affiliation_number" TEXT,
@@ -598,7 +581,7 @@ CREATE TABLE "public"."school_profile" (
   "updated_at" TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY ("id")
 );
-CREATE TABLE "public"."school_subscriptions" (
+CREATE TABLE IF NOT EXISTS "public"."school_subscriptions" (
   "id" TEXT NOT NULL,
   "school_id" TEXT NOT NULL,
   "plan_id" TEXT NOT NULL,
@@ -635,7 +618,7 @@ CREATE TABLE "public"."school_subscriptions" (
   CHECK(billing_cycle IN ('monthly', 'quarterly', 'annual')),
   CHECK(status IN ('Active', 'Past_Due', 'Canceled', 'Trial'))
 );
-CREATE TABLE "public"."school_tenants" (
+CREATE TABLE IF NOT EXISTS "public"."school_tenants" (
   "id" TEXT NOT NULL,
   "school_name" TEXT NOT NULL,
   "subdomain" TEXT NOT NULL,
@@ -670,7 +653,7 @@ CREATE TABLE "public"."school_tenants" (
   CONSTRAINT "uq_school_tenants_subdomain" UNIQUE ("subdomain"),
   CHECK(status IN ('Active', 'Suspended', 'Trial'))
 );
-CREATE TABLE "public"."student_academic_history" (
+CREATE TABLE IF NOT EXISTS "public"."student_academic_history" (
   "id" TEXT NOT NULL,
   "school_id" TEXT NOT NULL,
   "student_id" TEXT NOT NULL,
@@ -693,7 +676,7 @@ CREATE TABLE "public"."student_academic_history" (
   PRIMARY KEY ("id"),
   CHECK(event_type IN ('Initial_Admission', 'TC_Issued', 'Re_Admission', 'Class_Promotion', 'Status_Change'))
 );
-CREATE TABLE "public"."student_custom_field_defs" (
+CREATE TABLE IF NOT EXISTS "public"."student_custom_field_defs" (
   "id" TEXT NOT NULL,
   "school_id" TEXT NOT NULL,
   "field_key" TEXT NOT NULL,
@@ -709,7 +692,7 @@ CREATE TABLE "public"."student_custom_field_defs" (
   PRIMARY KEY ("id"),
   CHECK(field_type IN ('text','number','dropdown','date','checkbox'))
 );
-CREATE TABLE "public"."student_custom_field_values" (
+CREATE TABLE IF NOT EXISTS "public"."student_custom_field_values" (
   "id" TEXT NOT NULL,
   "school_id" TEXT NOT NULL,
   "student_id" TEXT NOT NULL,
@@ -718,51 +701,7 @@ CREATE TABLE "public"."student_custom_field_values" (
   "updated_at" TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY ("id")
 );
-CREATE TABLE "public"."students" (
-  "id" TEXT NOT NULL,
-  "roll_number" TEXT NOT NULL,
-  "first_name" TEXT NOT NULL,
-  "last_name" TEXT NOT NULL,
-  "class_id" TEXT NOT NULL,
-  "class_name" TEXT NOT NULL,
-  "section" TEXT NOT NULL,
-  "gender" TEXT,
-  "dob" TEXT,
-  "parent_name" TEXT NOT NULL,
-  "parent_phone" TEXT NOT NULL,
-  "email" TEXT,
-  "address" TEXT,
-  "blood_group" TEXT,
-  "avatar_url" TEXT,
-  "admission_date" TEXT DEFAULT CURRENT_DATE::text,
-  "status" TEXT DEFAULT 'Active',
-  "created_at" TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
-  "school_id" TEXT DEFAULT 'school-01',
-  "scholar_number" TEXT,
-  "father_name" TEXT,
-  "father_occupation" TEXT,
-  "mother_name" TEXT,
-  "category" TEXT DEFAULT 'General',
-  "religion" TEXT DEFAULT 'Hindu',
-  "aadhaar_number" TEXT,
-  "samagra_id" TEXT,
-  "whatsapp_number" TEXT,
-  "current_address" TEXT,
-  "permanent_address" TEXT,
-  "previous_school" TEXT,
-  "previous_tc_no" TEXT,
-  "bank_account_no" TEXT,
-  "bank_name" TEXT,
-  "ifsc_code" TEXT,
-  "tc_issue_date" TEXT,
-  "remarks" TEXT,
-  "updated_at" TEXT,
-  "missing_details" TEXT,
-  PRIMARY KEY ("id"),
-  CHECK(gender IN ('Male', 'Female', 'Other')),
-  CHECK(status IN ('Active', 'Inactive', 'Suspended'))
-);
-CREATE TABLE "public"."subjects" (
+CREATE TABLE IF NOT EXISTS "public"."subjects" (
   "id" TEXT NOT NULL,
   "school_id" TEXT NOT NULL,
   "subject_name" TEXT NOT NULL,
@@ -770,7 +709,7 @@ CREATE TABLE "public"."subjects" (
   "created_at" TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY ("id")
 );
-CREATE TABLE "public"."subscription_addons" (
+CREATE TABLE IF NOT EXISTS "public"."subscription_addons" (
   "id" TEXT NOT NULL,
   "school_id" TEXT NOT NULL,
   "addon_type" TEXT NOT NULL,
@@ -785,7 +724,7 @@ CREATE TABLE "public"."subscription_addons" (
   CHECK(billing_cycle IN ('monthly', 'quarterly', 'annual')),
   CHECK(status IN ('Active', 'Inactive'))
 );
-CREATE TABLE "public"."subscription_plans" (
+CREATE TABLE IF NOT EXISTS "public"."subscription_plans" (
   "id" TEXT NOT NULL,
   "name" TEXT NOT NULL,
   "tagline" TEXT DEFAULT '',
@@ -808,7 +747,7 @@ CREATE TABLE "public"."subscription_plans" (
   "email_quota_limit" BIGINT,
   PRIMARY KEY ("id")
 );
-CREATE TABLE "public"."system_users" (
+CREATE TABLE IF NOT EXISTS "public"."system_users" (
   "id" TEXT NOT NULL,
   "username" TEXT NOT NULL,
   "full_name" TEXT NOT NULL,
@@ -831,7 +770,7 @@ CREATE TABLE "public"."system_users" (
   CHECK(role IN ('Director', 'Principal', 'Staff', 'Parents', 'Students')),
   CHECK(status IN ('Active', 'Inactive'))
 );
-CREATE TABLE "public"."tc_requests" (
+CREATE TABLE IF NOT EXISTS "public"."tc_requests" (
   "id" TEXT NOT NULL,
   "school_id" TEXT NOT NULL,
   "student_id" TEXT NOT NULL,
@@ -862,7 +801,7 @@ CREATE TABLE "public"."tc_requests" (
   PRIMARY KEY ("id"),
   CHECK(status IN ('Pending_Approval', 'Approved', 'Rejected'))
 );
-CREATE TABLE "public"."teachers" (
+CREATE TABLE IF NOT EXISTS "public"."teachers" (
   "id" TEXT NOT NULL,
   "employee_code" TEXT NOT NULL,
   "name" TEXT NOT NULL,
@@ -879,7 +818,7 @@ CREATE TABLE "public"."teachers" (
   "school_id" TEXT DEFAULT 'school-01',
   PRIMARY KEY ("id")
 );
-CREATE TABLE "public"."timetables" (
+CREATE TABLE IF NOT EXISTS "public"."timetables" (
   "id" TEXT NOT NULL,
   "class_id" TEXT NOT NULL,
   "day_of_week" TEXT NOT NULL,
@@ -895,7 +834,7 @@ CREATE TABLE "public"."timetables" (
   "section" TEXT,
   PRIMARY KEY ("id")
 );
-CREATE TABLE "public"."user_notification_tokens" (
+CREATE TABLE IF NOT EXISTS "public"."user_notification_tokens" (
   "id" BIGINT GENERATED BY DEFAULT AS IDENTITY NOT NULL,
   "user_id" TEXT NOT NULL,
   "device_token" TEXT NOT NULL,
@@ -906,7 +845,7 @@ CREATE TABLE "public"."user_notification_tokens" (
   PRIMARY KEY ("id"),
   CONSTRAINT "uq_user_notification_tokens_user_id_device_token" UNIQUE ("user_id", "device_token")
 );
-CREATE TABLE "public"."web_push_subscriptions" (
+CREATE TABLE IF NOT EXISTS "public"."web_push_subscriptions" (
   "id" TEXT NOT NULL,
   "school_id" TEXT NOT NULL,
   "user_id" TEXT,
@@ -921,3 +860,135 @@ CREATE TABLE "public"."web_push_subscriptions" (
   PRIMARY KEY ("id"),
   CONSTRAINT "uq_web_push_subscriptions_endpoint" UNIQUE ("endpoint")
 );
+
+-- Merged students (root + MV superset)
+CREATE TABLE IF NOT EXISTS "public"."students" (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  school_subdomain text NULL,
+  admission_no text NULL,
+  lead_id uuid NULL,
+  reference_number text NULL,
+  student_name text NOT NULL DEFAULT '',
+  parent_name text NOT NULL DEFAULT '',
+  phone text NOT NULL DEFAULT '',
+  class_name text NOT NULL,
+  status text NOT NULL DEFAULT 'ACTIVE',
+  date_of_birth date NULL,
+  gender text NULL,
+  address text NULL,
+  blood_group text NULL,
+  notes text NOT NULL DEFAULT '',
+  version integer NOT NULL DEFAULT 0,
+  enrolled_at timestamptz NOT NULL DEFAULT now(),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  roll_number text NOT NULL DEFAULT '',
+  first_name text NOT NULL DEFAULT '',
+  last_name text NOT NULL DEFAULT '',
+  class_id text NOT NULL DEFAULT '',
+  section text NOT NULL DEFAULT '',
+  dob text NULL,
+  parent_phone text NOT NULL DEFAULT '',
+  email text NULL,
+  avatar_url text NULL,
+  admission_date text NULL DEFAULT (CURRENT_DATE::text),
+  school_id text NULL DEFAULT 'school-01',
+  scholar_number text NULL,
+  father_name text NULL,
+  father_occupation text NULL,
+  mother_name text NULL,
+  category text NULL DEFAULT 'General',
+  religion text NULL DEFAULT 'Hindu',
+  aadhaar_number text NULL,
+  samagra_id text NULL,
+  whatsapp_number text NULL,
+  current_address text NULL,
+  permanent_address text NULL,
+  previous_school text NULL,
+  previous_tc_no text NULL,
+  bank_account_no text NULL,
+  bank_name text NULL,
+  ifsc_code text NULL,
+  tc_issue_date text NULL,
+  remarks text NULL,
+  missing_details text NULL,
+  CONSTRAINT students_status_check CHECK (status IN ('ACTIVE','INACTIVE','GRADUATED','Active','Inactive','Suspended')),
+  CONSTRAINT students_gender_check CHECK (gender IS NULL OR gender IN ('MALE','FEMALE','Male','Female','Other'))
+);
+ALTER TABLE "public"."students" ALTER COLUMN student_name SET DEFAULT '';
+ALTER TABLE "public"."students" ALTER COLUMN phone SET DEFAULT '';
+ALTER TABLE "public"."students" ALTER COLUMN school_subdomain DROP NOT NULL;
+ALTER TABLE "public"."students" ALTER COLUMN admission_no DROP NOT NULL;
+ALTER TABLE "public"."students" ALTER COLUMN address DROP NOT NULL;
+ALTER TABLE "public"."students" DROP CONSTRAINT IF EXISTS students_status_check;
+ALTER TABLE "public"."students" ADD CONSTRAINT students_status_check CHECK (status IN ('ACTIVE','INACTIVE','GRADUATED','Active','Inactive','Suspended'));
+ALTER TABLE "public"."students" DROP CONSTRAINT IF EXISTS students_gender_check;
+ALTER TABLE "public"."students" ADD CONSTRAINT students_gender_check CHECK (gender IS NULL OR gender IN ('MALE','FEMALE','Male','Female','Other'));
+ALTER TABLE "public"."students" ADD COLUMN IF NOT EXISTS roll_number text NOT NULL DEFAULT '';
+ALTER TABLE "public"."students" ADD COLUMN IF NOT EXISTS first_name text NOT NULL DEFAULT '';
+ALTER TABLE "public"."students" ADD COLUMN IF NOT EXISTS last_name text NOT NULL DEFAULT '';
+ALTER TABLE "public"."students" ADD COLUMN IF NOT EXISTS class_id text NOT NULL DEFAULT '';
+ALTER TABLE "public"."students" ADD COLUMN IF NOT EXISTS section text NOT NULL DEFAULT '';
+ALTER TABLE "public"."students" ADD COLUMN IF NOT EXISTS dob text NULL;
+ALTER TABLE "public"."students" ADD COLUMN IF NOT EXISTS parent_phone text NOT NULL DEFAULT '';
+ALTER TABLE "public"."students" ADD COLUMN IF NOT EXISTS email text NULL;
+ALTER TABLE "public"."students" ADD COLUMN IF NOT EXISTS avatar_url text NULL;
+ALTER TABLE "public"."students" ADD COLUMN IF NOT EXISTS admission_date text NULL DEFAULT (CURRENT_DATE::text);
+ALTER TABLE "public"."students" ADD COLUMN IF NOT EXISTS school_id text NULL DEFAULT 'school-01';
+ALTER TABLE "public"."students" ADD COLUMN IF NOT EXISTS scholar_number text NULL;
+ALTER TABLE "public"."students" ADD COLUMN IF NOT EXISTS father_name text NULL;
+ALTER TABLE "public"."students" ADD COLUMN IF NOT EXISTS father_occupation text NULL;
+ALTER TABLE "public"."students" ADD COLUMN IF NOT EXISTS mother_name text NULL;
+ALTER TABLE "public"."students" ADD COLUMN IF NOT EXISTS category text NULL DEFAULT 'General';
+ALTER TABLE "public"."students" ADD COLUMN IF NOT EXISTS religion text NULL DEFAULT 'Hindu';
+ALTER TABLE "public"."students" ADD COLUMN IF NOT EXISTS aadhaar_number text NULL;
+ALTER TABLE "public"."students" ADD COLUMN IF NOT EXISTS samagra_id text NULL;
+ALTER TABLE "public"."students" ADD COLUMN IF NOT EXISTS whatsapp_number text NULL;
+ALTER TABLE "public"."students" ADD COLUMN IF NOT EXISTS current_address text NULL;
+ALTER TABLE "public"."students" ADD COLUMN IF NOT EXISTS permanent_address text NULL;
+ALTER TABLE "public"."students" ADD COLUMN IF NOT EXISTS previous_school text NULL;
+ALTER TABLE "public"."students" ADD COLUMN IF NOT EXISTS previous_tc_no text NULL;
+ALTER TABLE "public"."students" ADD COLUMN IF NOT EXISTS bank_account_no text NULL;
+ALTER TABLE "public"."students" ADD COLUMN IF NOT EXISTS bank_name text NULL;
+ALTER TABLE "public"."students" ADD COLUMN IF NOT EXISTS ifsc_code text NULL;
+ALTER TABLE "public"."students" ADD COLUMN IF NOT EXISTS tc_issue_date text NULL;
+ALTER TABLE "public"."students" ADD COLUMN IF NOT EXISTS remarks text NULL;
+ALTER TABLE "public"."students" ADD COLUMN IF NOT EXISTS missing_details text NULL;
+
+-- Merged exams (root + MV superset)
+CREATE TABLE IF NOT EXISTS "public"."exams" (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  school_subdomain text NULL,
+  title text NOT NULL DEFAULT '',
+  exam_type text NOT NULL DEFAULT 'EXAM',
+  class_name text NULL,
+  term text NOT NULL DEFAULT '',
+  exam_date date NULL,
+  max_marks integer NOT NULL DEFAULT 100,
+  notes text NOT NULL DEFAULT '',
+  version integer NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  exam_name text NOT NULL DEFAULT '',
+  academic_year text NOT NULL DEFAULT '',
+  start_date text NULL,
+  end_date text NULL,
+  is_active integer NULL DEFAULT 1,
+  school_id text NULL DEFAULT 'school-01',
+  template_id text NULL DEFAULT 'template_cbse',
+  section text NULL,
+  created_by_user_id text NULL,
+  CONSTRAINT exams_type_check CHECK (exam_type IN ('EXAM','ASSIGNMENT')),
+  CONSTRAINT exams_max_marks_check CHECK (max_marks > 0)
+);
+ALTER TABLE "public"."exams" ALTER COLUMN title SET DEFAULT '';
+ALTER TABLE "public"."exams" ALTER COLUMN school_subdomain DROP NOT NULL;
+ALTER TABLE "public"."exams" ADD COLUMN IF NOT EXISTS exam_name text NOT NULL DEFAULT '';
+ALTER TABLE "public"."exams" ADD COLUMN IF NOT EXISTS academic_year text NOT NULL DEFAULT '';
+ALTER TABLE "public"."exams" ADD COLUMN IF NOT EXISTS start_date text NULL;
+ALTER TABLE "public"."exams" ADD COLUMN IF NOT EXISTS end_date text NULL;
+ALTER TABLE "public"."exams" ADD COLUMN IF NOT EXISTS is_active integer NULL DEFAULT 1;
+ALTER TABLE "public"."exams" ADD COLUMN IF NOT EXISTS school_id text NULL DEFAULT 'school-01';
+ALTER TABLE "public"."exams" ADD COLUMN IF NOT EXISTS template_id text NULL DEFAULT 'template_cbse';
+ALTER TABLE "public"."exams" ADD COLUMN IF NOT EXISTS section text NULL;
+ALTER TABLE "public"."exams" ADD COLUMN IF NOT EXISTS created_by_user_id text NULL;

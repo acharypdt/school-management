@@ -11,7 +11,7 @@
 | हिस्सा | क्या है |
 | --- | --- |
 | `app/`, `components/`, `public/` | Next.js 15 static public website (landing, register, reset) |
-| `api/` | Hono API (Cloudflare Worker): auth, students, exams, fees, billing, LMS, plugins, admin — data layer अब **Postgres (Neon, database `pragnya`)** है, D1 नहीं (`api/lib/pg-d1.ts` adapter) |
+| `api/` | Hono API (Cloudflare Worker): auth, students, exams, fees, billing, LMS, plugins, admin — data layer अब **Postgres (Neon)** है, D1 नहीं (`api/lib/pg-d1.ts` adapter) |
 | `plugins/` | Pluggable feature modules (AI Assistant, LMS, AI Report Analyzer) |
 | `flutter_apps/school_management_app` | Flutter app: Director, Principal, Teacher, Parent |
 | `flutter_apps/super_admin_app` | Flutter app: platform Super Admin |
@@ -38,9 +38,10 @@ cd apps/multiventures/flutter_apps/super_admin_app && flutter pub get && flutter
 - यह folder **root pnpm workspace का हिस्सा** है (एक lockfile, PR #44 से);
   अपना `package-lock.json` अब नहीं है। Dependencies (Next 15, Hono) root app se
   alag versions par chalti hain, lekin install root se hota hai।
-- Data layer **Cloudflare D1 नहीं, Neon Postgres** है: `DATABASE_URL` secret
-  is product ke apne `pragnya` database ki taraf ishara karta hai। Root app ka
-  database bilkul alag hai aur untouched rehta hai।
+- Data layer **Cloudflare D1 नहीं, Neon Postgres** है — और database **एक ही**
+  है: root app वाली Neon database (`DATABASE_URL`)। MV के tables उसी में हैं;
+  टकराने वाले `students`/`exams` merged superset tables हैं (दोनों apps के
+  columns एक ही table में), इसलिए data भी एक ही जगह रहता है।
 - Deployment **repo-root** `.github/workflows/multiventures-deploy.yml`
   (manual dispatch) se hota hai — nested `.github/workflows/` GitHub par nahi
   chalte, woh sirf reference hain।

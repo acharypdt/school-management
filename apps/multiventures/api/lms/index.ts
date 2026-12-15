@@ -78,7 +78,7 @@ lmsApp.get('/courses', async (c) => {
       params.push(subject);
     }
     if (board && board !== 'All') {
-      query += ' AND (board = ? OR board = "All")';
+      query += ' AND (board = ? OR board = \'All\')';
       params.push(board);
     }
 
