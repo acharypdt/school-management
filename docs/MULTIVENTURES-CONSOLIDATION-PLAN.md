@@ -26,23 +26,28 @@ Status: **in progress** · शुरू: 2026-12-15
 | Database | Neon Postgres (हमारा), schema `pragnya` |
 | Root app | पहले जैसा: Next.js Pages + Hono/Neon API Worker |
 
-## Milestones
-1. **Schema Translation** (यह commit): SQLite migrations से final schema निकालकर
-   Postgres DDL generate करना (`apps/multiventures/db_migrations_postgres/`),
-   generator: `apps/multiventures/scripts/generate-postgres-schema.py`।
-   - TEXT/TIMESTAMP/INTEGER/REAL/BOOLEAN/DECIMAL types map
-   - PK, UNIQUE, FK (ON DELETE सहित), CHECK, indexes
-   - seed rows (plugins, report_card_templates, subscription_plans)
-2. **Postgres Adapter**: `api/lib/pg-d1.ts` में `MiniD1` implementation
-   (`prepare/bind/first/all/run/batch`, `.meta.changes` compatibility) और
-   `getDB(c)` को `c.env.DB` (D1) की जगह Postgres connection पर लगाना।
-3. **SQL cleanup**: `INSERT OR IGNORE/REPLACE` → `ON CONFLICT`, `datetime('now')` → `now()`।
-4. **Tooling/wiring**: `wrangler.toml` से `[[d1_databases]]` हटाना, `DATABASE_URL` binding;
-   D1 migration की जगह Postgres migration script; deploy workflows और
-   verification harnesses को D1 से Postgres पर shift करना।
-5. **Verification**: CI में Postgres service के साथ typecheck, Next build और
-   adapter/API integration tests; फिर Worker + Pages deploy।
-6. **Flutter**: source रखें; Flutter SDK वाली machine/CI पर tests और web build।
+## Status
+- [x] **Milestone 1 — Schema**: Postgres DDL generated (`db_migrations_postgres/`) और
+      PGlite पर validate हुआ।
+- [x] **Milestone 2 — Adapter**: `api/lib/pg-d1.ts` (`MiniD1` surface) + PGlite integration
+      test (`api/lib/pg-d1.test.ts`); `getDB`/`getDBFromEnv` अब `DATABASE_URL` को
+      प्राथमिकता देते हैं। PR #44 में merge (2026-12-15)।
+- [x] **Milestone 3 — SQL cleanup**: `INSERT OR ...`/`datetime()` sites बदले गए
+      (PR #44 में); adapter का पूरा surface `MiniD1` है, कोई `.raw()`/`.values()`
+      D1-call नहीं बचा।
+- [ ] **Milestone 4 — Wiring**: `wrangler.toml`/`wrangler.admin.toml` से `[[d1_databases]]`
+      हटाना, `DATABASE_URL` secret, D1 migration steps की जगह
+      `scripts/migrate-postgres.ts`; provisioning scripts और verify harnesses को
+      Postgres पर shift करना। *(wrangler + deploy workflows हो गए;
+      provisioning scripts और D1 harnesses जानबूझकर legacy रखे हैं —
+      dedicated-Worker provisioning को shared-Postgres tenancy में बदलना
+      अलग redesign है।)*
+- [ ] **Milestone 5 — Verification + Deploy**: CI में Postgres service के साथ
+      typecheck, Next build और adapter/API tests; फिर MV Worker + Pages deploy।
+- [ ] **Milestone 6 — Flutter**: source रखें; Flutter SDK वाली machine/CI पर tests और web build।
+
+## दिशा
+Data layer पहले से `pg-d1` पर है; अब wiring को D1 से हटाकर Postgres पर लाना बाकी है।
 
 ## जो चीज़ें user से चाहिए होंगी (जब वहाँ पहुँचें)
 - MV production Worker के secrets (`AUTH_SECRET`, `RAZORPAY_*`, `FCM_*`, `GEMINI_API_KEY`,

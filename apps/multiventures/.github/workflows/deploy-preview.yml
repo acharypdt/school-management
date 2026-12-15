@@ -217,19 +217,19 @@ jobs:
       # Migrations go to the shared staging D1 only.
       #
       # `--config wrangler.preview-migrations.toml` rather than `--env preview`:
-      # that file declares a single PREVIEW_DB binding pointing at the staging
-      # database, so there is no binding in it that reaches production. Running
-      # this against wrangler.toml would migrate the production database from a
-      # branch build, because the top-level `DB` binding is the production one.
-      #
-      # Every branch shares this database, which is Cloudflare's documented
-      # default. Re-applying is a no-op, so branches converge rather than race.
-      - name: Apply migrations to the PREVIEW D1
+      # Apply Postgres migrations (all branches share the `pragnya`
+      # database; migrations are ordered and idempotent via the
+      # _migrations ledger, so re-applying is a no-op).
+      - name: Apply Postgres migrations (Preview)
         if: github.actor != 'dependabot[bot]'
-        run: npx wrangler d1 migrations apply PREVIEW_DB --remote --config wrangler.preview-migrations.toml
+        run: |
+          if [ -z "${MULTIVENTURES_DATABASE_URL:-}" ]; then
+            echo "::warning::MULTIVENTURES_DATABASE_URL not set; preview DB will not migrate"
+            exit 0
+          fi
+          DATABASE_URL="$MULTIVENTURES_DATABASE_URL" npx tsx scripts/migrate-postgres.ts
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          MULTIVENTURES_DATABASE_URL: ${{ secrets.MULTIVENTURES_DATABASE_URL }}
 
       # Pass 1: deploy the Preview, then work out its URL.
       #

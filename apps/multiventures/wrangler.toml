@@ -48,10 +48,11 @@ binding = "ASSETS"
 not_found_handling = "single-page-application"
 
 # Production bindings (top-level — used by `npx wrangler deploy` without --env)
-[[d1_databases]]
-binding = "DB"
-database_id = "16648fed-788d-4780-a877-fac56d9b5d27"
-migrations_dir = "./db_migrations"
+# NOTE: data plane अब Postgres (Neon, database `pragnya`) है — Cloudflare D1
+# binding हटा दिया गया है। Connection `DATABASE_URL` secret से आता है
+# (deploy workflow secret put करता है); apps/multiventures/api/lib/pg-d1.ts
+# देखो। db_migrations/ (D1, historical) और db_migrations_postgres/ (current)
+# अलग-अलग रखे गए हैं।
 
 [[r2_buckets]]
 binding = "MEDIA_BUCKET"
@@ -141,26 +142,10 @@ WEB_PUSH_VAPID_SUBJECT = "mailto:pragnya@navasanganakah.com"
 # FCM project id is derived from FCM_SERVICE_ACCOUNT_JSON.project_id (see api/lib/fcm.ts).
 SCHOOL_NAME = "Pragnya Mitra Public School (Preview)"
 
-# One staging D1 shared by every branch, which is Cloudflare's documented
-# default. Two Previews bound to the same database_id share rows.
-#
-# Sharing is safe here because the migrations are ordered and idempotent:
-# re-applying them is a no-op, so branches converge on one schema instead of
-# racing. The trade-off is that a branch adding a migration changes the database
-# every other Preview uses. That widens the schema rather than breaking it, but a
-# branch expecting a column another branch just added would test against a schema
-# it should not have. A branch needing true isolation overrides both this
-# binding and `wrangler.preview-migrations.jsonc`.
-#
-# Migrations are applied with that second file, not with `--env`:
-#   npx wrangler d1 migrations apply PREVIEW_DB --remote \
-#     --config wrangler.preview-migrations.jsonc
-[[previews.d1_databases]]
-binding = "DB"
-database_name = "school-management-preview"
-database_id = "5d969580-4ef9-42eb-9d07-f1e08e1dc599"
-migrations_dir = "./db_migrations"
-
+# Previews now also use Postgres (same `pragnya` database, shared across
+# branches). Migrations are applied by the Postgres runner
+# (scripts/migrate-postgres.ts), not by wrangler; see
+# wrangler.preview-migrations.toml is gone.
 [[previews.r2_buckets]]
 binding = "MEDIA_BUCKET"
 bucket_name = "school-management-preview"
