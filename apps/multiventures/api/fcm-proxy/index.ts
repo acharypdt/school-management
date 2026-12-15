@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { isFcmConfigured, sendFcmMessage, isRealFcmToken, type FcmMessage, type FcmSendResult } from '../lib/fcm';
 import { isWebPushConfigured, sendWebPushNotification } from '../lib/webpush';
 import { getAuthUser, getRequestSchoolId } from '../lib/auth';
+import { getDBFromEnv } from '../db';
 
 const app = new Hono<{ Bindings: any }>();
 
@@ -69,7 +70,7 @@ app.post('/register-token', async (c) => {
     const deviceToken = hasRealToken ? rawToken : (rawToken || ('web-device-' + userId + '-' + Date.now()));
     console.log('[FCM] Device token:', deviceToken, 'isRealFCM:', hasRealToken);
 
-    if (!c.env.DB) {
+    if (!getDBFromEnv(c.env)) {
       console.warn('[FCM] DB not configured - returning token without storage');
       return c.json({
         success: true,
@@ -85,7 +86,7 @@ app.post('/register-token', async (c) => {
     console.log('[FCM] FCM configured:', fcmConfigured);
 
     try {
-      const db = c.env.DB;
+      const db = getDBFromEnv(c.env);
 
       // No runtime DDL. db_migrations/0010 owns user_notification_tokens, and
       // db_migrations/0006 owns fcm_device_tokens. Creating them here would
@@ -102,7 +103,7 @@ app.post('/register-token', async (c) => {
         const result = await db.prepare(
           "INSERT INTO user_notification_tokens " +
           "(user_id, device_token, platform, device_info, created_at, updated_at) " +
-          "VALUES (?, ?, ?, ?, datetime('now'), datetime('now'))"
+          "VALUES (?, ?, ?, ?, now(), now())"
         ).bind(
           String(userId),
           deviceToken,
@@ -119,7 +120,7 @@ app.post('/register-token', async (c) => {
         console.log('[FCM] Updating existing token...');
         await db.prepare(
           "UPDATE user_notification_tokens " +
-          "SET updated_at = datetime('now'), " +
+          "SET updated_at = now(), " +
           "device_info = ? " +
           "WHERE user_id = ? AND device_token = ?"
         ).bind(
@@ -222,7 +223,7 @@ app.post('/test-notification', async (c) => {
       }, 500);
     }
 
-    const db = c.env.DB;
+    const db = getDBFromEnv(c.env);
 
     // 1. Find real FCM mobile tokens for this user (scoped to the caller's school)
     let tokens: any = db ? await db.prepare(

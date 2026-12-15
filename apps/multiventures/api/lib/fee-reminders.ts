@@ -5,6 +5,7 @@
 
 import { sendNotificationEmail } from './email';
 import { broadcastAlert } from '../notifications';
+import { getDBFromEnv } from '../db';
 
 export interface FeeReminderResult {
   success: boolean;
@@ -21,7 +22,7 @@ export interface FeeReminderResult {
 }
 
 export async function processFeeReminders(env: any, passedDb?: any): Promise<FeeReminderResult> {
-  const db = passedDb || (env && env.DB);
+  const db = passedDb || getDBFromEnv(env);
   if (!db || typeof db.prepare !== 'function') {
     throw new Error('Database binding (DB) is required to process fee reminders.');
   }

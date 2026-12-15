@@ -2,6 +2,7 @@
 // No demo data. All secrets come from env (AUTH_SECRET set via GitHub/Cloudflare Secrets).
 
 import { SUPER_ADMIN, normalizeRole, type Role } from './roles';
+import { getDB } from '../db';
 
 // Re-exported so the many `import type { PlatformRole } from '../lib/auth'`
 // call sites keep compiling. The alias now resolves to the full role set from
@@ -155,7 +156,7 @@ export async function burnPasswordVerification(password: any): Promise<false> {
 // loudly in review rather than quietly disabling account deactivation.
 // ---------------------------------------------------------------------------
 async function isSessionSubjectActive(c: any, user: any): Promise<boolean> {
-  const db = c && c.env && c.env.DB;
+  const db = getDB(c);
   const subjectId = String((user && user.sub) || '').trim();
   if (!db || !subjectId) return false;
 

@@ -2,7 +2,7 @@
 // Prevents abuse of unauthenticated email flows (e.g. forgot-password) and controls
 // daily send volume for the Cloudflare Email (SEND_EMAIL) service binding.
 
-import { loadSubscriptionPlanById } from '../db';
+import { getDBFromEnv, loadSubscriptionPlanById } from '../db';
 
 export interface EmailQuotaResult {
   allowed: boolean;
@@ -38,7 +38,7 @@ async function increment(db: any, day: string, recipient: string) {
 }
 
 export async function checkAndReserveEmailQuota(env: any, recipient: string): Promise<EmailQuotaResult> {
-  const db = env && env.DB;
+  const db = getDBFromEnv(env);
   if (!db || typeof db.prepare !== 'function') {
     // No database available (e.g. local dev): don't block transactional email.
     return { allowed: true };

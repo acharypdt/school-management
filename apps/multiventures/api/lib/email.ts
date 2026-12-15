@@ -3,6 +3,7 @@
 
 import { checkAndReserveEmailQuota, checkAndReserveSchoolEmailQuota } from './email-quota';
 
+import { getDBFromEnv } from '../db';
 export function getRequestOrigin(c: any, env?: any): string {
   if (env && env.APP_BASE_URL) return env.APP_BASE_URL;
   try {
@@ -306,7 +307,7 @@ export async function sendSchoolEmail(env: any, input: SchoolEmailInput): Promis
     return { sent: false, error: 'SEND_EMAIL binding उपलब्ध नहीं है। Email Routing सक्षम करें।' };
   }
 
-  const db = env && env.DB;
+  const db = getDBFromEnv(env);
   if (input.schoolId && db && typeof db.prepare === 'function') {
     const schoolQuota = await checkAndReserveSchoolEmailQuota(db, input.schoolId);
     if (!schoolQuota.allowed) {

@@ -55,8 +55,8 @@ export async function syncTenantFromPlatform(c: any, targetSchoolId?: string): P
       if (!existingProfile && env.SCHOOL_NAME) {
         const now = new Date().toISOString().split('T')[0];
         await db.prepare(
-          'INSERT OR IGNORE INTO school_profile (id, school_name, affiliation_number, board_name, school_code, email, phone, alternate_phone, address, city, state, pincode, academic_session, director_name, principal_name, updated_at) '
-          + 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+          'INSERT INTO school_profile (id, school_name, affiliation_number, board_name, school_code, email, phone, alternate_phone, address, city, state, pincode, academic_session, director_name, principal_name, updated_at) '
+          + 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING'
         ).bind(
           schoolId,
           env.SCHOOL_NAME || 'Pragnya Mitra स्कूल',
@@ -89,8 +89,9 @@ export async function syncTenantFromPlatform(c: any, targetSchoolId?: string): P
     if (data.profile) {
       const p = data.profile;
       await db.prepare(
-        'INSERT OR REPLACE INTO school_profile (id, school_name, affiliation_number, board_name, school_code, email, phone, alternate_phone, address, city, state, pincode, academic_session, director_name, principal_name, logo_url, updated_at) '
-        + 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        'INSERT INTO school_profile (id, school_name, affiliation_number, board_name, school_code, email, phone, alternate_phone, address, city, state, pincode, academic_session, director_name, principal_name, logo_url, updated_at) '
+        + 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) '
+        + 'ON CONFLICT(id) DO UPDATE SET school_name=excluded.school_name, affiliation_number=excluded.affiliation_number, board_name=excluded.board_name, school_code=excluded.school_code, email=excluded.email, phone=excluded.phone, alternate_phone=excluded.alternate_phone, address=excluded.address, city=excluded.city, state=excluded.state, pincode=excluded.pincode, academic_session=excluded.academic_session, director_name=excluded.director_name, principal_name=excluded.principal_name, logo_url=excluded.logo_url, updated_at=excluded.updated_at'
       ).bind(
         p.id || schoolId,
         p.school_name || env.SCHOOL_NAME || 'Pragnya Mitra स्कूल',
@@ -130,8 +131,9 @@ export async function syncTenantFromPlatform(c: any, targetSchoolId?: string): P
         if (!u || !u.id || !u.email) continue;
         const passwordHash = credentialsMap[u.id] || null;
         await db.prepare(
-          'INSERT OR REPLACE INTO system_users (id, username, full_name, email, phone, role, designation, department, qualification, salary, status, last_login, created_at, updated_at, password_hash, school_id) '
-          + 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+          'INSERT INTO system_users (id, username, full_name, email, phone, role, designation, department, qualification, salary, status, last_login, created_at, updated_at, password_hash, school_id) '
+          + 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) '
+          + 'ON CONFLICT(id) DO UPDATE SET username=excluded.username, full_name=excluded.full_name, email=excluded.email, phone=excluded.phone, role=excluded.role, designation=excluded.designation, department=excluded.department, qualification=excluded.qualification, salary=excluded.salary, status=excluded.status, last_login=excluded.last_login, updated_at=excluded.updated_at, password_hash=excluded.password_hash'
         ).bind(
           u.id,
           u.username || u.email,

@@ -182,7 +182,7 @@ feesApp.post('/pay', async (c) => {
   if (idempotencyKey) {
     try {
       await db.prepare(
-        'INSERT OR IGNORE INTO fee_payment_idempotency (id, school_id, idempotency_key, invoice_id, amount, created_at) VALUES (?,?,?,?,?,?)'
+        'INSERT INTO fee_payment_idempotency (id, school_id, idempotency_key, invoice_id, amount, created_at) VALUES (?,?,?,?,?,?) ON CONFLICT DO NOTHING'
       )
         .bind('fpi-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8), schoolId, idempotencyKey, invoiceId, payAmt, new Date().toISOString())
         .run();
