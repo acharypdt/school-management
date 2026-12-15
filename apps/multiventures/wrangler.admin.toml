@@ -17,7 +17,7 @@
 #     platform worker to avoid duplicate processing.
 # =============================================================================
 name = "school-management-admin"
-main = "./api/index.ts"
+main = "./api/unified-index.ts"
 compatibility_date = "2026-09-01"
 compatibility_flags = ["nodejs_compat"]
 

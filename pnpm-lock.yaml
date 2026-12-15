@@ -248,6 +248,9 @@ importers:
       clsx:
         specifier: ^2.1.1
         version: 2.1.1
+      drizzle-orm:
+        specifier: ^0.44.5
+        version: 0.44.7(@cloudflare/workers-types@4.20260702.1)(@electric-sql/pglite@0.6.1)(@neondatabase/serverless@1.2.2)
       firebase:
         specifier: ^12.19.0
         version: 12.19.0
