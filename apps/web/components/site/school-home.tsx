@@ -84,8 +84,12 @@ export function SchoolHome({
       <section className="relative overflow-hidden bg-navy-950 text-white">
         <div className="absolute inset-0">
           <img
-            src="/images/hero_school_campus.jpg"
+            src="/images/hero_school_campus.webp"
             alt={`${schoolName} campus courtyard`}
+            width={1376}
+            height={768}
+            fetchPriority="high"
+            decoding="async"
             referrerPolicy="no-referrer"
             className="h-full w-full object-cover object-center"
           />
@@ -408,8 +412,12 @@ export function SchoolHome({
             <article className="group overflow-hidden rounded-card border border-border bg-surface-muted">
               <div className="aspect-[4/3] overflow-hidden bg-navy-900">
                 <img
-                  src="/images/school_classroom_learning.jpg"
+                  src="/images/school_classroom_learning.webp"
                   alt={lang === 'hi' ? 'संवादात्मक कक्षा शिक्षण' : 'Interactive classroom teaching'}
+                  width={1200}
+                  height={896}
+                  loading="lazy"
+                  decoding="async"
                   referrerPolicy="no-referrer"
                   className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                 />
@@ -430,8 +438,12 @@ export function SchoolHome({
             <article className="group overflow-hidden rounded-card border border-border bg-surface-muted">
               <div className="aspect-[4/3] overflow-hidden bg-navy-900">
                 <img
-                  src="/images/school_science_library.jpg"
+                  src="/images/school_science_library.webp"
                   alt={lang === 'hi' ? 'पुस्तकालय और विज्ञान कक्ष' : 'Library and science discovery center'}
+                  width={1200}
+                  height={896}
+                  loading="lazy"
+                  decoding="async"
                   referrerPolicy="no-referrer"
                   className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                 />
@@ -452,8 +464,12 @@ export function SchoolHome({
             <article className="group overflow-hidden rounded-card border border-border bg-surface-muted">
               <div className="aspect-[4/3] overflow-hidden bg-navy-900">
                 <img
-                  src="/images/school_sports_campus.jpg"
+                  src="/images/school_sports_campus.webp"
                   alt={lang === 'hi' ? 'खेल मैदान और एथलेटिक्स' : 'School sports ground and athletics'}
+                  width={1200}
+                  height={896}
+                  loading="lazy"
+                  decoding="async"
                   referrerPolicy="no-referrer"
                   className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                 />
