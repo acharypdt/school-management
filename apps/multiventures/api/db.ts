@@ -1,5 +1,7 @@
 // Shared types, plan definitions and empty (no-demo-data) fallback stores.
-// Real data is read/written through Cloudflare D1 via c.env.DB in each API route.
+// Real data is read/written through getDB()/getDBFromEnv() in this file:
+// Postgres (Neon) when DATABASE_URL is bound, legacy D1 otherwise.
+import { createPgDatabase } from './lib/pg-d1';
 
 export type UserRole = 'Director' | 'Principal' | 'Staff';
 export type PlatformRole = 'SuperAdmin' | UserRole;
@@ -517,9 +519,21 @@ export interface MiniD1 {
   batch(statements: D1Statement[]): Promise<any>;
 }
 
-// D1 access helper. Each route reads/writes real data through this binding.
+// D1 access helper. Product ab Postgres (Neon) par chalta hai: DATABASE_URL
+// binding ho to wahi authoritative hai; DB (D1) sirf legacy fallback hai.
+// Routes isi accessor se DB lete hain, isliye poora data layer yahan se switch
+// hota hai (dekho api/lib/pg-d1.ts).
 export function getDB(c: any): MiniD1 {
-  return (c && c.env && c.env.DB) as MiniD1;
+  return getDBFromEnv(c && c.env);
+}
+
+/** Scheduled jobs ke paas `c` nahi hota, sirf env hota hai. */
+export function getDBFromEnv(env: any): MiniD1 {
+  const bindings = env || {};
+  if (bindings.DATABASE_URL) {
+    return createPgDatabase(String(bindings.DATABASE_URL)) as unknown as MiniD1;
+  }
+  return bindings.DB as MiniD1;
 }
 
 // Generates a collision-free username for school users. The username column is UNIQUE,

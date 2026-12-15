@@ -1,7 +1,7 @@
 import { sendNotificationEmail } from './email';
 import { broadcastAlert } from '../notifications';
 import { createRazorpayPaymentLink } from './razorpay';
-import { loadSubscriptionPlanById } from '../db';
+import { getDBFromEnv, loadSubscriptionPlanById } from '../db';
 
 export interface TrialProcessResult {
   success: boolean;
@@ -115,7 +115,7 @@ async function resolvePaymentLink(env: any, db: any, school: any): Promise<{ url
  *    and receive an urgent payment & reactivation notice.
  */
 export async function processTrialExpirations(env: any, passedDb?: any): Promise<TrialProcessResult> {
-  const db = passedDb || (env && env.DB);
+  const db = passedDb || getDBFromEnv(env);
   if (!db || typeof db.prepare !== 'function') {
     throw new Error('Database binding (DB) is required to process trial expirations.');
   }
@@ -464,7 +464,7 @@ async function resolvePluginPaymentLink(env: any, db: any, school: any, plugin: 
  * Called by the scheduled cron alongside processTrialExpirations.
  */
 export async function processPluginTrialExpirations(env: any, passedDb?: any): Promise<PluginTrialProcessResult> {
-  const db = passedDb || (env && env.DB);
+  const db = passedDb || getDBFromEnv(env);
   if (!db || typeof db.prepare !== 'function') {
     throw new Error('Database binding (DB) is required to process plugin trial expirations.');
   }
@@ -661,7 +661,7 @@ export interface SubscriptionRenewalResult {
  * 3. Subscriptions with remaining_cycles = 0: mark as expired, notify
  */
 export async function processSubscriptionRenewals(env: any, passedDb?: any): Promise<SubscriptionRenewalResult> {
-  const db = passedDb || (env && env.DB);
+  const db = passedDb || getDBFromEnv(env);
   if (!db || typeof db.prepare !== 'function') {
     throw new Error('Database binding (DB) is required.');
   }

@@ -39,7 +39,7 @@ examsApp.get('/', async (c) => {
       { id: `ex-${schoolId}-ann`, name: 'वार्षिक बोर्ड / सत्र परीक्षा 2027 (Annual Exam)', year: '2026-27', term: 'कक्षा 1 से 12', start: '2027-02-15', end: '2027-03-05' },
     ];
     for (const ex of defaultExams) {
-      await db.prepare('INSERT OR IGNORE INTO exams (id, exam_name, academic_year, term, start_date, end_date, is_active, school_id) VALUES (?,?,?,?,?,?,?,?)')
+      await db.prepare('INSERT INTO exams (id, exam_name, academic_year, term, start_date, end_date, is_active, school_id) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING')
         .bind(ex.id, ex.name, ex.year, ex.term, ex.start, ex.end, 1, schoolId).run();
     }
     rows = await db.prepare('SELECT * FROM exams WHERE school_id = ? ORDER BY start_date ASC').bind(schoolId).all();
