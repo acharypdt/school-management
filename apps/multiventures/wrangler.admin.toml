@@ -46,9 +46,8 @@ APP_BASE_URL = "https://admin.pragnya.nasven.com"
 binding = "MEDIA_BUCKET"
 bucket_name = "school-management-production"
 
-[[kv_namespaces]]
-binding = "CONFIG_KV"
-id = "393901911be84d558822c78070a82e94"
+# No CONFIG_KV binding (see wrangler.toml note): reads are guarded fallbacks
+# and deploy supplies real Worker secrets.
 
 # Cloudflare Email binding. Without it, api/lib/email.ts short-circuits every
 # send, so Super Admin password recovery silently fails while the API reports
