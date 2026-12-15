@@ -141,7 +141,9 @@ export function splitStatements(sqlText: string): string[] {
 async function appliedNames(url: string): Promise<Set<string>> {
   try {
     const sql = neon(url, { fullResults: true }) as any;
-    const rows: any[] = await sql.query(`SELECT name FROM ${LEDGER}`);
+    // fullResults driver { rows, rowCount } object deta hai — array nahi.
+    const result: any = await sql.query(`SELECT name FROM ${LEDGER}`);
+    const rows: any[] = Array.isArray(result?.rows) ? result.rows : Array.isArray(result) ? result : [];
     return new Set(rows.map((r: any) => String(r.name)));
   } catch {
     return new Set();
