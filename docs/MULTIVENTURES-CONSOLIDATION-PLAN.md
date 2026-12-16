@@ -1,7 +1,8 @@
 # Multiventures को इस repo में merge करने की योजना (Postgres पर)
 
-Status: **production live (2026-12-15)** · शुरू: 2026-12-15 ·
-Deploy run: `49569761975` (platform + admin + 7 dedicated schools, सभी success)
+Status: **production live — ek hi domain family (2026-12-16)** · शुरू: 2026-12-15 ·
+Deploy runs: `49569761975` (platform+admin+schools), `49689497415` (single-domain),
+`49678679836`/`49688411570` (unified API + proxy fix)
 
 ## लक्ष्य
 `NavaSanganakah-Multiventures/school-management` का पूरा code इस repo में एक जगह रहे
