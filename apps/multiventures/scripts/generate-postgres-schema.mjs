@@ -397,6 +397,30 @@ const files = {
     `UPDATE ${pg('students')} SET school_id = NULL WHERE school_id = 'school-01' AND school_subdomain IS NOT NULL;`,
     `UPDATE ${pg('exams')} SET school_id = NULL WHERE school_id = 'school-01' AND school_subdomain IS NOT NULL;`,
   ].join('\n'),
+  // Ek hi DB me do tenant keys (root: school_subdomain, MV: school_id) ko
+  // synchronise rakhta hai taaki ek app ka data dusre me dikhe. Mapping
+  // school_id_map me hai (schools.json ke known schools).
+  '0006_tenant_sync.sql': [
+    header,
+    `CREATE TABLE IF NOT EXISTS ${pg('school_id_map')} (subdomain text PRIMARY KEY, school_id text NOT NULL UNIQUE);`,
+    `INSERT INTO ${pg('school_id_map')} (subdomain, school_id) VALUES ('yagya-ashram', 'school-1790431111612') ON CONFLICT DO NOTHING;`,
+    `CREATE OR REPLACE FUNCTION ${pg('sync_mv_tenant_keys')}() RETURNS trigger AS $$ BEGIN
+  IF NEW.school_id IS NULL AND NEW.school_subdomain IS NOT NULL THEN
+    SELECT school_id INTO NEW.school_id FROM ${pg('school_id_map')} WHERE subdomain = NEW.school_subdomain;
+  ELSIF NEW.school_subdomain IS NULL AND NEW.school_id IS NOT NULL THEN
+    SELECT subdomain INTO NEW.school_subdomain FROM ${pg('school_id_map')} WHERE school_id = NEW.school_id;
+  END IF;
+  RETURN NEW;
+END; $$ LANGUAGE plpgsql;`,
+    `DROP TRIGGER IF EXISTS trg_students_tenant_keys ON ${pg('students')};`,
+    `CREATE TRIGGER trg_students_tenant_keys BEFORE INSERT OR UPDATE ON ${pg('students')} FOR EACH ROW EXECUTE FUNCTION ${pg('sync_mv_tenant_keys')}();`,
+    `DROP TRIGGER IF EXISTS trg_exams_tenant_keys ON ${pg('exams')};`,
+    `CREATE TRIGGER trg_exams_tenant_keys BEFORE INSERT OR UPDATE ON ${pg('exams')} FOR EACH Row EXECUTE FUNCTION ${pg('sync_mv_tenant_keys')}();`,
+    `UPDATE ${pg('students')} s SET school_id = m.school_id FROM ${pg('school_id_map')} m WHERE s.school_subdomain = m.subdomain AND s.school_id IS NULL;`,
+    `UPDATE ${pg('students')} s SET school_subdomain = m.subdomain FROM ${pg('school_id_map')} m WHERE s.school_id = m.school_id AND s.school_subdomain IS NULL;`,
+    `UPDATE ${pg('exams')} s SET school_id = m.school_id FROM ${pg('school_id_map')} m WHERE s.school_subdomain = m.subdomain AND s.school_id IS NULL;`,
+    `UPDATE ${pg('exams')} s SET school_subdomain = m.subdomain FROM ${pg('school_id_map')} m WHERE s.school_id = m.school_id AND s.school_subdomain IS NULL;`,
+  ].join('\n'),
 };
 for (const [file, content] of Object.entries(files)) {
   writeFileSync(join(OUT, file), `${content}\n`);

@@ -22,6 +22,11 @@ ALLOWED_ORIGINS = "https://school.nasven.com,http://localhost:3000"
 pattern = "api.school.nasven.com"
 custom_domain = true
 
+# Cloudflare Email Service binding — Zoho CPaaS secrets na hon to password-reset
+# mail isi se jayega (sending domain nasven.com par onboard hona chahiye).
+[[send_email]]
+name = "SEND_EMAIL"
+
 # Edge rate limiting binding (root app ke liye; MV routes is host par nahi aate).
 [[ratelimits]]
 name = "RATE_LIMITER"

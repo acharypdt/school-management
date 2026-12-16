@@ -22,6 +22,8 @@ export interface EmailEnv {
   ZOHO_CPAAS_API_KEY?: string;
   ZOHO_FROM?: string;
   ZOHO_CPAAS_BASE?: string;
+  /** Cloudflare Email Service binding (wrangler [[send_email]]); Zoho na ho to fallback. */
+  SEND_EMAIL?: { send(message: any): Promise<unknown> };
   /** Public web origin used to build reset links. */
   APP_ORIGIN?: string;
 }
@@ -80,7 +82,37 @@ export function passwordResetHtml(mail: PasswordResetMail): string {
 
 export function createEmailClient(env: EmailEnv, override?: EmailClient | null): EmailClient | null {
   if (override !== undefined) return override;
-  if (!isEmailConfigured(env)) return null;
+  if (isEmailConfigured(env)) return createZohoEmailClient(env);
+  // Zoho CPaaS secrets na hon to Cloudflare Email Service binding try karo
+  // (sending domain onboard hona chahiye) — warna caller stub par girta hai.
+  if (env.SEND_EMAIL && typeof env.SEND_EMAIL.send === 'function') {
+    return createCloudflareEmailClient(env.SEND_EMAIL);
+  }
+  return null;
+}
+
+function createCloudflareEmailClient(binding: { send(message: any): Promise<unknown> }): EmailClient {
+  return {
+    async sendPasswordReset(mail) {
+      const subject = 'प्रज्ञा मित्र — पासवर्ड रीसेट करें';
+      try {
+        await binding.send({
+          from: { email: 'noreply@school.nasven.com', name: 'Pragya Mitra' },
+          to: mail.to,
+          subject,
+          html: passwordResetHtml(mail),
+          text: `${mail.schoolName} के लिए पासवर्ड रीसेट लिंक (1 घंटे मान्य): ${mail.resetUrl}`,
+        });
+        return { sent: true };
+      } catch (error) {
+        console.warn('Cloudflare Email Service failed:', error);
+        return { sent: false, reason: 'network' };
+      }
+    },
+  };
+}
+
+function createZohoEmailClient(env: EmailEnv): EmailClient {
 
   const apiKey = env.ZOHO_CPAAS_API_KEY!.trim();
   const from = env.ZOHO_FROM!.trim();
