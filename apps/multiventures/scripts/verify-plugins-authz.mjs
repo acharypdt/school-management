@@ -6,7 +6,7 @@
 // THIS HARNESS NEVER TOUCHES THE NETWORK.
 //
 // The first draft of this file did, and it found a live bug by accident: a
-// request to a dedicated worker is proxied to pragnya.nasven.com via fetch(), and
+// request to a dedicated worker is proxied to pragnya.school.nasven.com via fetch(), and
 // with no stub in place that call went to PRODUCTION and came back 401. globalThis.fetch
 // is now stubbed for the whole run and every outbound call is recorded, so a
 // harness bug can never read or write production again.
@@ -414,7 +414,7 @@ if (outbound.length === 1) {
   const h = outbound[0].headers;
   check('no user credential is forwarded to the platform', !h.get('Authorization'));
   check('the school id travels inside the SIGNED path', outbound[0].url.includes('/api/internal/' + encodeURIComponent(SCHOOL_ID) + '/api/plugins/active'), outbound[0].url);
-  check('the outbound target is the platform', outbound[0].url.includes('pragnya.nasven.com'), outbound[0].url);
+  check('the outbound target is the platform', outbound[0].url.includes('pragnya.school.nasven.com'), outbound[0].url);
 }
 
 // ===========================================================================

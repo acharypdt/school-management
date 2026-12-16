@@ -67,7 +67,7 @@ const STEPS = [
   {
     icon: Rocket,
     title: '3. अपना पोर्टल live हो जाता है',
-    desc: 'आपके स्कूल का निजी पोर्टल (slug.pragnya.nasven.com) कुछ ही मिनटों में तैयार और आप सब कुछ प्रबंधित कर सकते हैं।',
+    desc: 'आपके स्कूल का निजी पोर्टल (slug.school.nasven.com) कुछ ही मिनटों में तैयार और आप सब कुछ प्रबंधित कर सकते हैं।',
   },
 ];
 
@@ -332,7 +332,7 @@ export function LandingPage({schools}: {schools: PortfolioSchool[]}) {
               <a href="#features" className="hover:text-slate-300">विशेषताएं</a>
               <a href="#portfolio" className="hover:text-slate-300">पोर्टफोलियो</a>
               <a href="#plans" className="hover:text-slate-300">योजनाएं</a>
-              <a href="https://admin.pragnya.nasven.com" className="hover:text-slate-300">प्रशासक लॉगिन</a>
+              <a href="https://admin.school.nasven.com" className="hover:text-slate-300">प्रशासक लॉगिन</a>
             </div>
           </div>
         </div>

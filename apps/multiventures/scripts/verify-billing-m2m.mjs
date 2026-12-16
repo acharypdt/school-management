@@ -222,7 +222,7 @@ if (capturedRequest) {
   const h = capturedRequest.headers;
   check(
     'outbound host is the platform, not the school',
-    capturedRequest.url.includes('pragnya.nasven.com'),
+    capturedRequest.url.includes('pragnya.school.nasven.com'),
     capturedRequest.url,
   );
   check(

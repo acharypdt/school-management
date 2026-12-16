@@ -296,7 +296,7 @@ jobs:
           cd flutter_apps/shared
           flutter test
 
-      # pragnya.nasven.com serves the Next.js public website (static export).
+      # pragnya.school.nasven.com serves the Next.js public website (static export).
       - name: Build Website (Next.js static export)
         run: npm run build
       - name: Verify website build output
@@ -351,7 +351,7 @@ jobs:
       - name: Verify Flutter web build output
         run: test -f flutter_apps/school_management_app/build/web/index.html
 
-      # pragnya.nasven.com serves the Next.js public website (wrangler.toml [assets]).
+      # pragnya.school.nasven.com serves the Next.js public website (wrangler.toml [assets]).
       - name: Build Website (Next.js static export)
         run: npm run build
 
@@ -455,7 +455,7 @@ jobs:
           PLATFORM_BOOTSTRAP_TOKEN: ${{ secrets.PLATFORM_BOOTSTRAP_TOKEN }}
         run: |
           set -euo pipefail
-          BASE="${PLATFORM_BASE_URL:-https://pragnya.nasven.com}"
+          BASE="${PLATFORM_BASE_URL:-https://pragnya.school.nasven.com}"
           if [ -z "${PLATFORM_BOOTSTRAP_TOKEN:-}" ]; then
             echo "::error::PLATFORM_BOOTSTRAP_TOKEN secret is not set — /api/admin/bootstrap is disabled and Super Admin credentials will NOT be synced."
             exit 1
@@ -487,7 +487,7 @@ jobs:
           PLATFORM_BASE_URL: ${{ vars.PLATFORM_BASE_URL }}
         run: |
           set -euo pipefail
-          BASE="${PLATFORM_BASE_URL:-https://pragnya.nasven.com}"
+          BASE="${PLATFORM_BASE_URL:-https://pragnya.school.nasven.com}"
           ok=0
           for i in 1 2 3 4 5 6 7 8 9 10; do
             if curl -sS --fail --connect-timeout 10 --max-time 20 "$BASE/api/health" > /dev/null; then

@@ -18,7 +18,7 @@ adminApp.use('*', async (c, next) => {
   if (isDedicated) {
     return c.json({
       success: false,
-      message: 'Super Admin कंसोल केवल केंद्रीय प्लेटफ़ॉर्म (pragnya.nasven.com) पर उपलब्ध है। Dedicated स्कूल वर्कर पर यह अनुमत नहीं है।',
+      message: 'Super Admin कंसोल केवल केंद्रीय प्लेटफ़ॉर्म (pragnya.school.nasven.com) पर उपलब्ध है। Dedicated स्कूल वर्कर पर यह अनुमत नहीं है।',
     }, 403);
   }
   await next();
@@ -834,7 +834,7 @@ adminApp.post('/schools/provision', async (c) => {
     return c.json({ success: false, message: 'अमान्य slug। केवल छोटे अंग्रेज़ी अक्षर, अंक और हाइफ़न (a-z, 0-9, -) उपयोग करें, और अंत में हाइफ़न न रखें।' }, 400);
   }
 
-  const domain = String(body.domain || (slug + '.pragnya.nasven.com')).trim().toLowerCase();
+  const domain = String(body.domain || (slug + '.school.nasven.com')).trim().toLowerCase();
   if (!/^[a-z0-9.-]+$/.test(domain)) {
     return c.json({ success: false, message: 'अमान्य डोमेन।' }, 400);
   }

@@ -1376,13 +1376,13 @@ export function AdminConsoleScreen() {
                               </a>
                             ) : (
                               <a
-                                href={`https://${s.subdomain ? `${s.subdomain}.pragnya.nasven.com` : 'pragnya.nasven.com'}`}
+                                href={`https://${s.subdomain ? `${s.subdomain}.school.nasven.com` : 'pragnya.school.nasven.com'}`}
                                 target="_blank"
                                 rel="noreferrer"
                                 className="text-slate-700 hover:text-blue-600 font-medium inline-flex items-center gap-1 hover:underline"
                                 title="शेयर्ड वर्कर URL"
                               >
-                                <span>{s.subdomain ? `${s.subdomain}.pragnya.nasven.com` : 'pragnya.nasven.com'}</span>
+                                <span>{s.subdomain ? `${s.subdomain}.school.nasven.com` : 'pragnya.school.nasven.com'}</span>
                                 <ExternalLink className="w-3 h-3 shrink-0 text-slate-400" />
                               </a>
                             )}
@@ -1611,7 +1611,7 @@ export function AdminConsoleScreen() {
                                 placeholder="slug (उदा. dps-bhopal)"
                                 className="w-36 px-2 py-1 border border-indigo-200 rounded-lg text-[11px] font-mono"
                               />
-                              <span className="text-[9px] text-slate-400 font-mono whitespace-nowrap">{provisionSlug ? provisionSlug + '.pragnya.nasven.com' : ''}</span>
+                              <span className="text-[9px] text-slate-400 font-mono whitespace-nowrap">{provisionSlug ? provisionSlug + '.school.nasven.com' : ''}</span>
                             </div>
                           )}
                           {emailQuotaId === s.id && (

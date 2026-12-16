@@ -85,7 +85,7 @@ export async function buildInternalSignature({ secret, method, path, body, now }
 }
 
 export function platformBaseUrl(env = process.env) {
-  return String(env.PLATFORM_BASE_URL || 'https://pragnya.nasven.com').replace(/\/+$/, '');
+  return String(env.PLATFORM_BASE_URL || 'https://pragnya.school.nasven.com').replace(/\/+$/, '');
 }
 
 export async function internalApiFetch(env, path, init = {}) {

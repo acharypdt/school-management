@@ -64,7 +64,7 @@ authApp.post('/login', async (c) => {
   }
 
   // 1) Platform Super Admin
-  // Strict Isolation: Super Admin is strictly for the central control plane (pragnya.nasven.com).
+  // Strict Isolation: Super Admin is strictly for the central control plane (pragnya.school.nasven.com).
   // Super Admin login is completely forbidden on dedicated workers.
   if (!isDedicated) {
     // platform_admins carries its own status column, and suspending a Super Admin
@@ -116,7 +116,7 @@ authApp.post('/login', async (c) => {
     try {
       const maybeAdmin = await db.prepare('SELECT id FROM platform_admins WHERE LOWER(email) = ?').bind(identifier).first();
       if (maybeAdmin) {
-        return c.json({ success: false, message: 'Dedicated स्कूल पोर्टल पर Super Admin लॉगिन अनुमत नहीं है। कृपया मुख्य प्लेटफ़ॉर्म (pragnya.nasven.com) का उपयोग करें।' }, 403);
+        return c.json({ success: false, message: 'Dedicated स्कूल पोर्टल पर Super Admin लॉगिन अनुमत नहीं है। कृपया मुख्य प्लेटफ़ॉर्म (pragnya.school.nasven.com) का उपयोग करें।' }, 403);
       }
     } catch (_) {
       // table may not exist in dedicated DB, safe to ignore
@@ -173,7 +173,7 @@ authApp.post('/login', async (c) => {
   }
 
   // ── Shared / management portal is NOT a school portal ──────────────────
-  // pragnya.nasven.com serves the public website (Next.js). School staff cannot
+  // pragnya.school.nasven.com serves the public website (Next.js). School staff cannot
   // obtain a session here at all — that is exactly what created the cross-DB
   // data leak (school writes landing in the shared/main D1). Live dedicated
   // schools are redirected to their own portal; freshly registered schools get
@@ -188,7 +188,7 @@ authApp.post('/login', async (c) => {
           'SELECT dedicated_slug, dedicated_domain, provisioning_status, deleted_at FROM school_tenants WHERE id = ?'
         ).bind(user.school_id).first();
         if (tenantRec && !tenantRec.deleted_at && tenantRec.dedicated_slug) {
-          const rawDomain = String(tenantRec.dedicated_domain || (tenantRec.dedicated_slug + '.pragnya.nasven.com'));
+          const rawDomain = String(tenantRec.dedicated_domain || (tenantRec.dedicated_slug + '.school.nasven.com'));
           const cleanDomain = String(rawDomain).replace(/^https?:\/\//, '').replace(/\/+$/, '');
           if (tenantRec.provisioning_status === 'live') dedicatedDomain = cleanDomain;
           else standbyDomain = cleanDomain;
@@ -218,7 +218,7 @@ authApp.post('/login', async (c) => {
     return c.json({
       success: false,
       code: 'PORTAL_MANAGEMENT_ONLY',
-      message: 'यह pragnya.nasven.com पर मुख्य वेबसाइट/प्रबंधन पोर्टल है। स्कूल लॉगिन आपके स्कूल के निजी पोर्टल (slug.pragnya.nasven.com) से किया जाता है।',
+      message: 'यह pragnya.school.nasven.com पर मुख्य वेबसाइट/प्रबंधन पोर्टल है। स्कूल लॉगिन आपके स्कूल के निजी पोर्टल (slug.school.nasven.com) से किया जाता है।',
     }, 403);
   }
 
@@ -402,17 +402,17 @@ authApp.post('/forgot-password', async (c) => {
         'SELECT dedicated_slug, dedicated_domain, provisioning_status FROM school_tenants WHERE id = ?'
       ).bind(user.school_id).first();
       if (tenantRec && tenantRec.dedicated_slug && tenantRec.provisioning_status === 'live') {
-        const rawDomain = String(tenantRec.dedicated_domain || (tenantRec.dedicated_slug + '.pragnya.nasven.com'));
+        const rawDomain = String(tenantRec.dedicated_domain || (tenantRec.dedicated_slug + '.school.nasven.com'));
         resetOrigin = 'https://' + String(rawDomain).replace(/^https?:\/\//, '').replace(/\/+$/, '');
       } else {
-        resetOrigin = 'https://pragnya.nasven.com/reset';
+        resetOrigin = 'https://pragnya.school.nasven.com/reset';
       }
     } catch (_) {
       // fall through to default origin below
     }
   } else if (!isDedicated) {
     // platform admins / unknown users → website reset page
-    resetOrigin = 'https://pragnya.nasven.com/reset';
+    resetOrigin = 'https://pragnya.school.nasven.com/reset';
   }
 
   const resetLink = resetOrigin.indexOf('/reset') !== -1
@@ -455,13 +455,13 @@ authApp.post('/reset-password', async (c) => {
 // अब INSTANT ACCESS: पंजीकरण के साथ ही 7-दिन FREE TRIAL तुरंत सक्रिय होता है
 // (status Active + Approved), किसी Super Admin approval की आवश्यकता नहीं है।
 // स्कूल का nija dedicated portal स्वतः provision होकर कुछ ही मिनटों में
-// slug.pragnya.nasven.com पर live आ जाता है (schools.json commit → CI auto-deploy).
+// slug.school.nasven.com पर live आ जाता है (schools.json commit → CI auto-deploy).
 authApp.post('/register', async (c) => {
   const isDedicated = !!(c.env && (c.env.IS_DEDICATED_WORKER === 'true' || c.env.SCHOOL_ID));
   if (isDedicated) {
     return c.json({
       success: false,
-      message: 'Dedicated स्कूल पोर्टल से नया स्कूल रजिस्टर नहीं किया जा सकता। कृपया मुख्य वेबसाइट (pragnya.nasven.com) पर जाएं।',
+      message: 'Dedicated स्कूल पोर्टल से नया स्कूल रजिस्टर नहीं किया जा सकता। कृपया मुख्य वेबसाइट (pragnya.school.nasven.com) पर जाएं।',
     }, 403);
   }
 
@@ -556,11 +556,11 @@ authApp.post('/register', async (c) => {
     }
   }
 
-  // AUTO-PROVISION the school's dedicated portal (slug.pragnya.nasven.com).
+  // AUTO-PROVISION the school's dedicated portal (slug.school.nasven.com).
   // provisionDedicatedWorker commits the school into schools.json (mode:
   // dedicated) via GitHub API — that push to main auto-triggers deploy.yml,
   // which creates the dedicated D1/R2/KV and deploys the per-school worker.
-  let portalDomain = subdomain + '.pragnya.nasven.com';
+  let portalDomain = subdomain + '.school.nasven.com';
   let provisioningMessage = 'आपका निजी पोर्टल तैयार हो रहा है — कुछ ही मिनटों में https://' + portalDomain + ' पर उपलब्ध होगा।';
   try {
     const provisioning = await provisionDedicatedWorker(c.env, db, {
@@ -583,7 +583,7 @@ authApp.post('/register', async (c) => {
   //
   // Auto-provisioning is asynchronous: it commits the school to schools.json,
   // which triggers a deploy that creates the D1/R2/KV and deploys the per-school
-  // worker. Until that finishes, `<slug>.pragnya.nasven.com` does not resolve to a
+  // worker. Until that finishes, `<slug>.school.nasven.com` does not resolve to a
   // school portal. So at registration time this is essentially always false, and
   // that is the point: previously the response advertised the URL unconditionally
   // and the customer opened it to the platform's marketing website.
@@ -603,7 +603,7 @@ authApp.post('/register', async (c) => {
   const portalUrl = 'https://' + portalDomain;
   // The public website. Only reachable one, and the thing we can honestly offer
   // while the dedicated worker is still deploying.
-  const platformUrl = 'https://pragnya.nasven.com';
+  const platformUrl = 'https://pragnya.school.nasven.com';
 
   try {
     await sendWelcomeEmail(c.env, {

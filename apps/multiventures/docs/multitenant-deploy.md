@@ -7,9 +7,9 @@
 
 - **एक repository**: `NavaSanganakah-Multiventures/school-management`। कोई school-specific fork नहीं।
 - **एक core codebase + plugin architecture**। अगर कोई school कोई special/custom feature माँगता है, तो उसका **managed plugin** बनाया जाएगा — core fork नहीं।
-- **Dedicated-by-Default** — हर school (चाहे Trial हो, Starter, Pro या Enterprise) का अपना dedicated worker + अपना D1/R2/KV + अपने secrets + अपना `(slug).pragnya.nasven.com` domain।
+- **Dedicated-by-Default** — हर school (चाहे Trial हो, Starter, Pro या Enterprise) का अपना dedicated worker + अपना D1/R2/KV + अपने secrets + अपना `(slug).school.nasven.com` domain।
   - Shared worker सिर्फ़ **control plane** (SuperAdmin + School Director) और **wildcard fallback** (pending/unprovisioned schools) के रूप में रहता है।
-- **Plain dedicated Cloudflare Workers** से provisioning और direct per-school `*.pragnya.nasven.com` routes।
+- **Plain dedicated Cloudflare Workers** से provisioning और direct per-school `*.school.nasven.com` routes।
 - **Control plane (main worker)** और **Data plane (school worker)** अलग roles के साथ।
 - **LMS dashboard = plugin/add-on** (advanced service)। Core में पहले student + teacher management।
 - **Email quota** per school (business domain email) plan के हिसाब से।
@@ -28,7 +28,7 @@
 
 Cloudflare Workers में **per-worker कोई fee नहीं** होती; हम अपने एक account में जितने चाहें worker रख सकते हैं। हर dedicated school को एक plain Cloudflare Worker मिलता है:
 
-- हर dedicated worker का अपना `[[routes]]` (`<slug>.pragnya.nasven.com/*`) होता है।
+- हर dedicated worker का अपना `[[routes]]` (`<slug>.school.nasven.com/*`) होता है।
 - Cloudflare route table hostname देखकर सही worker को serve करता है — कोई अलग routing layer नहीं।
 - Main (control plane) worker से **GitHub Actions के ज़रिए** नया school worker deploy किया जाता है — flow: *registration → approval/payment → worker तैयार*।
 - हर school worker के अपने bindings (D1/R2/KV) और अपने secrets होते हैं — full isolation।
@@ -43,7 +43,7 @@ Cloudflare Workers में **per-worker कोई fee नहीं** होत
 | D1 Database | Shared (platform tables) | अपना अलग D1 |
 | R2 Bucket | Shared | अपना अलग R2 bucket |
 | KV Namespace | Shared | अपना अलग KV |
-| Domain | pragnya.nasven.com | (slug).pragnya.nasven.com |
+| Domain | pragnya.school.nasven.com | (slug).school.nasven.com |
 | Secrets | platform common | school के अपने |
 | Payment gateway | platform की keys | school की अपनी keys |
 | Control plane | यहीं (platform) | platform से proxy |
@@ -63,11 +63,11 @@ flag तीन जगह एक साथ रखा जाता है (single 
 
 ## 5. Control Plane + Data Plane (roles)
 
-- **Main worker** (`pragnya.nasven.com`) — platform/control plane:
+- **Main worker** (`pragnya.school.nasven.com`) — platform/control plane:
   - Roles: **SuperAdmin** और **School Director**।
   - यहीं registration, approval, billing/payment, plan management, provisioning, global plugin catalog होता है।
   - School Director यहीं अपने school का account/plan/billing manage करता है।
-- **School worker** (`<slug>.pragnya.nasven.com`) — data plane (school operations):
+- **School worker** (`<slug>.school.nasven.com`) — data plane (school operations):
   - Roles: **Director, Principal, Teacher, Staff, Student**।
   - **SuperAdmin का कोई role school worker में नहीं होता** — सारा school-scoped management Director/Principal करते हैं।
   - operational data: students, teachers, attendance, fees, exams, notices, etc.
@@ -80,7 +80,7 @@ flag तीन जगह एक साथ रखा जाता है (single 
 {
   "sharedWorker": {
     "name": "school-management",
-    "domain": "pragnya.nasven.com"
+    "domain": "pragnya.school.nasven.com"
   },
   "schools": [
     {
@@ -88,13 +88,13 @@ flag तीन जगह एक साथ रखा जाता है (single 
       "schoolId": "school-tenant-id-1",
       "mode": "dedicated",
       "name": "Vidyasetu",
-      "domain": "vidyasetu.pragnya.nasven.com"
+      "domain": "vidyasetu.school.nasven.com"
     },
     {
       "slug": "greenwood",
       "schoolId": "school-tenant-id-2",
       "mode": "dedicated",
-      "domain": "greenwood.pragnya.nasven.com",
+      "domain": "greenwood.school.nasven.com",
       "d1DatabaseId": "d1-xxxx-xxxx",
       "r2BucketName": "school-management-greenwood-media",
       "kvNamespaceId": "kv-yyyy-yyyy",
@@ -140,7 +140,7 @@ flag तीन जगह एक साथ रखा जाता है (single 
 
 > [!IMPORTANT]
 > **✅ Production verified (2026-09-24):** सभी schools अपने-अपने dedicated worker पर **live** हैं —
-> `vidyasetu`, `a` (Maa karma), `yagya-pragnya` — तीनों `<slug>.pragnya.nasven.com` 200 return करते हैं,
+> `vidyasetu`, `a` (Maa karma), `yagya-pragnya` — तीनों `<slug>.school.nasven.com` 200 return करते हैं,
 > अपने D1/R2/KV + `[[routes]]` के साथ। Shared worker सिर्फ़ control plane + wildcard fallback है।
 >
 > **Field-proven gotchas (deploy/copy scripts बदलते समय अनिवार्य):**
@@ -156,7 +156,7 @@ flag तीन जगह एक साथ रखा जाता है (single 
 
 ### 8.1 Request Flow (Shared School)
 
-1. User browser में **pragnya.nasven.com** खोलता है।
+1. User browser में **pragnya.school.nasven.com** खोलता है।
 2. Request main worker (**school-management**) पर जाता है।
 3. Login के बाद user का `school_id` signed token (JWT) से मिलता है।
 4. सारे API calls में `school_id` filter लगता है (shared D1 में multi-tenant data)।
@@ -164,7 +164,7 @@ flag तीन जगह एक साथ रखा जाता है (single 
 
 ### 8.2 Request Flow (Dedicated School)
 
-1. User browser में **(slug).pragnya.nasven.com** खोलता है।
+1. User browser में **(slug).school.nasven.com** खोलता है।
 2. Request उस school के अपने dedicated worker route से उसके worker पर पहुँचता है।
 3. Worker का `env.SCHOOL_ID` और `env.SCHOOL_SLUG` fixed होता है।
 4. सारा operational data उस school के अपने D1/R2/KV में रहता है।
@@ -242,7 +242,7 @@ Dedicated mode में isolation की पूरी गारंटी के
    - D1 database + R2 bucket + KV namespace बनाना (scripts/provision-school.mjs)।
    - school worker (अपने `[[routes]]` के साथ) generate + deploy करना (scripts/generate-school-configs.mjs + deploy-dedicated.mjs)।
    - `AUTH_SECRET`, Razorpay keys, email credentials जैसे secrets set करना।
-   - `(slug).pragnya.nasven.com` route बनाना।
+   - `(slug).school.nasven.com` route बनाना।
 3. Deploy से पहले `scripts/migrate-to-dedicated.mjs` shared D1 में बचा हुआ operational data (अगर कोई हो) dedicated D1 में copy करता है (idempotent; data already present हो तो skip)।
 4. schema migrations apply।
 5. School अपने subdomain पर live।
@@ -250,7 +250,7 @@ Dedicated mode में isolation की पूरी गारंटी के
 CI/CD (GitHub Actions) में main branch पर push होते ही:
 - build एक बार होता है (सभी dedicated schools के लिए same bundle)।
 - `ensure-wildcard-dns.mjs` wildcard DNS record को idempotent ensure करता है।
-- platform/shared worker deploy होता है (wildcard route `*.pragnya.nasven.com` के साथ — सिर्फ़ control plane + fallback)।
+- platform/shared worker deploy होता है (wildcard route `*.school.nasven.com` के साथ — सिर्फ़ control plane + fallback)।
 - हर dedicated school के लिए provision + config generate + `deploy-dedicated.mjs` (migrations → data copy → worker deploy)।
 
 ## 15. Secrets Management
@@ -262,10 +262,10 @@ CI/CD (GitHub Actions) में main branch पर push होते ही:
 ## 16. Domains & Routing
 
 - Base domain: **nasven.com**
-- Shared/platform (control plane): **pragnya.nasven.com**
-- Dedicated (default — हर school): **(slug).pragnya.nasven.com**
-- `pragnya.nasven.com` और `*.pragnya.nasven.com` Cloudflare zone पर होने चाहिए।
-- `*.pragnya.nasven.com` wildcard route shared worker (`school-management`) पर जाता है — **fallback के तौर पर** (pending/unprovisioned schools) और control plane के लिए; dedicated schools के specific `(slug).pragnya.nasven.com` routes हमेशा उनके अपने worker को serve करते हैं (precedence Cloudflare route table देता है)।
+- Shared/platform (control plane): **pragnya.school.nasven.com**
+- Dedicated (default — हर school): **(slug).school.nasven.com**
+- `pragnya.school.nasven.com` और `*.school.nasven.com` Cloudflare zone पर होने चाहिए।
+- `*.school.nasven.com` wildcard route shared worker (`school-management`) पर जाता है — **fallback के तौर पर** (pending/unprovisioned schools) और control plane के लिए; dedicated schools के specific `(slug).school.nasven.com` routes हमेशा उनके अपने worker को serve करते हैं (precedence Cloudflare route table देता है)।
 - Cloudflare API token में Workers + Custom Domains/Routes की permission चाहिए।
 
 **Migration note:** repo में पुराने domains reference हैं — `wrangler.toml` का `APP_BASE_URL` (`pragnya.navasanganakah.com`) और `deploy.yml` का bootstrap URL (`school-management.nssite.workers.dev`)। इन्हें हटाकर सिर्फ़ nasven.com tree रखना है।
@@ -317,7 +317,7 @@ Dedicated-by-default policy में **कोई स्वचालित downg
 दो-स्तरीय system में जाते समय यह cleanup करना है:
 
 - `APP_BASE_URL` और bootstrap URL को nasven.com tree पर standardize करना।
-- `workers.dev` (`nssite.workers.dev`) bootstrap हटाकर custom domain `pragnya.nasven.com` use करना।
+- `workers.dev` (`nssite.workers.dev`) bootstrap हटाकर custom domain `pragnya.school.nasven.com` use करना।
 - `X-School-Id` header का scope सिर्फ़ SuperAdmin तक सीमित करना।
 - Firebase web config को build-time से हटाकर runtime config पर लाना।
 - dedicated worker के `/billing`, `/plugins`, `/admin` routes platform proxy पर लाना।

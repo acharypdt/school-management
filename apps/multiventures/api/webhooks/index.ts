@@ -76,7 +76,7 @@ async function releasePaymentClaim(db: any, paymentId: string): Promise<void> {
 
 // Razorpay webhook — source of truth for payment tracking.
 // Razorpay POSTs signed JSON events here after a payment is captured/failed.
-// Register this URL in the Razorpay dashboard: https://pragnya.nasven.com/api/webhooks/razorpay
+// Register this URL in the Razorpay dashboard: https://pragnya.school.nasven.com/api/webhooks/razorpay
 // with events: payment.captured, payment.failed, order.paid.
 // Secret: RAZORPAY_WEBHOOK_SECRET (set separately from RAZORPAY_KEY_SECRET).
 webhooksApp.post('/razorpay', async (c) => {

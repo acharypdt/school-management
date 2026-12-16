@@ -84,7 +84,7 @@ jobs:
           DATABASE_URL: ${{ env.MULTIVENTURES_DATABASE_URL }}
         run: npx tsx scripts/migrate-postgres.ts
 
-      - name: Deploy platform Worker (pragnya.nasven.com)
+      - name: Deploy platform Worker (pragnya.school.nasven.com)
         working-directory: apps/multiventures
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -142,12 +142,12 @@ jobs:
           set -u
           ok=0
           for i in $(seq 1 15); do
-            if curl -sS --fail --connect-timeout 10 --max-time 20 https://pragnya.nasven.com/api/health > /dev/null 2>&1; then ok=1; break; fi
+            if curl -sS --fail --connect-timeout 10 --max-time 20 https://pragnya.school.nasven.com/api/health > /dev/null 2>&1; then ok=1; break; fi
             echo "attempt $i: health not ready, retrying..."
             sleep 10
           done
-          if [ "$ok" -ne 1 ]; then echo "::error::pragnya.nasven.com/api/health healthy nahi hua (DNS/route check karein)"; exit 1; fi
-          curl -sS -o /dev/null -w 'web: %{http_code}\n' https://pragnya.nasven.com/
+          if [ "$ok" -ne 1 ]; then echo "::error::pragnya.school.nasven.com/api/health healthy nahi hua (DNS/route check karein)"; exit 1; fi
+          curl -sS -o /dev/null -w 'web: %{http_code}\n' https://pragnya.school.nasven.com/
 
   deploy-admin:
     needs: deploy-platform
@@ -203,7 +203,7 @@ jobs:
             exit 1
           fi
 
-      - name: Deploy admin Worker (admin.pragnya.nasven.com)
+      - name: Deploy admin Worker (admin.school.nasven.com)
         working-directory: apps/multiventures
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -259,11 +259,11 @@ jobs:
           set -u
           ok=0
           for i in $(seq 1 15); do
-            if curl -sS --fail --connect-timeout 10 --max-time 20 https://admin.pragnya.nasven.com/api/health > /dev/null 2>&1; then ok=1; break; fi
+            if curl -sS --fail --connect-timeout 10 --max-time 20 https://admin.school.nasven.com/api/health > /dev/null 2>&1; then ok=1; break; fi
             echo "attempt $i: health not ready, retrying..."
             sleep 10
           done
-          if [ "$ok" -ne 1 ]; then echo "::error::admin.pragnya.nasven.com/api/health healthy nahi hua"; exit 1; fi
+          if [ "$ok" -ne 1 ]; then echo "::error::admin.school.nasven.com/api/health healthy nahi hua"; exit 1; fi
 
   deploy-schools:
     needs: deploy-platform
@@ -328,7 +328,7 @@ jobs:
           SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
           PLATFORM_SETUP_TOKEN: ${{ secrets.PLATFORM_SETUP_TOKEN }}
           INTERNAL_SYNC_SECRET: ${{ secrets.INTERNAL_SYNC_SECRET }}
-          PLATFORM_BASE_URL: ${{ vars.PLATFORM_BASE_URL || 'https://pragnya.nasven.com' }}
+          PLATFORM_BASE_URL: ${{ vars.PLATFORM_BASE_URL || 'https://pragnya.school.nasven.com' }}
           RAZORPAY_KEY_ID: ${{ secrets.RAZORPAY_KEY_ID }}
           RAZORPAY_KEY_SECRET: ${{ secrets.RAZORPAY_KEY_SECRET }}
           FCM_SERVICE_ACCOUNT_JSON: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON }}
@@ -354,7 +354,7 @@ jobs:
           for slug in $(node -e "JSON.parse(require('fs').readFileSync('schools.json','utf8')).schools.filter(s=>s.mode==='dedicated').forEach(s=>console.log(s.slug))"); do
             ok=0
             for i in $(seq 1 12); do
-              if curl -sS --fail --connect-timeout 10 --max-time 20 "https://$slug.pragnya.nasven.com/api/health" > /dev/null 2>&1; then ok=1; break; fi
+              if curl -sS --fail --connect-timeout 10 --max-time 20 "https://$slug.school.nasven.com/api/health" > /dev/null 2>&1; then ok=1; break; fi
               sleep 10
             done
             if [ "$ok" -eq 1 ]; then echo "$slug: healthy"; else echo "::error::$slug healthy nahi hua"; failed="$failed $slug"; fi

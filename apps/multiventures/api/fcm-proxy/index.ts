@@ -352,7 +352,7 @@ app.post('/test-notification', async (c) => {
         },
         webpush: {
           fcmOptions: {
-            link: c.env.APP_BASE_URL || 'https://pragnya.nasven.com'
+            link: c.env.APP_BASE_URL || 'https://pragnya.school.nasven.com'
           }
         }
       };

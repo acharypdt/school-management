@@ -146,7 +146,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ),
               const SizedBox(height: 6),
               const Text(
-                'मल्टी-टेनेंट सपोर्ट: डिफ़ॉल्ट रूप से pragnya.nasven.com पर कनेक्ट होता है। यदि आपके विद्यालय का अपना कस्टम/डेडिकेटेड सबडोमेन है तो यहाँ बदलें।',
+                'मल्टी-टेनेंट सपोर्ट: डिफ़ॉल्ट रूप से pragnya.school.nasven.com पर कनेक्ट होता है। यदि आपके विद्यालय का अपना कस्टम/डेडिकेटेड सबडोमेन है तो यहाँ बदलें।',
                 style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
               ),
               const SizedBox(height: 16),
@@ -154,7 +154,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 controller: serverCtrl,
                 decoration: InputDecoration(
                   labelText: 'पोर्टल बेस URL',
-                  hintText: 'https://pragnya.nasven.com',
+                  hintText: 'https://pragnya.school.nasven.com',
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                   prefixIcon: const Icon(Icons.link),
                   isDense: true,

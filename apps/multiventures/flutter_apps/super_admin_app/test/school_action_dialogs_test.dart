@@ -136,7 +136,7 @@ const SchoolModel _school = SchoolModel(
       createdAt: '2026-01-01',
       provisioningStatus: 'live',
       dedicatedSlug: 'test',
-      dedicatedDomain: 'test.pragnya.nasven.com',
+      dedicatedDomain: 'test.school.nasven.com',
       d1DatabaseId: '',
       r2BucketName: '',
       kvNamespaceId: '',

@@ -38,7 +38,7 @@ const app = new Hono<{ Bindings: any }>().basePath('/api');
 app.use('*', cors());
 
 // Dedicated Worker Request Policy:
-// 1. Billing, Plugins, and Features routes are proxied to the central platform worker (pragnya.nasven.com).
+// 1. Billing, Plugins, and Features routes are proxied to the central platform worker (pragnya.school.nasven.com).
 // 2. SuperAdmin / Admin Console routes are strictly BLOCKED on dedicated school workers.
 app.use('*', async (c, next) => {
   const isDedicated = !!(c.env && (c.env.IS_DEDICATED_WORKER === 'true' || c.env.SCHOOL_ID));
@@ -49,7 +49,7 @@ app.use('*', async (c, next) => {
     if (path.startsWith('/api/admin')) {
       return c.json({
         success: false,
-        message: 'Super Admin कंसोल केवल केंद्रीय प्लेटफ़ॉर्म (pragnya.nasven.com) पर उपलब्ध है। Dedicated स्कूल वर्कर पर यह अनुमत नहीं है।',
+        message: 'Super Admin कंसोल केवल केंद्रीय प्लेटफ़ॉर्म (pragnya.school.nasven.com) पर उपलब्ध है। Dedicated स्कूल वर्कर पर यह अनुमत नहीं है।',
       }, 403);
     }
 
@@ -60,7 +60,7 @@ app.use('*', async (c, next) => {
       // platform tier refuses school roles outright (api/lib/auth.ts). Forwarding
       // the token therefore answered every authenticated billing call on a
       // dedicated worker with 401 -- verified live against
-      // yagyaashram.pragnya.nasven.com, where /api/billing/subscription returned
+      // yagyaashram.school.nasven.com, where /api/billing/subscription returned
       // 401 while /api/auth/me returned 200.
       //
       // So the proxy authenticates as the WORKER, not as the user, and the school
@@ -118,7 +118,7 @@ app.use('*', async (c, next) => {
       // dedicated worker asked", and a header could be swapped by any of them.
       const targetPath = `/api/internal/${encodeURIComponent(schoolId)}${path}`;
       const platformUrl = new URL(c.req.url);
-      platformUrl.hostname = 'pragnya.nasven.com';
+      platformUrl.hostname = 'pragnya.school.nasven.com';
       platformUrl.protocol = 'https:';
       platformUrl.pathname = targetPath;
 

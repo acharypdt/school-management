@@ -12,8 +12,8 @@
 // lives in this file's subject:
 //
 //   This function used to skip [the origin branch] and return the hardcoded
-//   apex. The app was therefore served from yagyaashram.pragnya.nasven.com while
-//   every request went to pragnya.nasven.com. The apex has no
+//   apex. The app was therefore served from yagyaashram.school.nasven.com while
+//   every request went to pragnya.school.nasven.com. The apex has no
 //   IS_DEDICATED_WORKER, so it ran the platform-tier branch of the login handler,
 //   which answers 403 USE_DEDICATED_DOMAIN. The app surfaced that message
 //   verbatim, it told the user to open the URL they were already on, and no
@@ -114,25 +114,25 @@ void main() {
   });
 
   group('setSchoolSubdomainOrDomain', () {
-    test('a bare slug becomes a subdomain of the platform domain', () async {
+    test('a bare slug becomes a subdomain of the school domain', () async {
       await AppConfig.setSchoolSubdomainOrDomain('dps');
       expect(
         await AppConfig.getActiveBaseUrl(),
-        'https://dps.${AppConfig.platformBaseDomain}',
+        'https://dps.${AppConfig.schoolBaseDomain}',
       );
     });
 
     test('a full subdomain is used as-is', () async {
-      await AppConfig.setSchoolSubdomainOrDomain('dps.pragnya.nasven.com');
+      await AppConfig.setSchoolSubdomainOrDomain('dps.school.nasven.com');
       expect(
         await AppConfig.getActiveBaseUrl(),
-        'https://dps.pragnya.nasven.com',
+        'https://dps.school.nasven.com',
       );
     });
 
     test('a school on a completely different domain is honoured', () async {
       // Enterprise schools run on their own domain. Treating anything that
-      // contains a dot as "must be under pragnya.nasven.com" would break them.
+      // contains a dot as "must be under pragnya.school.nasven.com" would break them.
       await AppConfig.setSchoolSubdomainOrDomain('portal.acme.edu');
       expect(await AppConfig.getActiveBaseUrl(), 'https://portal.acme.edu');
     });
@@ -158,10 +158,10 @@ void main() {
 
   group('getActiveHost', () {
     test('the host is extracted from a subdomain URL', () async {
-      await AppConfig.setCustomBaseUrl('https://dps.pragnya.nasven.com');
+      await AppConfig.setCustomBaseUrl('https://dps.school.nasven.com');
       expect(
         await AppConfig.getActiveHost(),
-        'dps.pragnya.nasven.com',
+        'dps.school.nasven.com',
         reason: 'this value is sent as the X-School-Domain header, so it must '
             'be the bare host with no scheme and no path',
       );
@@ -230,7 +230,7 @@ void main() {
     test('the platform default is https and has no trailing slash', () {
       // A trailing slash here would make every joined path a double slash, and
       // ApiClient strips only one.
-      expect(AppConfig.defaultApiBaseUrl, 'https://pragnya.nasven.com');
+      expect(AppConfig.defaultApiBaseUrl, 'https://pragnya.school.nasven.com');
       expect(AppConfig.defaultApiBaseUrl.endsWith('/'), isFalse);
     });
 

@@ -3,12 +3,12 @@
  *
  * Cloudflare Worker routes can only serve a hostname when a (proxied) DNS record exists
  * for it. The shared worker and dedicated-school workers deploy direct routes on
- * "*.pragnya.nasven.com", so if the "*.pragnya.nasven.com" DNS record is missing,
- * requests to <slug>.pragnya.nasven.com fail with DNS NXDOMAIN / Cloudflare error 1016
+ * "*.school.nasven.com", so if the "*.school.nasven.com" DNS record is missing,
+ * requests to <slug>.school.nasven.com fail with DNS NXDOMAIN / Cloudflare error 1016
  * and the provisioning health check never reports the dedicated worker as live (status
  * stays "pending" / "deploy ho raha hai").
  *
- * This script reads schools.json sharedWorker.domain (e.g. pragnya.nasven.com), derives the
+ * This script reads schools.json sharedWorker.domain (e.g. pragnya.school.nasven.com), derives the
  * Cloudflare zone (the parent domain, e.g. nasven.com), and creates a proxied wildcard A
  * record if it does not exist yet (or enables proxy on it if it was created grey-clouded).
  *
@@ -76,7 +76,7 @@ async function main() {
   const registry = JSON.parse(fs.readFileSync(REGISTRY_FILE, 'utf-8'));
   const domain = registry.sharedWorker && registry.sharedWorker.domain
     ? registry.sharedWorker.domain
-    : 'pragnya.nasven.com';
+    : 'pragnya.school.nasven.com';
   const zoneName = process.env.CLOUDFLARE_ZONE_NAME || deriveZoneName(domain);
   const wildcardName = '*.' + domain;
 

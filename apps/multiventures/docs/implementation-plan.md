@@ -240,7 +240,7 @@ These are blocked on a decision or on access I do not have.
 | Android upload keystores | In the working tree. Rotating them is a Play Console step. |
 | `npm audit` — 1 moderate + 1 high | `next` and `postcss`, both pre-existing. `npm audit fix --force` takes a breaking Next major. |
 | Deploy retry | `wrangler deploy` failed once with `fetch failed` (transient network) and passed on re-run. A retry wrapper is worth adding. |
-| Stale `da.pragnya.nasven.com` | Nothing to clean. The zone has a wildcard DNS record, so any subdomain with no worker behind it returns 522 — a randomly invented subdomain returns the identical 522, which is what proves it. |
+| Stale `da.school.nasven.com` | Nothing to clean. The zone has a wildcard DNS record, so any subdomain with no worker behind it returns 522 — a randomly invented subdomain returns the identical 522, which is what proves it. |
 | Verified authenticated portal, standing | Improved: the billing chain is now exercised end to end against the real modules, and the live Director login works. Still no *standing* authenticated check against a running preview, because a preview has no platform tier to authenticate against. |
 
 ## Closed since the last update
@@ -248,5 +248,5 @@ These are blocked on a decision or on access I do not have.
 | Item | Resolution |
 |---|---|
 | Test tenant `school813529` | My mistake, created against the live register endpoint. Worker, D1, R2 and KV deleted by hand — the deprovision endpoint returns 410 by design. |
-| "da" school, slug `admin` | It squatted on `admin.pragnya.nasven.com`, which is the **Super Admin console's own route** (worker `school-management-admin`). That is why `admin` was reserved in the first place. Verified dead before removal: 0 students, 0 teachers, 0 attendance, 1 user. Resources deleted; the console was a different worker and was untouched. |
+| "da" school, slug `admin` | It squatted on `admin.school.nasven.com`, which is the **Super Admin console's own route** (worker `school-management-admin`). That is why `admin` was reserved in the first place. Verified dead before removal: 0 students, 0 teachers, 0 attendance, 1 user. Resources deleted; the console was a different worker and was untouched. |
 | `yagya-db` | Empty D1, zero tables, no worker and no KV sibling. Deleted. |

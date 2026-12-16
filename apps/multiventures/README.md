@@ -10,9 +10,9 @@ Multi-tenant school management platform built on Cloudflare Workers.
 
 | Worker | Host | क्या serve करता है |
 |---|---|---|
-| Platform / control plane | `pragnya.nasven.com` | public website (Next.js `out/`), billing, provisioning, `/api/admin` |
-| School data plane | `<slug>.pragnya.nasven.com` | Director, Principal, Teacher, Staff, Parent, Student — उसी school का data |
-| Super Admin console | `admin.pragnya.nasven.com` | Super Admin Flutter app + `/api/admin` |
+| Platform / control plane | `pragnya.school.nasven.com` | public website (Next.js `out/`), billing, provisioning, `/api/admin` |
+| School data plane | `<slug>.school.nasven.com` | Director, Principal, Teacher, Staff, Parent, Student — उसी school का data |
+| Super Admin console | `admin.school.nasven.com` | Super Admin Flutter app + `/api/admin` |
 
 ### दोनों tiers आपस में exclusive हैं
 
@@ -57,14 +57,14 @@ fail-closed बनाता है।
 ### Routing
 
 हर worker का **explicit** `[[routes]`** है — कोई wildcard नहीं।
-`pragnya.nasven.com/*` सिर्फ apex पर, `<slug>.pragnya.nasven.com/*` सिर्फ उस
-school पर, `admin.pragnya.nasven.com/*` सिर्फ admin console पर।
+`pragnya.school.nasven.com/*` सिर्फ apex पर, `<slug>.school.nasven.com/*` सिर्फ उस
+school पर, `admin.school.nasven.com/*` सिर्फ admin console पर।
 
 Wildcard इसलिए हटाया गया क्योंकि platform worker के पास website के assets हैं:
 wildcard होने पर कोई भी unclaimed school subdomain **marketing website** दिखाता
 था। अब ऐसा subdomain Cloudflare का error देता है — सही जवाब।
 
-> DNS me `*.pragnya.nasven.com` wildcard **zaroor** hai, route nahi. Isliye koi bhi
+> DNS me `*.school.nasven.com` wildcard **zaroor** hai, route nahi. Isliye koi bhi
 > unclaimed subdomain (jaise `da.`) 522 deta hai — jo sahi jawab hai, orphan nahi.
 > Confirm karne ka tareeka: ek bilkul random subdomain bhi bilkul wahi 522 deta hai.
 > Agar wo 522 na deta, to koi stale resource hota jo clean up karna hota.
@@ -316,5 +316,5 @@ toh jis school ke paas data already hai use repair ke liye
   4. sender: school config सक्रिय हो तो वह, वरना platform default pragnya@navasanganakah.com।
 
 ### ज़रूरी शर्त (Cloudflare Email Routing)
-- SEND_EMAIL binding Cloudflare Email Routing पर निर्भर है। zone pragnya.nasven.com पर Email Routing सक्षम और sender verified होना चाहिए (उदा. no-reply@pragnya.nasven.com), वरना SEND_EMAIL.send() विफल होगा।
+- SEND_EMAIL binding Cloudflare Email Routing पर निर्भर है। zone pragnya.school.nasven.com पर Email Routing सक्षम और sender verified होना चाहिए (उदा. no-reply@pragnya.school.nasven.com), वरना SEND_EMAIL.send() विफल होगा।
 - किसी स्कूल का business-domain sender (उदा. no-reply@school.in) तभी काम करेगा जब वह डोमेन Email Routing में verified हो (या उस sender को अधिकृत किया गया हो)।

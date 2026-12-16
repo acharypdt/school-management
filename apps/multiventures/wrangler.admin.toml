@@ -1,12 +1,12 @@
 # =============================================================================
-# Super Admin Console — Dedicated Worker (admin.pragnya.nasven.com)
+# Super Admin Console — Dedicated Worker (admin.school.nasven.com)
 #
 # Serves the Flutter web Super Admin app (flutter_apps/super_admin_app)
 # as static assets + the full platform API (api/index.ts), so /api/admin/*
 # works on the same origin (no CORS issues for the Flutter app).
 #
-# This worker owns admin.pragnya.nasven.com outright. It used to rely on winning
-# a precedence contest against the platform worker's `*.pragnya.nasven.com/*`
+# This worker owns admin.school.nasven.com outright. It used to rely on winning
+# a precedence contest against the platform worker's `*.pragnya.school.nasven.com/*`
 # wildcard; that wildcard is gone (see wrangler.toml), so the route below is the
 # only thing serving this host and does not have to out-rank anything.
 #
@@ -24,6 +24,11 @@ compatibility_flags = ["nodejs_compat"]
 # Super Admin console domain — the platform worker no longer holds a wildcard, so
 # this host is claimed outright.
 [[routes]]
+pattern = "admin.school.nasven.com"
+custom_domain = true
+
+# Legacy host — unified entry isey 308 se admin.school.nasven.com par bhejta hai.
+[[routes]]
 pattern = "admin.pragnya.nasven.com"
 custom_domain = true
 
@@ -36,7 +41,7 @@ not_found_handling = "single-page-application"
 
 [vars]
 ENVIRONMENT = "production"
-APP_BASE_URL = "https://admin.pragnya.nasven.com"
+APP_BASE_URL = "https://admin.school.nasven.com"
 
 # Postgres data plane — same Neon database (`pragnya`) and DATABASE_URL secret
 # as the platform worker, so the Super Admin console manages the real tenants.

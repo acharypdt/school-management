@@ -1,6 +1,6 @@
 // api/lib/provisioning.ts
 // Shared helper for provisioning dedicated Cloudflare Workers.
-// Every school gets its own dedicated worker (D1/R2/KV + <slug>.pragnya.nasven.com),
+// Every school gets its own dedicated worker (D1/R2/KV + <slug>.school.nasven.com),
 // regardless of plan. Used by billing (payment activation) and admin
 // (auto-provision on create/approve/plan-assign + manual provision retry).
 
@@ -23,10 +23,10 @@ export function sanitizeSlug(s: string): string {
  * Slugs the platform owns. A school may never claim one of these.
  *
  * WHY THIS EXISTS
- * Every dedicated school gets `<slug>.pragnya.nasven.com`, and its generated
+ * Every dedicated school gets `<slug>.school.nasven.com`, and its generated
  * wrangler config declares that route. A school registered with slug `admin`
  * therefore produced `wrangler-admin.toml` claiming
- * `admin.pragnya.nasven.com/*`, which the Super Admin console worker already
+ * `admin.school.nasven.com/*`, which the Super Admin console worker already
  * owns. `scripts/deploy-dedicated.mjs` then aborted with
  *
  *     Can't deploy routes that are assigned to another worker.
@@ -177,7 +177,7 @@ export async function provisionDedicatedWorker(
     return { ok: false, status: 'error', error: 'अमान्य slug: ' + slug };
   }
 
-  const domain = String(opts.domain || (slug + '.pragnya.nasven.com')).trim().toLowerCase();
+  const domain = String(opts.domain || (slug + '.school.nasven.com')).trim().toLowerCase();
   if (!/^[a-z0-9.-]+$/.test(domain)) {
     return { ok: false, status: 'error', error: 'अमान्य डोमेन: ' + domain };
   }

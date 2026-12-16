@@ -9,7 +9,7 @@ export function getRequestOrigin(c: any, env?: any): string {
   try {
     return new URL(c.req.url).origin;
   } catch (e) {
-    return 'https://pragnya.nasven.com';
+    return 'https://pragnya.school.nasven.com';
   }
 }
 
@@ -137,7 +137,7 @@ export async function sendWelcomeEmail(env: any, input: WelcomeEmailInput): Prom
   const schoolName = input.schoolName || 'आपका स्कूल';
   const days = input.trialDays || 7;
   const pending = input.portalPending !== false;
-  const platformUrl = input.platformUrl || 'https://pragnya.nasven.com';
+  const platformUrl = input.platformUrl || 'https://pragnya.school.nasven.com';
   const htmlName = escapeHtml(name);
   const htmlSchoolName = escapeHtml(schoolName);
   const htmlPortalUrl = escapeHtml(input.portalUrl || '');

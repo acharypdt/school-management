@@ -19,12 +19,12 @@ export interface TrialProcessResult {
 }
 
 function resolveBillingUrl(school: any, env?: any): string {
-  const baseDomain = env && env.APP_BASE_URL ? env.APP_BASE_URL : 'https://pragnya.nasven.com';
+  const baseDomain = env && env.APP_BASE_URL ? env.APP_BASE_URL : 'https://pragnya.school.nasven.com';
   if (school && school.custom_domain) {
     return `https://${school.custom_domain}/?tab=billing`;
   }
   if (school && school.subdomain) {
-    return `https://${school.subdomain}.pragnya.nasven.com/?tab=billing`;
+    return `https://${school.subdomain}.school.nasven.com/?tab=billing`;
   }
   return `${baseDomain}/?tab=billing`;
 }

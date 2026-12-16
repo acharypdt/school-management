@@ -221,7 +221,7 @@ const dedicatedEnv = (db) => ({
   ENVIRONMENT: 'production',
   AUTH_SECRET: DEDICATED_AUTH_SECRET,
   INTERNAL_SYNC_SECRET: 'fleet-internal-secret-0123456789abcdef',
-  APP_BASE_URL: 'https://' + SCHOOL_ID + '.pragnya.nasven.com',
+  APP_BASE_URL: 'https://' + SCHOOL_ID + '.school.nasven.com',
   DB: db,
   // No SEND_EMAIL binding: api/lib/email.ts short-circuits every send when the
   // binding is absent, so this path cannot send anything even if it tried.
