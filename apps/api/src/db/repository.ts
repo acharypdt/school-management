@@ -322,6 +322,8 @@ export interface Repository {
   /** Naya enrolled student banao; admission number school me unique rakho. */
   createStudent(student: SchoolStudent): Promise<SchoolStudent>;
   findStudentById(schoolSubdomain: string, studentId: string): Promise<SchoolStudent | null>;
+  /** Bulk validation ke liye: kai ids ek query me (tenant-scoped). */
+  listStudentsByIds(schoolSubdomain: string, studentIds: string[]): Promise<SchoolStudent[]>;
   findStudentByAdmissionNo(
     schoolSubdomain: string,
     admissionNo: string
@@ -1340,6 +1342,29 @@ export class DrizzleRepository implements Repository {
       return rows[0] ? toStudent(rows[0]) : null;
     } catch (error) {
       if (isInvalidTextRepresentation(error)) return null;
+      throw error;
+    }
+  }
+
+  async listStudentsByIds(
+    schoolSubdomain: string,
+    studentIds: string[]
+  ): Promise<SchoolStudent[]> {
+    if (studentIds.length === 0) return [];
+    try {
+      const rows = await this.db
+        .select()
+        .from(students)
+        .where(
+          and(
+            eq(students.schoolSubdomain, normalizeSubdomain(schoolSubdomain)),
+            inArray(students.id, studentIds)
+          )
+        );
+      return rows.map(toStudent);
+    } catch (error) {
+      // Koi id uuid format me nahi -> query invalid text dega; use "koi nahi mila" samjho.
+      if (isInvalidTextRepresentation(error)) return [];
       throw error;
     }
   }

@@ -286,6 +286,17 @@ export class FakeRepository implements Repository {
     );
   }
 
+  async listStudentsByIds(
+    schoolSubdomain: string,
+    studentIds: string[]
+  ): Promise<SchoolStudent[]> {
+    const target = normalizeSubdomain(schoolSubdomain);
+    const wanted = new Set(studentIds);
+    return this.students.filter(
+      (student) => student.schoolSubdomain === target && wanted.has(student.id)
+    );
+  }
+
   async findStudentByAdmissionNo(
     schoolSubdomain: string,
     admissionNo: string
