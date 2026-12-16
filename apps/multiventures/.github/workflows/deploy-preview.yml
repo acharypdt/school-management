@@ -13,7 +13,7 @@ name: Deploy Preview (branch preview of the production Worker)
 # staging environments and not for branch testing, and which needed two
 # workarounds that only existed because it was a separate Worker:
 #
-#   - `routes = []`, otherwise the env inherited `pragnya.nasven.com/*` and
+#   - `routes = []`, otherwise the env inherited `pragnya.school.nasven.com/*` and
 #     deployed over production's route.
 #   - SEND_EMAIL was bound, which let anyone with the URL send real email from
 #     the real domain.

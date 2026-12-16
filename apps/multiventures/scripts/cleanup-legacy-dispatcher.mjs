@@ -2,14 +2,14 @@
  * Pragnya Mitra — cleanup legacy WfP dispatcher worker and routes (idempotent).
  *
  * When transitioning from Workers for Platforms to direct dedicated workers,
- * Cloudflare blocks deploying the shared worker with "*.pragnya.nasven.com/*"
+ * Cloudflare blocks deploying the shared worker with "*.school.nasven.com/*"
  * if the legacy "school-management-dispatcher" is still bound to that route.
  *
  * This script:
  *   1. Finds the zone id for nasven.com.
  *   2. Lists worker routes in that zone.
  *   3. Deletes any route assigned to "school-management-dispatcher" or
- *      routes for "*.pragnya.nasven.com/*" pointing to the old dispatcher.
+ *      routes for "*.school.nasven.com/*" pointing to the old dispatcher.
  *   4. Deletes the legacy dispatcher worker service if it exists.
  *   5. Deletes the legacy dispatch namespace if it exists.
  *
@@ -65,7 +65,7 @@ function deriveZoneName(domain) {
 async function main() {
   const accountId = envOrThrow('CLOUDFLARE_ACCOUNT_ID');
 
-  let domain = 'pragnya.nasven.com';
+  let domain = 'pragnya.school.nasven.com';
   if (fs.existsSync(REGISTRY_FILE)) {
     try {
       const registry = JSON.parse(fs.readFileSync(REGISTRY_FILE, 'utf-8'));

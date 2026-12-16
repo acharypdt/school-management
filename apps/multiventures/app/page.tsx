@@ -7,7 +7,7 @@ export default function HomePage() {
     .map((s: any) => ({
       slug: String(s.slug || ''),
       name: String(s.name || s.slug || 'स्कूल'),
-      domain: String(s.domain || (s.slug + '.pragnya.nasven.com')),
+      domain: String(s.domain || (s.slug + '.school.nasven.com')),
     }));
 
   return <LandingPage schools={schools} />;

@@ -229,7 +229,7 @@ function fakeDb(initialRows, opts = {}) {
             return {
               id: SCHOOL_ID, status: 'Active', registration_status: 'Approved',
               deleted_at: null, provisioning_status: 'live', dedicated_slug: 'test',
-              dedicated_domain: SCHOOL_ID + '.pragnya.nasven.com',
+              dedicated_domain: SCHOOL_ID + '.school.nasven.com',
             };
           }
           if (/FROM school_profile/i.test(sql)) {
@@ -273,7 +273,7 @@ function dedicatedEnv(db) {
     ENVIRONMENT: 'production',
     AUTH_SECRET,
     INTERNAL_SYNC_SECRET: INTERNAL_SECRET,
-    APP_BASE_URL: 'https://' + SCHOOL_ID + '.pragnya.nasven.com',
+    APP_BASE_URL: 'https://' + SCHOOL_ID + '.school.nasven.com',
     DB: db,
   };
 }
@@ -463,7 +463,7 @@ function envAfterSync(platformStatus) {
     schoolTenants: {
       id: SCHOOL_ID, school_name: 'Test School', status: 'Active',
       registration_status: 'Approved', provisioning_status: 'live',
-      dedicated_slug: 'test', dedicated_domain: SCHOOL_ID + '.pragnya.nasven.com',
+      dedicated_slug: 'test', dedicated_domain: SCHOOL_ID + '.school.nasven.com',
     },
   };
   globalThis.fetch = async (input, init) => {

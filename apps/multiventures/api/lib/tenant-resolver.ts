@@ -32,7 +32,7 @@ export interface ResolvedTenant {
  * Extract domain, subdomain, slug, or explicit schoolId from request headers, URL, or query.
  */
 export function extractHostDetails(c: any): HostDetails {
-  const baseDomain = String((c.env && (c.env.BASE_DOMAIN || c.env.DISPATCH_BASE_DOMAIN)) || 'pragnya.nasven.com').toLowerCase();
+  const baseDomain = String((c.env && (c.env.BASE_DOMAIN || c.env.DISPATCH_BASE_DOMAIN)) || 'school.nasven.com').toLowerCase();
 
   // Header priority: X-School-Domain > X-Forwarded-Host > Host > URL hostname
   const explicitDomain = c.req.header('X-School-Domain') || c.req.header('x-school-domain') || null;
@@ -58,10 +58,10 @@ export function extractHostDetails(c: any): HostDetails {
   let subdomain: string | null = null;
   let customDomain: string | null = null;
 
-  // Check if candidateHost is a subdomain of baseDomain (e.g. greenwood.pragnya.nasven.com)
+  // Check if candidateHost is a subdomain of baseDomain (e.g. greenwood.school.nasven.com)
   if (cleanHost.endsWith('.' + baseDomain)) {
     const sub = cleanHost.slice(0, -(baseDomain.length + 1)).split('.').pop() || '';
-    if (sub && sub !== 'www' && sub !== 'api') {
+    if (sub && sub !== 'www' && sub !== 'api' && sub !== 'pragnya' && sub !== 'admin') {
       subdomain = sub;
     }
   } else if (cleanHost !== baseDomain && cleanHost !== 'localhost' && cleanHost !== '127.0.0.1') {
@@ -87,7 +87,7 @@ export function extractHostDetails(c: any): HostDetails {
 export async function resolveTenantFromDB(db: any, host: HostDetails, env?: any): Promise<ResolvedTenant | null> {
   if (!db) return null;
 
-  const baseDomain = String((env && (env.BASE_DOMAIN || env.DISPATCH_BASE_DOMAIN)) || 'pragnya.nasven.com').toLowerCase();
+  const baseDomain = String((env && (env.BASE_DOMAIN || env.DISPATCH_BASE_DOMAIN)) || 'school.nasven.com').toLowerCase();
 
   const searchId = host.schoolId || null;
   const searchSlug = host.slug ? host.slug.toLowerCase() : null;
@@ -166,7 +166,7 @@ export async function resolveTenantFromDB(db: any, host: HostDetails, env?: any)
 export async function resolveTenant(c: any): Promise<ResolvedTenant> {
   const env = c && c.env;
   const isDedicated = !!(env && (env.IS_DEDICATED_WORKER === 'true' || env.SCHOOL_ID));
-  const baseDomain = String((env && (env.BASE_DOMAIN || env.DISPATCH_BASE_DOMAIN)) || 'pragnya.nasven.com').toLowerCase();
+  const baseDomain = String((env && (env.BASE_DOMAIN || env.DISPATCH_BASE_DOMAIN)) || 'school.nasven.com').toLowerCase();
 
   if (isDedicated && env.SCHOOL_ID) {
     const slug = env.SCHOOL_SLUG || '';

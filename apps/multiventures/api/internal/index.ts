@@ -113,7 +113,7 @@ async function authorizeInternalRequest(
 // that broke the moment the two tiers were made mutually exclusive: a school role is
 // valid only on its dedicated worker, and the platform tier refuses school roles, so
 // every authenticated billing call on a dedicated school answered 401. Verified live
-// on yagyaashram.pragnya.nasven.com: /api/auth/me 200, /api/billing/subscription 401.
+// on yagyaashram.school.nasven.com: /api/auth/me 200, /api/billing/subscription 401.
 //
 // So the dedicated worker now signs the request as ITSELF (M2M) and does not forward
 // a user credential at all. The platform therefore decides the answer from its own
@@ -339,7 +339,7 @@ internalApp.post('/provisioning/record', async (c) => {
 
   const now = new Date().toISOString();
   const subdomain = slug;
-  const contactEmail = 'admin@' + slug + '.pragnya.nasven.com';
+  const contactEmail = 'admin@' + slug + '.school.nasven.com';
   // Upsert: अगर school_tenants row मौजूद नहीं है (जैसे स्कूल normal registration
   // path से बाहर बना हो) तो भी record बन जाता है — silent no-op से बचने के लिए।
   await db.prepare(

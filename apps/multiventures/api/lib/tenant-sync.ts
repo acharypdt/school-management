@@ -1,5 +1,5 @@
 // api/lib/tenant-sync.ts
-// Helper to synchronize tenant data from central platform (pragnya.nasven.com) into
+// Helper to synchronize tenant data from central platform (pragnya.school.nasven.com) into
 // the dedicated school worker's local D1 database.
 
 import { getDB } from '../db';
@@ -28,7 +28,7 @@ export async function syncTenantFromPlatform(c: any, targetSchoolId?: string): P
   }
 
   try {
-    const platformBase = String((env && (env.PLATFORM_BASE_URL || env.PLATFORM_API_URL)) || 'https://pragnya.nasven.com').replace(/\/+$/, '');
+    const platformBase = String((env && (env.PLATFORM_BASE_URL || env.PLATFORM_API_URL)) || 'https://pragnya.school.nasven.com').replace(/\/+$/, '');
     const syncPath = '/api/internal/tenant-sync/' + encodeURIComponent(schoolId);
     // Sign the request: the static secret alone is replayable, this is not.
     const authHeaders = await buildInternalAuthHeaders({
@@ -63,7 +63,7 @@ export async function syncTenantFromPlatform(c: any, targetSchoolId?: string): P
           '',
           'CBSE',
           '',
-          'admin@' + (env.SCHOOL_SLUG || 'school') + '.pragnya.nasven.com',
+          'admin@' + (env.SCHOOL_SLUG || 'school') + '.school.nasven.com',
           '',
           '',
           'परिसर',

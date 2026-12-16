@@ -1,9 +1,9 @@
 name: Deploy Super Admin Console (Flutter Web → Cloudflare Worker)
 
 # Builds the Super Admin Flutter web app and deploys it as a dedicated
-# Cloudflare Worker with static assets on admin.pragnya.nasven.com.
+# Cloudflare Worker with static assets on admin.school.nasven.com.
 #
-# Worker config: wrangler.admin.toml (route admin.pragnya.nasven.com/* takes
+# Worker config: wrangler.admin.toml (route admin.school.nasven.com/* takes
 # precedence over the platform wildcard in wrangler.toml).
 
 on:
@@ -76,7 +76,7 @@ jobs:
       - name: Verify Flutter web build output
         run: test -f flutter_apps/super_admin_app/build/web/index.html
 
-      - name: Deploy Super Admin Worker (admin.pragnya.nasven.com)
+      - name: Deploy Super Admin Worker (admin.school.nasven.com)
         uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -123,7 +123,7 @@ jobs:
           ok=0
           for i in 1 2 3 4 5 6 7 8 9 10; do
             echo "--- health check attempt $i ---"
-            RESP=$(curl -sS --connect-timeout 10 --max-time 20 "https://admin.pragnya.nasven.com/api/health" || true)
+            RESP=$(curl -sS --connect-timeout 10 --max-time 20 "https://admin.school.nasven.com/api/health" || true)
             echo "$RESP"
             if echo "$RESP" | grep -q '"status":"online"'; then
               ok=1

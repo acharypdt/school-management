@@ -17,7 +17,7 @@ trigger: always_on
 > |---|---|
 > | **प्रोडक्ट नाम** | Pragnya Mitra School Management System |
 > | **ब्रांड शॉर्ट नेम** | Pragnya Mitra |
-> | **प्लेटफ़ॉर्म URL** | pragnya.nasven.com |
+> | **प्लेटफ़ॉर्म URL** | pragnya.school.nasven.com |
 > | **कंपनी** | NavaSanganakah Multiventures |
 > | **GitHub Repo** | NavaSanganakah-Multiventures/school-management |
 > | **डेटाबेस** | Cloudflare D1 (Shared + Dedicated) |
@@ -43,14 +43,14 @@ trigger: always_on
    - कोर कोड में कभी भी `if (schoolName === 'DPS')` जैसे हार्डकोडेड कंडीशन्स नहीं लगाने हैं।
 3. **हर स्कूल के लिए Dedicated Worker (Dedicated-by-Default):**
    - **हर स्कूल** (चाहे Trial, Starter, Pro या Enterprise) का अपना dedicated Cloudflare Worker (`school-management-[slug]`), अपना D1 डेटाबेस (`[slug]-db`), अलग R2 बकेट और अलग KV नेमस्पेस होता है।
-   - Shared/Main worker (`pragnya.nasven.com`) सिर्फ़ **कंट्रोल प्लेन** (SuperAdmin + School Director) और **wildcard fallback** (pending/unprovisioned स्कूल) के रूप में रहता है। डेटा सुरक्षा हर स्कूल के अलग D1 से physically ensured होती है।
+   - Shared/Main worker (`pragnya.school.nasven.com`) सिर्फ़ **कंट्रोल प्लेन** (SuperAdmin + School Director) और **wildcard fallback** (pending/unprovisioned स्कूल) के रूप में रहता है। डेटा सुरक्षा हर स्कूल के अलग D1 से physically ensured होती है।
    - Plan अब सिर्फ़ **features/limits** तय करता है (students/staff/modules), **provisioning नहीं** — `dedicatedWorker` फ़्लैग अब गेट नहीं है।
 4. **कंट्रोल प्लेन बनाम डेटा प्लेन का सख्त अलगाव (Strict Separation):**
    - **कंट्रोल प्लेन (Main Platform Worker):** केवल **SuperAdmin** और **School Director**। यहाँ स्कूल रजिस्ट्रेशन, बिलिंग, सब्सक्रिप्शन अप्रूवल और ग्लोबल प्लगइन कैटलॉग मैनेज होता है।
    - **डेटा प्लेन (Dedicated School Worker):** केवल **Director, Principal, Teacher, Staff, Student**। 
    - ⚠️ **सख्त नियम:** Dedicated School Worker में **SuperAdmin का कोई रोल नहीं होगा**। स्कूल का ऑपरेशनल डेटा पूरी तरह प्राइवेट रहेगा।
 5. **Dedicated Direct Workers (प्रति-स्कूल routes):**
-   - सभी स्कूलों को Cloudflare **plain dedicated Workers** के रूप में provision किया जाता है। हर worker का अपना `[[routes]]` (`<slug>.pragnya.nasven.com/*`) होता है, जो सीधे उसी school worker को serve करता है — कोई अलग routing layer नहीं।
+   - सभी स्कूलों को Cloudflare **plain dedicated Workers** के रूप में provision किया जाता है। हर worker का अपना `[[routes]]` (`<slug>.school.nasven.com/*`) होता है, जो सीधे उसी school worker को serve करता है — कोई अलग routing layer नहीं।
    - हर school worker के अपने bindings (D1/R2/KV) और अपने secrets होते हैं — full tenant isolation, clean worker list और per-tenant usage tracking मिलती है।
 
 ---
@@ -227,11 +227,11 @@ export const PLUGINS_REGISTRY: FrontendPlugin[] = [
 
 > [!IMPORTANT]
 > **Dedicated-by-default production migration COMPLETE (2026-09-24)।** सभी schools अपने-अपने
-> dedicated worker पर **live** हैं और `<slug>.pragnya.nasven.com` सभी 200 return करते हैं:
-> - `vidyasetu` → `vidyasetu.pragnya.nasven.com`
-> - `a` (Maa karma) → `a.pragnya.nasven.com`
-> - `yagya-pragnya` (yagya ashram) → `yagya-pragnya.pragnya.nasven.com`
-> - Shared worker `pragnya.nasven.com` सिर्फ़ **control plane + wildcard fallback** के रूप में live है।
+> dedicated worker पर **live** हैं और `<slug>.school.nasven.com` सभी 200 return करते हैं:
+> - `vidyasetu` → `vidyasetu.school.nasven.com`
+> - `a` (Maa karma) → `a.school.nasven.com`
+> - `yagya-pragnya` (yagya ashram) → `yagya-pragnya.school.nasven.com`
+> - Shared worker `pragnya.school.nasven.com` सिर्फ़ **control plane + wildcard fallback** के रूप में live है।
 > - हर dedicated worker का अपना D1 (`school-management-<slug>-db`), R2 (`school-management-<slug>-media`),
 >   KV (`school-management-<slug>-config`) और अपना `[[routes]]` provisioned है।
 
@@ -263,7 +263,7 @@ export const PLUGINS_REGISTRY: FrontendPlugin[] = [
 2. **`X-School-Id` हेडर का दायरा:**
    - `X-School-Id` हेडर का उपयोग केवल और केवल **SuperAdmin** ही मेन प्लेटफॉर्म वर्कर पर कर सकता है। सामान्य यूजर्स या डेडिकेटेड वर्कर्स पर यह हेडर स्वीकार्य नहीं होगा।
 3. **Control Plane रूट्स की प्रॉक्सी (Proxy to Pragnya):**
-   - Dedicated Worker पर आने वाली बिलिंग (`/api/billing/*`), सब्सक्रिप्शन, और ग्लोबल प्लगइन कैटलॉग की रिक्वेस्ट स्वचालित रूप से मुख्य वर्कर (`https://pragnya.nasven.com`) को प्रॉक्सी होंगी।
+   - Dedicated Worker पर आने वाली बिलिंग (`/api/billing/*`), सब्सक्रिप्शन, और ग्लोबल प्लगइन कैटलॉग की रिक्वेस्ट स्वचालित रूप से मुख्य वर्कर (`https://pragnya.school.nasven.com`) को प्रॉक्सी होंगी।
 
 ---
 

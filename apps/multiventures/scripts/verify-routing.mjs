@@ -3,28 +3,28 @@
 //
 // Guards the hostname routing contract:
 //
-//   pragnya.nasven.com          -> the public WEBSITE (Next.js static export)
-//   <slug>.pragnya.nasven.com   -> that school's Flutter portal
-//   admin.pragnya.nasven.com    -> the Super Admin console
+//   pragnya.school.nasven.com          -> the public WEBSITE (Next.js static export)
+//   <slug>.school.nasven.com   -> that school's Flutter portal
+//   admin.school.nasven.com    -> the Super Admin console
 //
 // and nothing else. Specifically: the website must never be reachable on a
 // subdomain that belongs to a school.
 //
 // WHY THIS NEEDS A GUARD
 //
-// wrangler.toml used to route the platform worker on `*.pragnya.nasven.com/*`
+// wrangler.toml used to route the platform worker on `*.school.nasven.com/*`
 // with a comment describing it as a fallback for unclaimed subdomains. That
 // fallback was the defect. Because the platform worker's static assets are the
 // marketing website, every school subdomain without a deployed dedicated worker
 // rendered the 84 KB landing page. Verified in production before the fix:
 //
-//   pragnya.nasven.com            -> website            (intended)
+//   pragnya.school.nasven.com            -> website            (intended)
 //   school795082.pragnya...       -> school app         (intended)
 //   school813529.pragnya...       -> WEBSITE            (trial, unprovisioned)
 //   a-random-unclaimed-slug...   -> WEBSITE            (does not exist)
 //
 // Registration is instant-trial, so POST /api/auth/register hands the customer
-// `https://<slug>.pragnya.nasven.com` immediately, while the dedicated worker
+// `https://<slug>.school.nasven.com` immediately, while the dedicated worker
 // only exists after the next deploy. In that window their own "portal" link
 // showed them the marketing site, and its /api/config reported the platform
 // placeholder tenant `school-01` rather than their school.
@@ -110,7 +110,7 @@ function wildcardHosts(patterns) {
   return patterns.filter((p) => hostOf(p).includes('*')).map(hostOf);
 }
 
-const APEX = 'pragnya.nasven.com';
+const APEX = 'pragnya.school.nasven.com';
 const BASE_DOMAIN = 'nasven.com';
 
 let knownIssues = 0;
@@ -283,7 +283,7 @@ console.log('\nRouting contract verification\n');
 // The second was what this repo had, and it is the model Cloudflare's own
 // comparison page recommends against for branch testing. It also forced two
 // workarounds that existed only because it was a separate Worker: `routes = []`
-// so the env would not claim `pragnya.nasven.com/*`, and a `send_email` binding
+// so the env would not claim `pragnya.school.nasven.com/*`, and a `send_email` binding
 // that let anyone with the preview URL send real email from the real domain.
 // A Preview takes no zone routes and no cron triggers, so neither is expressible.
 {

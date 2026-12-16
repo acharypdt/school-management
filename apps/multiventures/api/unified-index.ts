@@ -3,9 +3,12 @@
  *
  * Host ke hisaab se request sahi app ko jaati hai:
  *   api.school.nasven.com        → root app API (apps/api, Drizzle) — admission platform
- *   pragnya.nasven.com           → MV platform API (public site assets ke saath)
- *   admin.pragnya.nasven.com     → MV API (Super Admin Flutter assets ke saath)
- *   <slug>.pragnya.nasven.com    → MV API (school Flutter assets, SCHOOL_ID pin)
+ *   pragnya.school.nasven.com           → MV platform API (public site assets ke saath)
+ *   admin.school.nasven.com     → MV API (Super Admin Flutter assets ke saath)
+ *   <slug>.school.nasven.com    → MV API (school Flutter assets, SCHOOL_ID pin)
+ *
+ * Legacy pragnya.nasven.com hosts (aur unke subdomains) par aane wali har
+ * request 308 se corresponding school.nasven.com host par redirect hoti hai.
  *
  * Dono apps ek hi Neon database (root DATABASE_URL) par chalte hain; MV ke
  * students/exams merged superset tables hain (db_migrations_postgres/).
@@ -20,6 +23,18 @@ type RootApp = ReturnType<typeof createRootApp>;
 
 const ROOT_API_HOST = 'api.school.nasven.com';
 
+/** Purane pragnya.nasven.com hosts ko naye school.nasven.com hosts par map karta hai. */
+function legacyTargetHost(hostname: string): string | null {
+  if (hostname === 'pragnya.nasven.com') return 'pragnya.school.nasven.com';
+  if (hostname === 'admin.pragnya.nasven.com') return 'admin.school.nasven.com';
+  const suffix = '.pragnya.nasven.com';
+  if (hostname.endsWith(suffix)) {
+    const slug = hostname.slice(0, -suffix.length);
+    if (slug && !slug.includes('.')) return `${slug}.school.nasven.com`;
+  }
+  return null;
+}
+
 let cachedRoot: { env: unknown; app: RootApp } | null = null;
 
 function getRootApp(env: unknown): RootApp {
@@ -31,7 +46,14 @@ function getRootApp(env: unknown): RootApp {
 
 export default {
   fetch(request: Request, env: any, ctx: any): Response | Promise<Response> {
-    const hostname = new URL(request.url).hostname.toLowerCase();
+    const url = new URL(request.url);
+    const hostname = url.hostname.toLowerCase();
+    const legacyHost = legacyTargetHost(hostname);
+    if (legacyHost) {
+      url.hostname = legacyHost;
+      // 308: method + body preserve rakhta hai (purani API calls bhi kaam karti rahengi).
+      return Response.redirect(url.toString(), 308);
+    }
     if (hostname === ROOT_API_HOST) {
       return getRootApp(env).fetch(request, env as RootEnv, ctx);
     }

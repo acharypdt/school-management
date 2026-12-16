@@ -5,19 +5,19 @@ compatibility_flags = ["nodejs_compat"]
 
 # THE PUBLIC WEBSITE IS ONLY HERE. This route is deliberately apex-only.
 #
-# This used to be the wildcard `*.pragnya.nasven.com/*`, described in a comment
+# This used to be the wildcard `*.pragnya.school.nasven.com/*`, described in a comment
 # as a fallback for unclaimed subdomains. The fallback was the problem: this
 # worker's static assets are the marketing website, so every school subdomain
 # without a deployed dedicated worker rendered the 84 KB landing page. Verified
 # in production:
 #
-#   pragnya.nasven.com              -> website   (intended)
+#   pragnya.school.nasven.com              -> website   (intended)
 #   school795082.pragnya...         -> school app (intended, isDedicated:true)
 #   school813529.pragnya...         -> WEBSITE   (trial, not yet provisioned)
 #   a-random-unclaimed-slug...     -> WEBSITE   (subdomain does not exist)
 #
 # Because POST /api/auth/register is instant-trial, every new customer is handed
-# `https://<slug>.pragnya.nasven.com` immediately, while the dedicated worker
+# `https://<slug>.pragnya.school.nasven.com` immediately, while the dedicated worker
 # only exists after the next deploy. In that window the customer's own "portal"
 # link showed them the marketing site, and its /api/config reported the platform
 # placeholder tenant `school-01` rather than their school.
@@ -26,22 +26,27 @@ compatibility_flags = ["nodejs_compat"]
 # confusion this caused, so there is now no wildcard to fall through to. An
 # unclaimed subdomain gets Cloudflare's error instead of the wrong application,
 # which is the honest answer. Dedicated schools are unaffected: each has its own
-# explicit `<slug>.pragnya.nasven.com/*` route from
-# scripts/generate-school-configs.mjs, and admin.pragnya.nasven.com has its own in
+# explicit `<slug>.pragnya.school.nasven.com/*` route from
+# scripts/generate-school-configs.mjs, and admin.school.nasven.com has its own in
 # wrangler.admin.toml.
 
+[[routes]]
+pattern = "pragnya.school.nasven.com"
+custom_domain = true
+
+# Legacy host — unified entry isey 308 se pragnya.school.nasven.com par bhejta hai.
 [[routes]]
 pattern = "pragnya.nasven.com"
 custom_domain = true
 
 # Cloudflare Workers + Assets: public Website (Next.js static export) + Worker API.
-# pragnya.nasven.com is the PUBLIC WEBSITE — landing page + school registration
+# pragnya.school.nasven.com is the PUBLIC WEBSITE — landing page + school registration
 # (instant 7-day free trial, no admin approval) + portfolio. Served from the
 # Next.js static export (out/), built with `npm run build` (see
 # .github/workflows/deploy.yml). School staff use their dedicated per-school
-# portal (slug.pragnya.nasven.com), which serves flutter_apps/school_management_app
+# portal (slug.school.nasven.com), which serves flutter_apps/school_management_app
 # via generated wrangler-<slug>.toml. The Super Admin console lives at
-# admin.pragnya.nasven.com (see wrangler.admin.toml / deploy-admin.yml).
+# admin.school.nasven.com (see wrangler.admin.toml / deploy-admin.yml).
 [assets]
 directory = "./out"
 binding = "ASSETS"
@@ -76,7 +81,7 @@ crons = ["0 3 * * *"]
 ENVIRONMENT = "production"
 # FCM project id is derived from FCM_SERVICE_ACCOUNT_JSON.project_id (see api/lib/fcm.ts).
 SCHOOL_NAME = "Pragnya Mitra Public School"
-APP_BASE_URL = "https://pragnya.nasven.com"
+APP_BASE_URL = "https://pragnya.school.nasven.com"
 WEB_PUSH_VAPID_PUBLIC_KEY = "BJlcKjZBfC5YzmoIxZ1ndHRJAiemr7Rdi4LBuceK6GI7N6g9aV3ctHpKCtZ8RbaPugnfvfJQNBiRTi63CGipHP4"
 WEB_PUSH_VAPID_SUBJECT = "mailto:pragnya@navasanganakah.com"
 
@@ -119,7 +124,7 @@ preview_urls = true
 # workarounds for, and which a reviewer could not see were workarounds:
 #
 #   - Routes. The old env had to declare `routes = []`, because otherwise it
-#     inherited `pragnya.nasven.com/*` and the deploy failed. Previews never
+#     inherited `pragnya.school.nasven.com/*` and the deploy failed. Previews never
 #     take zone routes or production custom domains, so a Preview structurally
 #     cannot take over the production website.
 #   - Cron. This worker runs a daily trial-expiry cron. Previews get no scheduled

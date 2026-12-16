@@ -11,8 +11,11 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 /// app is served from) and school-domain persistence via secure storage.
 class AppConfig {
   // Official Central Cloudflare Workers Platform base URL & base domain
-  static const String defaultApiBaseUrl = 'https://pragnya.nasven.com';
-  static const String platformBaseDomain = 'pragnya.nasven.com';
+  static const String defaultApiBaseUrl = 'https://pragnya.school.nasven.com';
+  static const String platformBaseDomain = 'pragnya.school.nasven.com';
+  /// Dedicated schools isi domain ke direct subdomains hain
+  /// (`<slug>.school.nasven.com`) — platform host ke subdomains nahi.
+  static const String schoolBaseDomain = 'school.nasven.com';
 
   static const String appName = 'Pragnya Mitra';
   static const String appTagline = 'School Management System';
@@ -43,23 +46,23 @@ class AppConfig {
   /// API the app should talk to is always its own origin.
   ///
   /// This function used to skip that and return the hardcoded apex. The app was
-  /// therefore served from `yagyaashram.pragnya.nasven.com` while every request
-  /// went to `pragnya.nasven.com`. The apex has no `IS_DEDICATED_WORKER`, so it
+  /// therefore served from `yagyaashram.school.nasven.com` while every request
+  /// went to `pragnya.school.nasven.com`. The apex has no `IS_DEDICATED_WORKER`, so it
   /// ran the platform-tier branch of the login handler, which finds the tenant,
   /// sees it has a dedicated domain, and answers:
   ///
   ///     403 USE_DEDICATED_DOMAIN
   ///     "आपका स्कूल अपने निजी पोर्टल पर चला गया है। कृपया
-  ///      https://yagyaashram.pragnya.nasven.com से लॉगिन करें।"
+  ///      https://yagyaashram.school.nasven.com से लॉगिन करें।"
   ///
   /// The app surfaced that message verbatim. It told the user to open the URL they
   /// were already on, so retrying changed nothing and no Director could ever log
   /// in. The API was never the problem: `POST
-  /// yagyaashram.pragnya.nasven.com/api/auth/login` returns a valid Director token
+  /// yagyaashram.school.nasven.com/api/auth/login` returns a valid Director token
   /// on the first try.
   ///
   /// This also fixes the Super Admin app, which is served from
-  /// `admin.pragnya.nasven.com` and needs the platform worker -- its own origin.
+  /// `admin.school.nasven.com` and needs the platform worker -- its own origin.
   static Future<String> getActiveBaseUrl() async {
     if (_cachedBaseUrl != null && _cachedBaseUrl!.isNotEmpty) {
       return _cachedBaseUrl!;
@@ -87,7 +90,7 @@ class AppConfig {
   }
 
   /// Retrieve active host/domain string for request headers
-  /// (e.g. pragnya.nasven.com or dps.pragnya.nasven.com).
+  /// (e.g. pragnya.school.nasven.com or dps.school.nasven.com).
   static Future<String> getActiveHost() async {
     final url = await getActiveBaseUrl();
     try {
@@ -126,7 +129,7 @@ class AppConfig {
     }
   }
 
-  /// Configure school by subdomain (e.g. 'dps' -> 'https://dps.pragnya.nasven.com')
+  /// Configure school by subdomain (e.g. 'dps' -> 'https://dps.school.nasven.com')
   /// or full custom domain.
   static Future<void> setSchoolSubdomainOrDomain(String input) async {
     final clean = input.trim().toLowerCase();
@@ -136,11 +139,11 @@ class AppConfig {
     }
 
     if (clean.contains('.')) {
-      // Full domain or subdomain provided (e.g. 'dps.pragnya.nasven.com')
+      // Full domain or subdomain provided (e.g. 'dps.school.nasven.com')
       await setCustomBaseUrl(clean);
     } else {
-      // Just slug provided (e.g. 'dps') -> build 'https://dps.pragnya.nasven.com'
-      await setCustomBaseUrl('https://$clean.$platformBaseDomain');
+      // Just slug provided (e.g. 'dps') -> build 'https://dps.school.nasven.com'
+      await setCustomBaseUrl('https://$clean.$schoolBaseDomain');
     }
     await _storage.write(key: _keySchoolDomain, value: clean);
     _cachedSchoolDomain = clean;

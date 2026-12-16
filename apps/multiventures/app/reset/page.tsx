@@ -6,7 +6,7 @@ import {ResetPasswordScreen} from '@/components/screens/reset-password-screen';
 
 // Password reset page — reads ?token= (or legacy ?reset=) from the URL and
 // delegates to the existing reset form. Used by reset links sent from the
-// platform (pragnya.nasven.com/reset?token=...).
+// platform (pragnya.school.nasven.com/reset?token=...).
 export default function ResetPage() {
   const [token, setToken] = useState<string | null>(null);
 

@@ -213,7 +213,7 @@ export function RegisterForm() {
           <h1 className="mt-5 text-3xl font-extrabold tracking-tight sm:text-4xl">नया स्कूल पंजीकरण</h1>
           <p className="mx-auto mt-3 max-w-xl text-sm text-slate-400">
             फॉर्म भरते ही आपके स्कूल का खाता सक्रिय हो जाएगा और आपका निजी पोर्टल
-            (<span className="text-slate-300">slug.pragnya.nasven.com</span>) कुछ ही मिनटों में तैयार हो जाएगा।
+            (<span className="text-slate-300">slug.school.nasven.com</span>) कुछ ही मिनटों में तैयार हो जाएगा।
           </p>
         </div>
 
@@ -286,7 +286,7 @@ export function RegisterForm() {
                   className="w-full rounded-l-xl border border-r-0 border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-600/40"
                 />
                 <span className="flex items-center rounded-r-xl border border-l-0 border-slate-700 bg-slate-900 px-3 text-[11px] text-slate-500">
-                  .pragnya.nasven.com
+                  .school.nasven.com
                 </span>
               </div>
             </div>
