@@ -53,6 +53,30 @@ describe('Zoho CPaaS email client', () => {
     expect(createEmailClient({ ZOHO_FROM: 'only-from@x.com' })).toBeNull();
   });
 
+  it('falls back to Cloudflare SEND_EMAIL binding when Zoho is not configured', async () => {
+    const sent: any[] = [];
+    const client = createEmailClient({
+      SEND_EMAIL: {
+        send: async (message: any) => {
+          sent.push(message);
+          return { id: 'test-id' };
+        },
+      },
+    });
+    expect(client).not.toBeNull();
+
+    const result = await client!.sendPasswordReset({
+      to: 'principal@school.example.com',
+      schoolName: 'टेस्ट स्कूल',
+      resetUrl: 'https://school.nasven.com/?reset_token=abc123',
+    });
+    expect(result.sent).toBe(true);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].to).toBe('principal@school.example.com');
+    expect(sent[0].subject).toContain('पासवर्ड रीसेट');
+    expect(sent[0].html).toContain('reset_token=abc123');
+  });
+
   it('console stub does NOT log reset token/url by default', async () => {
     const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => undefined);
     const token = 'super-secret-reset-token-xyz';

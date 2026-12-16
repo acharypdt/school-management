@@ -149,6 +149,24 @@ jobs:
           if [ "$ok" -ne 1 ]; then echo "::error::pragnya.school.nasven.com/api/health healthy nahi hua (DNS/route check karein)"; exit 1; fi
           curl -sS -o /dev/null -w 'web: %{http_code}\n' https://pragnya.school.nasven.com/
 
+      - name: Bootstrap Super Admin (idempotent)
+        env:
+          PLATFORM_BOOTSTRAP_TOKEN: ${{ secrets.PLATFORM_BOOTSTRAP_TOKEN }}
+        run: |
+          set -u
+          if [ -z "${PLATFORM_BOOTSTRAP_TOKEN:-}" ]; then
+            echo "::warning::PLATFORM_BOOTSTRAP_TOKEN secret not set; Super Admin bootstrap SKIPPED (purana state hi rahega)"
+            exit 0
+          fi
+          ok=0
+          for i in 1 2 3 4 5; do
+            RESP=$(curl -sS -m 20 -X POST https://pragnya.school.nasven.com/api/admin/bootstrap -H "X-Bootstrap-Token: $PLATFORM_BOOTSTRAP_TOKEN" -H 'Content-Type: application/json' -d '{}' || true)
+            echo "$RESP"
+            if echo "$RESP" | grep -q '"success":true'; then ok=1; break; fi
+            sleep 4
+          done
+          if [ "$ok" -ne 1 ]; then echo "::error::Super Admin bootstrap failed"; exit 1; fi
+
   deploy-admin:
     needs: deploy-platform
     runs-on: ubuntu-latest
