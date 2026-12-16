@@ -11,11 +11,11 @@ compatibility_flags = ["nodejs_compat"]
 #   DATABASE_URL, SESSION_SECRET, PLATFORM_SETUP_TOKEN
 # Non-secret vars can be set here or in the Cloudflare dashboard.
 [vars]
-SESSION_COOKIE_DOMAIN = ".school.nasven.com"
+# Host-only cookie + apex-only origins (purana wildcard unified deployment me
+# MV origins ko bhi trusted bana deta tha) — production config unified toml hai.
 RATE_LIMIT_WINDOW_MS = "60000"
 RATE_LIMIT_MAX = "30"
-# Comma-separated list of allowed browser origins. Set to your Pages domain(s).
-ALLOWED_ORIGINS = "https://school.nasven.com,https://*.school.nasven.com,http://localhost:3000"
+ALLOWED_ORIGINS = "https://school.nasven.com,http://localhost:3000"
 
 # Public API hostname. Exact route wildcard tenant route (`*.school.nasven.com/*`)
 # se zyada specific hai, isliye API requests proxy worker par nahi jaati.

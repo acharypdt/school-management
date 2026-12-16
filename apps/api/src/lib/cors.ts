@@ -48,7 +48,7 @@ export function corsMiddleware(allowedOrigins: string): MiddlewareHandler {
         'Access-Control-Allow-Headers',
         'Content-Type, Authorization, X-Platform-Admin-Token'
       );
-      c.header('Access-Control-Allow-Methods', 'GET, POST, PATCH, OPTIONS');
+      c.header('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
       c.header('Access-Control-Max-Age', '86400');
     }
 

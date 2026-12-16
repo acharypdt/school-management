@@ -167,6 +167,15 @@ export default function PragyaMitraApp() {
           setViewMode('portal');
           setPortalRole('principal');
           setParentPortalEntered(false);
+          // Token URL se turant hatao — browser history / Referer me live token
+          // pada rehna reset window ke dauraan leak hai.
+          params.delete('reset_token');
+          const query = params.toString();
+          window.history.replaceState(
+            {},
+            '',
+            `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`
+          );
         }
 
         const pathSchool = schoolFromPath(window.location.pathname);

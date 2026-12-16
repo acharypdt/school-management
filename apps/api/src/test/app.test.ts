@@ -572,6 +572,9 @@ describe('edge behaviour', () => {
     expect(allowed.headers.get('access-control-allow-origin')).toBe(
       'http://localhost:3000'
     );
+    // DELETE bhi allow-methods me hona chahiye — admin delete actions iske bina
+    // browser preflight par hi ruk jaate hain (cross-origin production me).
+    expect(allowed.headers.get('access-control-allow-methods')).toContain('DELETE');
 
     const denied = await app.request(
       '/api/schools',

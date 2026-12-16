@@ -104,6 +104,18 @@ export const updateLeadSchema = z
     message: 'कम से एक फ़ील्ड (status या notes) आवश्यक है।',
   });
 
+/**
+ * Sirf format + asli calendar date check (future allowed) — exam schedule aur
+ * shulk ki due-date aage ki hoti hai, isliye `isoDateSchema` (no-future) yahan nahi chalega.
+ */
+export const calendarDateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, { message: 'तिथि YYYY-MM-DD प्रारूप में दर्ज करें।' })
+  .refine((value) => {
+    const date = new Date(`${value}T00:00:00.000Z`);
+    return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+  }, { message: 'कृपया मान्य तिथि दर्ज करें।' });
+
 /** YYYY-MM-DD format + asli calendar date, aur future date nahi (aaj tak hi valid). */
 export const isoDateSchema = z
   .string()
@@ -362,7 +374,7 @@ export const createExamSchema = z.object({
   examType: z.enum(EXAM_TYPE_ORDER).optional().default('EXAM'),
   className: z.string().trim().min(1).max(120).optional().nullable(),
   term: z.string().trim().max(60).optional().default(''),
-  examDate: isoDateSchema.optional().nullable(),
+  examDate: calendarDateSchema.optional().nullable(),
   maxMarks: z.number().int().min(1, 'पूर्णांक कम से कम 1 होना चाहिए।').max(10000).optional().default(100),
   notes: z.string().max(2000).optional().default(''),
 });
@@ -373,7 +385,7 @@ export const updateExamSchema = z
     examType: z.enum(EXAM_TYPE_ORDER).optional(),
     className: z.string().trim().min(1).max(120).optional().nullable(),
     term: z.string().trim().max(60).optional(),
-    examDate: isoDateSchema.optional().nullable(),
+    examDate: calendarDateSchema.optional().nullable(),
     maxMarks: z.number().int().min(1, 'पूर्णांक कम से कम 1 होना चाहिए।').max(10000).optional(),
     notes: z.string().max(2000).optional(),
     expectedVersion: z.number().int().min(0).optional(),
@@ -487,18 +499,6 @@ export const parentQuerySchema = z.object({
 export const linkParentSchema = z.object({
   parentId: z.string().trim().min(1).max(64),
 });
-
-/**
- * Sirf format + asli calendar date check (future allowed) — shulk ki
- * due-date aage ki hoti hai, isliye `isoDateSchema` (no-future) yahan nahi chalega.
- */
-export const calendarDateSchema = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, { message: 'तिथि YYYY-MM-DD प्रारूप में दर्ज करें।' })
-  .refine((value) => {
-    const date = new Date(`${value}T00:00:00.000Z`);
-    return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
-  }, { message: 'कृपया मान्य तिथि दर्ज करें।' });
 
 /** "2026-27" — dusra hissa pehle saal + 1 ka 2-ankiya roop hona chahiye. */
 export const academicYearSchema = z

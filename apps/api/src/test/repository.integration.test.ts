@@ -922,6 +922,20 @@ describe('DrizzleRepository — attendance', () => {
     expect(await repository.listAttendanceByDate('testbeta', '2026-06-16')).toEqual([]);
     expect(await repository.listAttendanceByStudent('testbeta', student.id)).toEqual([]);
     expect(await repository.listAttendanceByStudent('testalpha', 'not-a-uuid')).toEqual([]);
+
+    // Concurrent double-mark ek hi din ke liye: race me ek insert jeetega,
+    // dusra unique-violation catch karke update karega — 500 nahi, ek hi row.
+    const concurrent = await Promise.all([
+      repository.upsertAttendance(
+        makeAttendance({ schoolSubdomain: 'testalpha', studentId: student.id, date: '2026-06-17', status: 'PRESENT' })
+      ),
+      repository.upsertAttendance(
+        makeAttendance({ schoolSubdomain: 'testalpha', studentId: student.id, date: '2026-06-17', status: 'ABSENT' })
+      ),
+    ]);
+    expect(concurrent.filter((r) => r.created)).toHaveLength(1);
+    expect(concurrent[0].record.id).toBe(concurrent[1].record.id);
+    expect(await repository.listAttendanceByDate('testalpha', '2026-06-17')).toHaveLength(1);
   });
 
   it('patches, deletes and cascades with the student', async () => {

@@ -297,6 +297,9 @@ describe('request schemas', () => {
     expect(parsed.examType).toBe('EXAM');
     expect(parsed.maxMarks).toBe(100);
     expect(parsed.className).toBeUndefined();
+    // Exam ki tareekh future ho sakti hai (schedule) — isoDateSchema ka
+    // no-future rule yahan laagu nahi hona chahiye.
+    expect(createExamSchema.parse({ title: 'Future Exam', examDate: '2099-01-01' }).examDate).toBe('2099-01-01');
 
     expect(() =>
       createExamSchema.parse({ title: 'x', examType: 'QUIZ' })
