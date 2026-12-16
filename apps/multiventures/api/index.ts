@@ -35,8 +35,6 @@ import { processFeeReminders } from './lib/fee-reminders';
 
 const app = new Hono<{ Bindings: any }>().basePath('/api');
 
-const app = new Hono<{ Bindings: any }>().basePath('/api');
-
 // CORS: sirf apne domain family (school.nasven.com aur uske subdomains) +
 // localhost dev. Pehle default wildcard tha — koi bhi site is API ko browser
 // se call kar sakti thi. Native/Flutter apps CORS se bandhe nahi hote.

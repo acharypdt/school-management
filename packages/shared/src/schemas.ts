@@ -362,7 +362,7 @@ export const createExamSchema = z.object({
   examType: z.enum(EXAM_TYPE_ORDER).optional().default('EXAM'),
   className: z.string().trim().min(1).max(120).optional().nullable(),
   term: z.string().trim().max(60).optional().default(''),
-  examDate: isoDateSchema.optional().nullable(),
+  examDate: calendarDateSchema.optional().nullable(),
   maxMarks: z.number().int().min(1, 'पूर्णांक कम से कम 1 होना चाहिए।').max(10000).optional().default(100),
   notes: z.string().max(2000).optional().default(''),
 });
@@ -373,7 +373,7 @@ export const updateExamSchema = z
     examType: z.enum(EXAM_TYPE_ORDER).optional(),
     className: z.string().trim().min(1).max(120).optional().nullable(),
     term: z.string().trim().max(60).optional(),
-    examDate: isoDateSchema.optional().nullable(),
+    examDate: calendarDateSchema.optional().nullable(),
     maxMarks: z.number().int().min(1, 'पूर्णांक कम से कम 1 होना चाहिए।').max(10000).optional(),
     notes: z.string().max(2000).optional(),
     expectedVersion: z.number().int().min(0).optional(),

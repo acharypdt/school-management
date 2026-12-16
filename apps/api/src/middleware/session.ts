@@ -90,8 +90,14 @@ export function setSessionCookie(
 
 export function deleteSessionCookie(c: Parameters<typeof deleteCookie>[0], env?: Env): void {
   const domain = env?.SESSION_COOKIE_DOMAIN?.trim();
+  // Set-cookie ke Secure/SameSite attributes mirror karo, warna kuch browsers
+  // SameSite=None; Secure cookie ko is delete directive se clear nahi karte.
+  const forwardedProto = c.req.header('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase();
+  const isHttps = forwardedProto === 'https' || new URL(c.req.url).protocol === 'https:';
   deleteCookie(c, SESSION_COOKIE, {
     path: '/',
     domain: domain || undefined,
+    secure: isHttps || Boolean(domain),
+    sameSite: isHttps || Boolean(domain) ? 'None' : 'Lax',
   });
 }

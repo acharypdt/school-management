@@ -8,10 +8,15 @@ compatibility_date = "2026-01-01"
 compatibility_flags = ["nodejs_compat"]
 
 [vars]
-SESSION_COOKIE_DOMAIN = ".school.nasven.com"
+# Host-only cookie (SESSION_COOKIE_DOMAIN nahi): unified deployment me cookie
+# *.school.nasven.com ke har host (MV workers samet) par bhej dena trust
+# boundary faila deta tha. Web app api.school host ko credentials ke saath
+# call karta hai, host-only cookie usi par kaam karti hai.
 RATE_LIMIT_WINDOW_MS = "60000"
 RATE_LIMIT_MAX = "30"
-ALLOWED_ORIGINS = "https://school.nasven.com,https://*.school.nasven.com,http://localhost:3000"
+# Origins: sirf root web origin (+ localhost dev). *.school wildcard yahan
+# nahi — MV origins ko root admin API par credentialed access nahi milna chahiye.
+ALLOWED_ORIGINS = "https://school.nasven.com,http://localhost:3000"
 
 [[routes]]
 pattern = "api.school.nasven.com"

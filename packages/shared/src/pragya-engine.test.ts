@@ -160,7 +160,7 @@ test('CSV formula injection: =, @, + jaise prefix wale cells par single-quote la
 
   // Khatarnak cells `'` prefix ke saath (quoted CSV cell ke andar).
   assert.ok(csv.includes(`"'=2+5"`), csv);
-  assert.ok(csv.includes(`"'  @SUM(A1:A10)"`), csv);
+  assert.ok(csv.includes(`"'@SUM(A1:A10)"`), csv);
   assert.ok(csv.includes(`"'+919876543210"`), csv);
   assert.ok(csv.includes(`"'@2+5"`), csv);
   // Plain cell par koi prefix nahi.

@@ -387,6 +387,16 @@ const files = {
   '0002_indexes.sql': [header, ...indexBlocks].join('\n'),
   '0003_foreign_keys.sql': [header, ...fkBlocks].join('\n'),
   '0004_seed.sql': [header, ...seedBlocks].join('\n'),
+  // Follow-up (prod par ledger ke baad bhi chalega): root rows par MV ke
+  // 'school-01' default backfill ki safai + merged students par defensive
+  // unique index (root DB me pehle se hai to IF NOT EXISTS no-op).
+  '0005_cleanup.sql': [
+    header,
+    `-- Root-created rows ko MV placeholder tenant 'school-01' se alag rakho.`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS students_school_admission_key ON ${pg('students')} (school_subdomain, admission_no);`,
+    `UPDATE ${pg('students')} SET school_id = NULL WHERE school_id = 'school-01' AND school_subdomain IS NOT NULL;`,
+    `UPDATE ${pg('exams')} SET school_id = NULL WHERE school_id = 'school-01' AND school_subdomain IS NOT NULL;`,
+  ].join('\n'),
 };
 for (const [file, content] of Object.entries(files)) {
   writeFileSync(join(OUT, file), `${content}\n`);

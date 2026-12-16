@@ -1667,20 +1667,51 @@ export class DrizzleRepository implements Repository {
       return { record: toAttendance(rows[0]), created: false };
     }
 
-    const rows = await this.db
-      .insert(attendanceRecords)
-      .values({
-        schoolSubdomain: target,
-        studentId: record.studentId,
-        date: record.date,
-        status: record.status,
-        notes: record.notes,
-        recordedBy: record.recordedBy,
-        createdAt: new Date(record.createdAt),
-        updatedAt: new Date(record.updatedAt),
-      })
-      .returning();
-    return { record: toAttendance(rows[0]), created: true };
+    try {
+      const rows = await this.db
+        .insert(attendanceRecords)
+        .values({
+          schoolSubdomain: target,
+          studentId: record.studentId,
+          date: record.date,
+          status: record.status,
+          notes: record.notes,
+          recordedBy: record.recordedBy,
+          createdAt: new Date(record.createdAt),
+          updatedAt: new Date(record.updatedAt),
+        })
+        .returning();
+      return { record: toAttendance(rows[0]), created: true };
+    } catch (error) {
+      // Concurrent double-mark race: select miss ke baad dusra insert unique
+      // violation (23505) deta hai. Us case me existing row par update karo.
+      const code = (error as { cause?: { code?: string }; code?: string })?.cause?.code
+        ?? (error as { code?: string })?.code;
+      if (code !== '23505') throw error;
+      const raced = await this.db
+        .select()
+        .from(attendanceRecords)
+        .where(
+          and(
+            eq(attendanceRecords.schoolSubdomain, target),
+            eq(attendanceRecords.studentId, record.studentId),
+            eq(attendanceRecords.date, record.date)
+          )
+        )
+        .limit(1);
+      if (!raced[0]) throw error;
+      const rows = await this.db
+        .update(attendanceRecords)
+        .set({
+          status: record.status,
+          notes: record.notes,
+          recordedBy: record.recordedBy,
+          updatedAt: new Date(record.updatedAt),
+        })
+        .where(eq(attendanceRecords.id, raced[0].id))
+        .returning();
+      return { record: toAttendance(rows[0]), created: false };
+    }
   }
 
   async listAttendanceByStudent(

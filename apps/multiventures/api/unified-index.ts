@@ -16,7 +16,7 @@
  * wrangler.api-school.toml (root API host), generated wrangler-<slug>.toml.
  */
 import { createApp as createRootApp } from '../../api/src/app';
-import type { Env as RootEnv } from '../../api/src/env';
+import { assertEnv, type Env as RootEnv } from '../../api/src/env';
 import mvWorker from './index';
 
 type RootApp = ReturnType<typeof createRootApp>;
@@ -39,6 +39,9 @@ let cachedRoot: { env: unknown; app: RootApp } | null = null;
 
 function getRootApp(env: unknown): RootApp {
   if (!cachedRoot || cachedRoot.env !== env) {
+    // Fail-fast: root entry (apps/api/src/index.ts) wala assertEnv guard yahan
+    // bhi chalao, warna missing secrets par per-request 500s milenge.
+    assertEnv(env as RootEnv);
     cachedRoot = { env, app: createRootApp(env as RootEnv) };
   }
   return cachedRoot.app;

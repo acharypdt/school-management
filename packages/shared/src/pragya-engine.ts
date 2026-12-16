@@ -397,7 +397,11 @@ export function exportLeadsToCsv(
       firstChar === '\r'
         ? "'"
         : '';
-    return `"${prefix}${safe}"`;
+    // Prefix original raw value se pehle nahi, trimmed value se pehle lagao —
+    // warna "  @SUM(...)" me apostrophe pehla character nahi banta aur kuch
+    // spreadsheets leading spaces trim karke formula evaluate kar dete hain.
+    const cellValue = prefix ? raw.replace(/^[ \t]+/, '').replace(/"/g, '""') : safe;
+    return `"${prefix}${cellValue}"`;
   };
 
   const rows = leads.map((lead) => [
