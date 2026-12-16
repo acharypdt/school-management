@@ -35,7 +35,35 @@ import { processFeeReminders } from './lib/fee-reminders';
 
 const app = new Hono<{ Bindings: any }>().basePath('/api');
 
-app.use('*', cors());
+const app = new Hono<{ Bindings: any }>().basePath('/api');
+
+// CORS: sirf apne domain family (school.nasven.com aur uske subdomains) +
+// localhost dev. Pehle default wildcard tha — koi bhi site is API ko browser
+// se call kar sakti thi. Native/Flutter apps CORS se bandhe nahi hote.
+app.use(
+  '*',
+  cors({
+    origin: (origin) => {
+      if (!origin) return '*';
+      try {
+        const host = new URL(origin).hostname.toLowerCase();
+        if (
+          host === 'school.nasven.com' ||
+          host.endsWith('.school.nasven.com') ||
+          host === 'localhost' ||
+          host === '127.0.0.1'
+        ) {
+          return origin;
+        }
+      } catch {
+        /* fallthrough: reject */
+      }
+      return '';
+    },
+    allowHeaders: ['Content-Type', 'Authorization', 'X-Platform-Admin-Token'],
+    allowMethods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
+  })
+);
 
 // Dedicated Worker Request Policy:
 // 1. Billing, Plugins, and Features routes are proxied to the central platform worker (pragnya.school.nasven.com).

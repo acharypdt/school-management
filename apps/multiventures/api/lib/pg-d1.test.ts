@@ -87,4 +87,25 @@ describe('Postgres D1 adapter', () => {
     const rows = await db.prepare('SELECT id FROM subjects WHERE school_id = ?').bind('school-qa').all();
     expect(rows.results).toEqual([]);
   });
+
+  it('int8 string values ko number banata hai, TEXT columns ko nahi chhuta', async () => {
+    const fakeDb = new PgDatabase({
+      query: async () => ({
+        rows: [{ is_trial: '0', active: '1', total: '42', phone: '09999999999' }],
+        fields: [
+          { name: 'is_trial', dataTypeID: 20 },
+          { name: 'active', dataTypeID: 20 },
+          { name: 'total', dataTypeID: 20 },
+          { name: 'phone', dataTypeID: 25 },
+        ],
+        rowCount: 1,
+      }),
+      transaction: async () => [],
+    } as any);
+
+    const res = await fakeDb.prepare('SELECT is_trial, active, COUNT(*) AS total, phone FROM t').all();
+    expect(res.results[0]).toEqual({ is_trial: 0, active: 1, total: 42, phone: '09999999999' });
+    // Regression: "0" string truthy hone se saare plans trial filter ho jaate the.
+    expect(!!res.results[0].is_trial).toBe(false);
+  });
 });

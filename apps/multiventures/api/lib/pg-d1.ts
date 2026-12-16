@@ -97,16 +97,49 @@ export function toPostgresPlaceholders(sql: string): string {
 }
 
 function toD1Result(result: any): D1Result {
-  const rows: Row[] = Array.isArray(result?.rows)
-    ? result.rows
-    : Array.isArray(result)
-      ? result
-      : [];
+  const rows: Row[] = normalizeInt8Rows(result);
   return {
     results: rows,
     success: true,
     meta: { changes: Number(result?.rowCount ?? 0), last_row_id: 0 },
   };
+}
+
+/**
+ * Neon HTTP driver int8 (BIGINT) columns ko string deta hai (precision-safe
+ * default). D1/SQLite par ye numbers aate the, isliye code me `!!row.is_active`,
+ * `row.is_trial`, COUNT(*) arithmetic jaisi jagah string "0" truthy hokar
+ * galat behave karti thi (jaise saare subscription plans trial filter ho jana).
+ * fullResults ke fields[].dataTypeID (20 = int8) dekhkar safe integers ko
+ * wapas number banate hain — TEXT columns (phone/aadhaar jaise) untouched.
+ */
+function normalizeInt8Rows(result: any): Row[] {
+  const rows: Row[] = Array.isArray(result?.rows)
+    ? result.rows
+    : Array.isArray(result)
+      ? result
+      : [];
+  const fields: any[] | undefined = Array.isArray(result?.fields) ? result.fields : undefined;
+  if (!fields || fields.length === 0 || rows.length === 0) return rows;
+
+  const int8Fields = fields.filter((f) => f?.dataTypeID === 20 && typeof f?.name === 'string');
+  if (int8Fields.length === 0) return rows;
+
+  return rows.map((row) => {
+    if (!row || typeof row !== 'object') return row;
+    let out: Row | null = null;
+    for (const field of int8Fields) {
+      const value = row[field.name];
+      if (typeof value === 'string' && /^-?\d+$/.test(value)) {
+        const num = Number(value);
+        if (Number.isSafeInteger(num)) {
+          out ??= { ...row };
+          out[field.name] = num;
+        }
+      }
+    }
+    return out ?? row;
+  });
 }
 
 /**
@@ -158,11 +191,7 @@ export class PgStatement {
     try {
       const result: any = await this.sql.query(this.toSql(), this.params);
       // Driver fullResults deta hai ({ rows, rowCount }); legacy shape (array) bhi chalta rahe.
-      const rows = Array.isArray(result?.rows)
-        ? result.rows
-        : Array.isArray(result)
-          ? result
-          : [];
+      const rows = normalizeInt8Rows(result);
       return { results: rows, success: true, meta: { changes: 0, last_row_id: 0 } };
     } catch (error) {
       throw describePgError(error, this.text);

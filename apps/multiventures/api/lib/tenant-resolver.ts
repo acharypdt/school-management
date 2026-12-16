@@ -1,5 +1,8 @@
 import { getDB } from '../db';
 
+/** Platform (public website + control plane) ka host — baseDomain (school.nasven.com) se alag. */
+export const PLATFORM_HOST = 'pragnya.school.nasven.com';
+
 export interface HostDetails {
   rawHost: string;
   cleanHost: string;
@@ -126,7 +129,7 @@ export async function resolveTenantFromDB(db: any, host: HostDetails, env?: any)
     const matchedSub = row.subdomain || row.dedicated_slug || '';
     const apiBaseUrl = row.dedicated_domain
       ? `https://${row.dedicated_domain}`
-      : (matchedSub ? `https://${matchedSub}.${baseDomain}` : `https://${baseDomain}`);
+      : (matchedSub ? `https://${matchedSub}.${baseDomain}` : `https://${PLATFORM_HOST}`);
 
     return {
       schoolId: row.id,
@@ -219,6 +222,8 @@ export async function resolveTenant(c: any): Promise<ResolvedTenant> {
     status: 'Active',
     isDedicated: false,
     baseDomain,
-    apiBaseUrl: `https://${baseDomain}`,
+    // Platform tier ka apna host — baseDomain (school.nasven.com) nahi, jo
+    // root app ka Pages host hai aur yahan ke /api routes serve nahi karta.
+    apiBaseUrl: `https://${PLATFORM_HOST}`,
   };
 }
