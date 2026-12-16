@@ -104,6 +104,18 @@ export const updateLeadSchema = z
     message: 'कम से एक फ़ील्ड (status या notes) आवश्यक है।',
   });
 
+/**
+ * Sirf format + asli calendar date check (future allowed) — exam schedule aur
+ * shulk ki due-date aage ki hoti hai, isliye `isoDateSchema` (no-future) yahan nahi chalega.
+ */
+export const calendarDateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, { message: 'तिथि YYYY-MM-DD प्रारूप में दर्ज करें।' })
+  .refine((value) => {
+    const date = new Date(`${value}T00:00:00.000Z`);
+    return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+  }, { message: 'कृपया मान्य तिथि दर्ज करें।' });
+
 /** YYYY-MM-DD format + asli calendar date, aur future date nahi (aaj tak hi valid). */
 export const isoDateSchema = z
   .string()
@@ -487,18 +499,6 @@ export const parentQuerySchema = z.object({
 export const linkParentSchema = z.object({
   parentId: z.string().trim().min(1).max(64),
 });
-
-/**
- * Sirf format + asli calendar date check (future allowed) — shulk ki
- * due-date aage ki hoti hai, isliye `isoDateSchema` (no-future) yahan nahi chalega.
- */
-export const calendarDateSchema = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, { message: 'तिथि YYYY-MM-DD प्रारूप में दर्ज करें।' })
-  .refine((value) => {
-    const date = new Date(`${value}T00:00:00.000Z`);
-    return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
-  }, { message: 'कृपया मान्य तिथि दर्ज करें।' });
 
 /** "2026-27" — dusra hissa pehle saal + 1 ka 2-ankiya roop hona chahiye. */
 export const academicYearSchema = z
