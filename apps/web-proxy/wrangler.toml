@@ -6,9 +6,15 @@ compatibility_date = "2026-01-01"
 PAGES_ORIGIN = "https://pragya-mitra-web.pages.dev"
 RESERVED_HOSTS = "api"
 
-# Har school ka apna subdomain: yourschool.school.nasven.com
+# Legacy tenant host sirf existing root tenant ke liye exact route hai.
+# Wildcard (*.school.nasven.com) isliye hata diya kyunki woh MV ke custom-domain
+# hosts (pragnya.school..., admin.school..., <slug>.school...) ko intercept
+# kar raha tha — custom domain hone ke baad bhi requests yahi proxy par aati
+# thi (x-tenant-host header se confirm hua). Canonical root links /@handle par
+# hain (apex), isliye naya root tenant subdomain banane ki zaroorat nahi;
+# zaroorat pade to uska exact route yahan list me jod dein.
 [[routes]]
-pattern = "*.school.nasven.com/*"
+pattern = "yagya-ashram.school.nasven.com/*"
 zone_name = "nasven.com"
 
 [observability]
