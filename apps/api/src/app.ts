@@ -130,6 +130,29 @@ export interface AppOptions {
   email?: EmailClient;
 }
 
+/**
+ * Password badalne ke baad saare sessions revoke karo — ek baar retry ke saath.
+ * neon-http par interactive transaction nahi hota, isliye order + retry hi
+ * available suraksha hai: password pehle badalta hai, revoke uske baad turant
+ * (aur fail par ek retry) — warna chori hua session reset ke baad bhi chal sakta tha.
+ */
+async function revokeAllSchoolSessions(
+  repository: Repository,
+  subdomain: string,
+  context: string
+): Promise<void> {
+  try {
+    await repository.revokeSchoolSessions(subdomain);
+  } catch (firstError) {
+    console.error(`[${context}] revokeSchoolSessions pehli baar fail, retry kar rahe hain:`, firstError);
+    try {
+      await repository.revokeSchoolSessions(subdomain);
+    } catch (secondError) {
+      console.error(`[${context}] revokeSchoolSessions retry ke baad bhi fail:`, secondError);
+    }
+  }
+}
+
 export function createApp(env: Env, injectedRepository?: Repository, options?: AppOptions) {
   const warnings = validateEnv(env);
   if (warnings.length > 0) console.warn('API configuration warnings:', warnings);
@@ -541,7 +564,7 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
     await repository.resetLoginFailures(record.subdomain);
     await repository.invalidatePasswordResets(record.subdomain);
     // Password reset ka matlab: har purana session (kisi bhi device ka) band.
-    await repository.revokeSchoolSessions(record.subdomain);
+    await revokeAllSchoolSessions(repository, record.subdomain, 'password_reset');
     await audit(record.subdomain, 'auth.password_reset', 'school', record.id);
     return c.json({ ok: true });
   });
@@ -587,7 +610,7 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
     await repository.resetLoginFailures(record.subdomain);
     // Password badla to baaki sab devices logout; current device ke liye naya
     // session issue karke user ko logged-in rakho.
-    await repository.revokeSchoolSessions(record.subdomain);
+    await revokeAllSchoolSessions(repository, record.subdomain, 'password_reset');
     await startSession(c, record);
     await audit(record.subdomain, 'auth.password_changed', 'school', record.id);
 
@@ -1254,9 +1277,12 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
 
     // Duplicate studentId entries me aakhiri entry jeet-ti hai.
     const deduped = new Map(input.entries.map((entry) => [entry.studentId, entry]));
+    // Ek hi query me saare students validate karo (pehle per-entry query thi —
+    // 500 entries par ~500 round-trips). Ek bhi missing ho to kuch save nahi.
+    const foundStudents = await repository.listStudentsByIds(session.subdomain, [...deduped.keys()]);
+    const foundIds = new Set(foundStudents.map((student) => student.id));
     for (const studentId of deduped.keys()) {
-      const student = await repository.findStudentById(session.subdomain, studentId);
-      if (!student) throw new AppError(404, 'STUDENT_NOT_FOUND', 'छात्र रिकॉर्ड नहीं मिला।');
+      if (!foundIds.has(studentId)) throw new AppError(404, 'STUDENT_NOT_FOUND', 'छात्र रिकॉर्ड नहीं मिला।');
     }
 
     const nowIso = new Date().toISOString();
@@ -1320,16 +1346,25 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
     }
     const className = c.req.query('className') || undefined;
 
-    const [pageResult, dayRecords] = await Promise.all([
-      repository.listStudentsPage(session.subdomain, {
+    // Register poori class ke liye hai: 500-cap par rukna totals galat karega,
+    // isliye totalCount tak saare pages lao.
+    const students: Awaited<ReturnType<typeof repository.listStudentsPage>>['students'] = [];
+    let totalStudents = Number.POSITIVE_INFINITY;
+    let offset = 0;
+    while (students.length < totalStudents) {
+      const pageResult = await repository.listStudentsPage(session.subdomain, {
         className,
         limit: 500,
-        offset: 0,
-      }),
-      repository.listAttendanceByDate(session.subdomain, parsedDate.data),
-    ]);
+        offset,
+      });
+      totalStudents = pageResult.totalCount;
+      students.push(...pageResult.students);
+      if (pageResult.students.length === 0) break;
+      offset += pageResult.students.length;
+    }
+    const dayRecords = await repository.listAttendanceByDate(session.subdomain, parsedDate.data);
     const byStudent = new Map(dayRecords.map((record) => [record.studentId, record]));
-    const entries = pageResult.students.map((student) => {
+    const entries = students.map((student) => {
       const record = byStudent.get(student.id) ?? null;
       return { student, record, status: record?.status ?? null };
     });
@@ -1337,7 +1372,7 @@ export function createApp(env: Env, injectedRepository?: Repository, options?: A
     return c.json({
       date: parsedDate.data,
       className: className ?? null,
-      totalStudents: entries.length,
+      totalStudents,
       markedCount: entries.filter((entry) => entry.record !== null).length,
       entries,
     });
@@ -2523,7 +2558,8 @@ async function readJson(c: Context): Promise<unknown> {
   }
   try {
     const text = await c.req.text();
-    if (text.length > MAX_BODY_BYTES) {
+    // Bytes me ginna (UTF-16 chars nahi) — Devanagari payload ~3x bada hota hai.
+    if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) {
       throw new AppError(413, 'PAYLOAD_TOO_LARGE', 'अनुरोध का डेटा बहुत बड़ा है।');
     }
     return text ? JSON.parse(text) : null;

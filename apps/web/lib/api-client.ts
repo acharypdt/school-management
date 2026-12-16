@@ -72,8 +72,8 @@ export class ApiError extends Error {
 
 const REQUEST_TIMEOUT_MS = 12_000;
 
-async function fetchOnce(path: string, init: RequestInit): Promise<Response> {
-  const timeoutSignal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+async function fetchOnce(path: string, init: RequestInit, timeoutMs: number = REQUEST_TIMEOUT_MS): Promise<Response> {
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
   const signal = init.signal && 'any' in AbortSignal ? AbortSignal.any([init.signal, timeoutSignal]) : (init.signal ?? timeoutSignal);
   return fetch(`${API_ROOT}${path}`, {
     ...init,
@@ -86,7 +86,7 @@ async function fetchOnce(path: string, init: RequestInit): Promise<Response> {
   });
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function request<T>(path: string, init: RequestInit = {}, options?: { timeoutMs?: number }): Promise<T> {
   const method = (init.method ?? 'GET').toUpperCase();
   // Idempotent GETs par ek halka retry — Neon cold start / transient network
   // par pehli call aksar slow-fail hoti hai; dusra attempt turant succeed karta hai.
@@ -94,7 +94,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   let lastError: unknown;
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     try {
-      const response = await fetchOnce(path, init);
+      const response = await fetchOnce(path, init, options?.timeoutMs);
       const payload = await readPayload(response);
       if (!response.ok) {
         const error = (payload as { error?: { code?: string; message?: string } } | null)?.error;
@@ -452,7 +452,11 @@ export async function bulkAttendance(
 ): Promise<{ records: AttendanceRecord[]; created: number; updated: number }> {
   return request<{ records: AttendanceRecord[]; created: number; updated: number }>(
     '/admin/attendance/bulk',
-    { method: 'POST', body: JSON.stringify(input) }
+    { method: 'POST', body: JSON.stringify(input) },
+    // Poori class ka bulk server par sequential upserts karta hai (500 entries
+    // tak) — default 12s timeout par client pehle ruk sakta hai jabki worker
+    // commit karta rehta hai. Isliye lamba window.
+    { timeoutMs: 60_000 }
   );
 }
 
