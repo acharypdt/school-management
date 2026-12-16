@@ -1,0 +1,27 @@
+name: TEMP D1 Discovery (delete after use)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    steps:
+      - name: List D1 databases and count rows in shared DB
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -u
+          API="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database"
+          echo '--- databases ---'
+          curl -sS -m 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API" \
+            | jq -r '.result[]? | "\(.name) \(.uuid)"' | head -40
+          for DBID in 16648fed-788d-4780-a877-fac56d9b5d27 5d969580-4ef9-42eb-9d07-f1e08e1dc599; do
+            echo "--- counts db $DBID ---"
+            for T in students system_users teachers fee_invoices school_tenants platform_admins school_subscriptions; do
+              RESP=$(curl -sS -m 30 -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H 'Content-Type: application/json' \
+                --data "{\"sql\":\"SELECT count(*) AS n FROM $T\"}" "$API/$DBID/query" || true)
+              echo "$T: $(echo "$RESP" | jq -r '.result[0].results[0].n // "ERR"' 2>/dev/null)"
+            done
+          done
